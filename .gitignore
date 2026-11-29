@@ -1,5 +1,6 @@
 # 執行期資料（不入庫）
 data/
+backups/
 logs/
 certs/
 bin/

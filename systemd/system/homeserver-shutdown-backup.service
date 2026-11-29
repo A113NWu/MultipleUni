@@ -1,0 +1,17 @@
+[Unit]
+Description=Homeserver pre-shutdown data backup
+DefaultDependencies=no
+After=local-fs.target
+Before=shutdown.target
+Conflicts=shutdown.target
+RequiresMountsFor=/home/allenwu
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/home/allenwu/homeserver/scripts/shutdown-backup.sh
+TimeoutStopSec=30min
+
+[Install]
+WantedBy=multi-user.target
