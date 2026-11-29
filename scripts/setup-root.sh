@@ -19,6 +19,15 @@ if id "$TARGET_USER" >/dev/null 2>&1; then
   loginctl enable-linger "$TARGET_USER"
 fi
 
+echo "==> 修正 GDM 自動登入（目前指向不存在的 live 帳號，重開機後遠程桌面無工作階段）"
+GDM_CONF=/etc/gdm/custom.conf
+if [ -f "$GDM_CONF" ]; then
+  cp -n "$GDM_CONF" "${GDM_CONF}.bak"
+  sed -i 's/^AutomaticLoginEnable=.*/AutomaticLoginEnable=True/' "$GDM_CONF"
+  sed -i "s/^AutomaticLogin=.*/AutomaticLogin=${TARGET_USER}/" "$GDM_CONF"
+  grep -E '^AutomaticLogin' "$GDM_CONF" || true
+fi
+
 echo "==> 目前監聽的服務端口"
 ss -tlnp | grep -E ':(22|3389|8081)\b' || true
 
