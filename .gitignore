@@ -1,0 +1,9 @@
+# 執行期資料（不入庫）
+data/
+logs/
+certs/
+bin/
+node_modules/
+*.log
+.admin-password
+.env
