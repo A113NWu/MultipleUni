@@ -36,7 +36,7 @@ if [ ! -f /var/lib/homeserver/last-hard-rest ]; then
   echo "    已初始化關機休息計數（首次完全關機在 3 個夜晚後）"
 fi
 for unit in homeserver-nightrest.service homeserver-nightrest.timer; do
-  ln -sfn "$ROOT/systemd/$unit" "/etc/systemd/system/$unit"
+  ln -sfn "$ROOT/systemd/system/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
 systemctl enable --now homeserver-nightrest.timer
