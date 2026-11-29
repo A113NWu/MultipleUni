@@ -1,0 +1,11 @@
+[Unit]
+Description=Trigger nightly rest at 22:00
+
+[Timer]
+OnCalendar=*-*-* 22:00:00
+AccuracySec=1min
+Persistent=false
+Unit=homeserver-nightrest.service
+
+[Install]
+WantedBy=timers.target

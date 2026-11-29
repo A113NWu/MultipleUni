@@ -1,0 +1,9 @@
+[Unit]
+Description=Homeserver nightly rest (S3, every 3rd night S5) with RTC wake
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/allenwu/homeserver/scripts/night-rest.sh
+TimeoutStartSec=5min
