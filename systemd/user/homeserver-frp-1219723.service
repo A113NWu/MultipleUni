@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenFrp tunnel 1219723 (Humanaize2 -> RDP 3389)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/allenwu/homeserver/scripts/frp-run.sh 1219723
+Restart=always
+RestartSec=10
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target
