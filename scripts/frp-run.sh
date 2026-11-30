@@ -10,4 +10,4 @@ TOKEN_FILE="$ROOT/data/frp/user-token"
 [ -r "$TOKEN_FILE" ] || { echo "缺少 $TOKEN_FILE" >&2; exit 1; }
 TOKEN="$(cat "$TOKEN_FILE")"
 
-exec "$ROOT/bin/frpc" -u "$TOKEN" -p "$ID"
+exec "$ROOT/bin/frpc" -n -u "$TOKEN" -p "$ID"
