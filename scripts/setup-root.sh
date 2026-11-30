@@ -35,11 +35,14 @@ if [ ! -f /var/lib/homeserver/last-hard-rest ]; then
   date +%s > /var/lib/homeserver/last-hard-rest
   echo "    已初始化關機休息計數（首次完全關機在 3 個夜晚後）"
 fi
-for unit in homeserver-nightrest.service homeserver-nightrest.timer homeserver-shutdown-backup.service; do
+for unit in homeserver-nightrest.service homeserver-nightrest.timer \
+            homeserver-nightguard.service homeserver-nightguard.timer \
+            homeserver-shutdown-backup.service; do
   ln -sfn "$ROOT/systemd/system/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
 systemctl enable --now homeserver-nightrest.timer
+systemctl enable --now homeserver-nightguard.timer
 systemctl enable --now homeserver-shutdown-backup.service
 
 echo "==> 建立關機前快照目錄"

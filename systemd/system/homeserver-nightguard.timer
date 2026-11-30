@@ -1,0 +1,12 @@
+[Unit]
+Description=Check every 15 min during night hours
+
+[Timer]
+OnCalendar=*-*-* 22:05..23:59/15:00
+OnCalendar=*-*-* 00:00..07:45/15:00
+AccuracySec=30s
+Persistent=false
+Unit=homeserver-nightguard.service
+
+[Install]
+WantedBy=timers.target

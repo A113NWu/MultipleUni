@@ -1,0 +1,9 @@
+[Unit]
+Description=Re-suspend if woken during the night window
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/allenwu/homeserver/scripts/night-guard.sh
+# 掛起期間此服務會保持執行直到喚醒，因此放寬逾時
+TimeoutStartSec=43200
