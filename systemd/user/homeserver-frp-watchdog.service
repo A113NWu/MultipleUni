@@ -1,0 +1,6 @@
+[Unit]
+Description=OpenFrp frpc watchdog (restart tunnel if disconnected)
+
+[Service]
+Type=oneshot
+ExecStart=/home/allenwu/homeserver/scripts/frp-watchdog.sh

@@ -12,9 +12,9 @@ mkdir -p "$HOME/.config/systemd/user"
 bash "$ROOT/scripts/install-deps.sh"
 bash "$ROOT/scripts/bootstrap-files.sh"
 
-# 同步 user unit 檔（新增服務時自動納入）
+# 同步 user unit 檔（新增服務／定時器時自動納入）
 shopt -s nullglob
-for unit in "$ROOT"/systemd/user/*.service; do
+for unit in "$ROOT"/systemd/user/*.service "$ROOT"/systemd/user/*.timer; do
   ln -sfn "$unit" "$HOME/.config/systemd/user/$(basename "$unit")"
 done
 shopt -u nullglob
@@ -22,7 +22,7 @@ shopt -u nullglob
 systemctl --user daemon-reload
 
 shopt -s nullglob
-for unit in "$ROOT"/systemd/user/*.service; do
+for unit in "$ROOT"/systemd/user/*.service "$ROOT"/systemd/user/*.timer; do
   name="$(basename "$unit")"
   if systemctl --user is-enabled --quiet "$name"; then
     systemctl --user restart "$name"

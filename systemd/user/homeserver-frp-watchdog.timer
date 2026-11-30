@@ -1,0 +1,11 @@
+[Unit]
+Description=Run OpenFrp frpc watchdog every 2 minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/2:00
+AccuracySec=15s
+Persistent=false
+Unit=homeserver-frp-watchdog.service
+
+[Install]
+WantedBy=timers.target
