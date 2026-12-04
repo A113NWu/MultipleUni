@@ -1,0 +1,14 @@
+[Unit]
+Description=Humanaize 2.0 web dashboard + idle engine
+After=homeserver-llama.service
+Wants=homeserver-llama.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/allenwu/Humanaize2-Project/src
+ExecStart=/home/allenwu/homeserver/scripts/start-humanaize.sh
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Humanaize local llama-server (Muse-Glimmer 30B)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/allenwu/homeserver/scripts/start-llama.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
