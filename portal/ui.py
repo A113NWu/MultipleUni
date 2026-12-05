@@ -538,7 +538,6 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
     mods = cfg.get("modules", {})
     owner = escape(cfg.get("owner_name", "我"))
     tagline = escape(cfg.get("tagline", ""))
-    email = (cfg.get("contact_email") or "").strip()
     cards = [
         _module_card("chat", "✳", "聊天室", "群组聊天：文字、图片、文件、表情，Aize 也会参与。",
                      mods.get("chat", {}).get("enabled", True), bool(user), "/chat-room", "群聊在线"),
@@ -547,11 +546,6 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
         _module_card("contest", "🚉", "铁路摄影大赛", "上传你的铁路摄影作品，让大家投票。",
                      mods.get("contest", {}).get("enabled", True), True, "/contest", "活动进行中"),
     ]
-    mail_card = ""
-    if mods.get("mail", {}).get("enabled", True) and email:
-        mail_card = f"""<a class="card" href="mailto:{escape(email)}"><div class="icon">✉</div>
-        <h3>写信给我</h3><p>{escape(email)}</p>
-        <div class="foot"><span class="dot"></span>个人邮箱</div></a>"""
     body = f"""<main class="wrap">
   <section class="hero">
     <h1>你好，我是 {owner}</h1>
@@ -592,7 +586,7 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
     <audio id="audio" preload="metadata"></audio>
   </section>
 
-  <div class="grid">{''.join(cards)}{mail_card}</div>
+  <div class="grid">{''.join(cards)}</div>
   <footer class="site">
     <span>私人服务器 · 本地模型 · 数据留在自己手中</span>
     <span><a href="/contest">铁路摄影大赛</a></span>
@@ -1024,9 +1018,8 @@ def _contest_status(cfg):
 
 
 def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: str = "modules",
-               mail_status: dict = None, users_list=None, entries_list=None) -> str:
+               users_list=None, entries_list=None) -> str:
     mods = cfg.get("modules", {})
-    mail_status = mail_status or {}
     users_list = users_list or []
     entries_list = entries_list or []
 
@@ -1040,7 +1033,6 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
         ("cloud", "云盘", "FileBrowser 文件管理"),
         ("contest", "铁路摄影大赛", "摄影投稿与投票"),
         ("intro", "个人介绍", "首页第一章内容"),
-        ("mail", "联络邮箱", "首页显示个人邮箱"),
     ]:
         m = mods.get(key, {})
         module_rows += f"""<div class="panel" style="margin-top:14px">
@@ -1048,10 +1040,6 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
   {chk(f'{key}_enabled', '上线此功能', m.get('enabled', True))}
   {chk(f'{key}_public', '公开访问（关闭则需登录）', m.get('public', False))}
 </div>"""
-
-    mail_rows = ""
-    for k, v in mail_status.items():
-        mail_rows += f'<div class="kv"><span>{escape(k)}</span><span class="pill">{escape(str(v))}</span></div>'
 
     user_rows = ""
     csrf = escape(cfg.get("_csrf", ""))
@@ -1091,7 +1079,6 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     <button class="{'on' if tab=='modules' else ''}" data-tab="modules">功能与权限</button>
     <button class="{'on' if tab=='content' else ''}" data-tab="content">首页内容</button>
     <button class="{'on' if tab=='contest' else ''}" data-tab="contest">摄影大赛</button>
-    <button class="{'on' if tab=='mail' else ''}" data-tab="mail">邮箱与邮件</button>
     <button class="{'on' if tab=='account' else ''}" data-tab="account">账号安全</button>
     <button class="{'on' if tab=='users' else ''}" data-tab="users">用户</button>
   </div>
@@ -1137,25 +1124,6 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       </div>
     </form>
     <div class="panel" style="margin-top:18px"><h2>投稿作品</h2><div class="admin-list">{entry_rows}</div></div>
-  </section>
-
-  <section class="tabpane {'on' if tab=='mail' else ''}" id="pane-mail">
-    <div class="admin-grid">
-      <form class="panel" method="post" action="/admin/save">
-        <h2>联络邮箱</h2><p class="small muted">显示在首页。</p>
-        <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
-        <input type="hidden" name="tab" value="mail">
-        <label class="field">邮箱地址<input name="contact_email" value="{escape(cfg.get('contact_email',''))}" placeholder="you@example.com"></label>
-        <label class="field">邮件域名<input name="mail_domain" value="{escape(cfg.get('mail_domain',''))}" placeholder="a113ntechnology.us.ci"></label>
-        <div style="margin-top:18px"><button class="btn" type="submit">保存</button></div>
-      </form>
-      <div class="panel">
-        <h2>邮件服务</h2><p class="small muted">Arch 上使用 maddy；需要 root、DNS MX 与公网 25 端口。</p>
-        {mail_rows}
-        <p class="small muted" style="margin-top:14px">在服务器上以 root 执行：<br>
-        <code>sudo DOMAIN=a113ntechnology.us.ci MAILBOX=a113n bash /home/allenwu/homeserver/scripts/setup-mail.sh</code></p>
-      </div>
-    </div>
   </section>
 
   <section class="tabpane {'on' if tab=='account' else ''}" id="pane-account">

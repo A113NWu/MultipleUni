@@ -8,9 +8,6 @@ import mimetypes
 import os
 import re
 import secrets
-import shutil
-import socket
-import subprocess
 import sys
 import threading
 import time
@@ -56,31 +53,6 @@ def _json_body(handler):
 
 def _wants_json(handler):
     return "application/json" in (handler.headers.get("Content-Type") or "")
-
-
-def _mail_status(cfg):
-    def listening(port):
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.settimeout(0.3)
-        try:
-            return s.connect_ex(("127.0.0.1", port)) == 0
-        finally:
-            s.close()
-
-    maddy = bool(shutil.which("maddy") or os.path.exists("/usr/bin/maddy"))
-    try:
-        active = subprocess.run(["systemctl", "is-active", "maddy"], capture_output=True,
-                                text=True, timeout=3).stdout.strip()
-    except Exception:
-        active = "unknown"
-    return {
-        "maddy（邮件服务）": ("已安装" if maddy else "未安装") + f" / {active}",
-        "25 端口": "监听中" if listening(25) else "未监听",
-        "587 端口": "监听中" if listening(587) else "未监听",
-        "465 端口": "监听中" if listening(465) else "未监听",
-        "993 端口": "监听中" if listening(993) else "未监听",
-        "域名": cfg.get("mail_domain") or "未设置",
-    }
 
 
 def list_music():
@@ -453,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
             tab = q.get("tab", ["modules"])[0]
             notice = q.get("ok", [""])[0]
             return self._send(200, ui.admin_page(
-                view, user, notice=notice, tab=tab, mail_status=_mail_status(cfg),
+                view, user, notice=notice, tab=tab,
                 users_list=U.all_users(), entries_list=K.entries()))
 
         # 用户主页（聊天室/大赛头像点入）
@@ -715,19 +687,16 @@ class Handler(BaseHTTPRequestHandler):
                     cfg["site_title"] = form.get("site_title", "").strip() or C.DEFAULTS["site_title"]
                     cfg["owner_name"] = form.get("owner_name", "").strip() or C.DEFAULTS["owner_name"]
                     cfg["tagline"] = form.get("tagline", "").strip()
-                    for key in ("chat", "cloud", "intro", "contest", "mail"):
+                    for key in ("chat", "cloud", "intro", "contest"):
                         cfg["modules"].setdefault(key, {}).setdefault("enabled", True)
                         cfg["modules"].setdefault(key, {}).setdefault("public", False)
                         cfg["modules"][key]["enabled"] = f"{key}_enabled" in form
-                        if key in ("intro", "contest", "mail"):
+                        if key in ("intro", "contest"):
                             cfg["modules"][key]["public"] = True
                         else:
                             cfg["modules"][key]["public"] = bool(user)
                     if cfg["modules"]["chat"]["enabled"]:
                         cfg["modules"]["chat"]["public"] = False
-                if "contact_email" in form:
-                    cfg["contact_email"] = form.get("contact_email", "").strip()
-                    cfg["mail_domain"] = form.get("mail_domain", "").strip()
                 C.save_config(cfg)
                 return self._redirect(f"/admin?tab={tab}&ok={quote('已保存')}")
 

@@ -24,8 +24,6 @@ DEFAULTS = {
     "site_title": "A113N · 个人空间",
     "owner_name": "A113N",
     "tagline": "本地模型 · 私有云 · 属于我自己的服务器",
-    "contact_email": "",
-    "mail_domain": "",
     "admin_user": DEFAULT_ADMIN,
     "admin_pwhash": "",
     "guest_pwhash": "",
@@ -38,7 +36,6 @@ DEFAULTS = {
         "cloud": {"enabled": True, "public": False},
         "intro": {"enabled": True, "public": True},
         "contest": {"enabled": True, "public": True},
-        "mail": {"enabled": True, "public": True},
     },
     "upstream": {
         "chat": "http://127.0.0.1:8082",
