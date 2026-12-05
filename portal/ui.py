@@ -2,6 +2,7 @@
 """門戶頁面模板（沿用 Humanaize 的深色視覺語言）。"""
 
 from html import escape
+import json
 
 CSS = r"""
 :root{
@@ -114,6 +115,43 @@ textarea{min-height:160px;resize:vertical;line-height:1.6}
 .kv:last-child{border-bottom:0}
 .kv span:first-child{color:var(--muted)}
 footer.site{margin-top:46px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.room{display:flex;flex-direction:column;height:calc(100vh - 190px);min-height:420px;background:var(--bg-elev);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.room-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border)}
+.room-head .t{font-weight:700}
+.room-head .s{color:var(--muted);font-size:12px}
+.msgs{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
+.msg{display:flex;gap:10px;max-width:86%}
+.msg.me{align-self:flex-end;flex-direction:row-reverse}
+.avatar{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none;background:var(--bg-input);color:var(--accent);border:1px solid var(--border)}
+.msg.ai .avatar{background:rgba(99,210,165,.14);color:var(--ok);border-color:rgba(99,210,165,.3)}
+.msg.admin .avatar{background:linear-gradient(145deg,var(--accent),var(--accent-deep));color:#141420;border:0}
+.msg-body{min-width:0}
+.msg .meta{font-size:11.5px;color:var(--muted);margin-bottom:4px;display:flex;gap:8px;align-items:center}
+.msg.me .meta{justify-content:flex-end}
+.badge{font-size:10.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--border-strong);color:var(--muted)}
+.badge.admin{color:var(--accent);border-color:rgba(169,180,255,.4)}
+.badge.ai{color:var(--ok);border-color:rgba(99,210,165,.35)}
+.bubble{background:var(--bg-input);border:1px solid var(--border);border-radius:12px;padding:9px 13px;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.msg.me .bubble{background:rgba(169,180,255,.12);border-color:rgba(169,180,255,.25)}
+.bubble img{max-width:260px;max-height:260px;border-radius:8px;display:block;margin-top:4px;cursor:zoom-in}
+.file-card{display:flex;align-items:center;gap:10px;margin-top:6px;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--text);font-size:13px}
+.file-card:hover{border-color:var(--border-strong);color:var(--text)}
+.del{background:none;border:0;color:var(--muted);cursor:pointer;font-size:11px;padding:0 0 0 4px}
+.del:hover{color:var(--danger)}
+.composer{border-top:1px solid var(--border);padding:12px 14px;display:flex;gap:10px;align-items:flex-end}
+.composer textarea{min-height:44px;max-height:120px;resize:none;padding:11px 13px}
+.tools{display:flex;gap:6px}
+.tool{width:40px;height:40px;flex:none;border-radius:10px;background:var(--bg-input);border:1px solid var(--border);color:var(--muted);cursor:pointer;font-size:16px}
+.tool:hover{color:var(--text);border-color:var(--border-strong)}
+.emoji-bar{display:none;flex-wrap:wrap;gap:4px;padding:8px 14px;border-top:1px solid var(--border)}
+.emoji-bar.on{display:flex}
+.emoji-bar button{background:none;border:0;font-size:20px;cursor:pointer;padding:3px;border-radius:6px}
+.emoji-bar button:hover{background:var(--bg-hover)}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:50;padding:20px}
+.modal-bg.on{display:grid}
+.modal{width:100%;max-width:360px;background:var(--bg-elev);border:1px solid var(--border);border-radius:14px;padding:24px;box-shadow:var(--shadow)}
+.typing{color:var(--muted);font-size:12px;padding:0 18px 8px;display:none}
+.typing.on{display:block}
 """
 
 
@@ -168,10 +206,10 @@ def home_page(cfg: dict, user: str) -> str:
 
     cards = [
         _module_card(
-            "chat", "✳", "聊天室", "與本地大模型對話，支援語音與閒時思考。",
+            "chat", "✳", "聊天室", "群組聊天：文字、圖片、文件、表情，Aize 也會參與。",
             mods.get("chat", {}).get("enabled", True),
             mods.get("chat", {}).get("public", False),
-            "/chat", "Humanaize 在線",
+            "/chat-room", "群聊在線",
         ),
         _module_card(
             "cloud", "☁", "雲盤", "私有文件管理，上傳、預覽、分享一鍵完成。",
@@ -218,6 +256,162 @@ def intro_page(cfg: dict, user: str, html_content: str) -> str:
   <footer class="site"><span>最後更新以管理員頁面為準</span><span><a href="/">返回首頁</a></span></footer>
 </main>"""
     return layout("個人介紹", body, cfg, user, "intro")
+
+
+def chatroom_page(cfg: dict, user: str) -> str:
+    owner = cfg.get("owner_name", "A113N")
+    me = {"name": owner, "role": "admin", "is_admin": True} if user == "admin" \
+        else {"name": "", "role": "member", "is_admin": False}
+    me_json = json.dumps(me, ensure_ascii=False).replace("</", "<\\/")
+    emojis = ["😀", "😁", "😂", "🤣", "😊", "😍", "😘", "😎", "🤔", "😴",
+              "😭", "😡", "🥺", "👍", "👎", "👏", "🙏", "💪", "🎉", "❤️",
+              "💔", "🔥", "✨", "🌸", "🍀", "☕", "🐱", "🐶", "🌙", "⭐"]
+    emoji_html = "".join(f"<button type='button' data-e='{e}'>{e}</button>" for e in emojis)
+    body = f"""<main class="wrap" style="padding-top:20px">
+  <section class="hero" style="padding:4px 0 16px"><h1>群聊</h1>
+  <p>管理員與成員都在這裡；輸入 @Aize 或提到 Aize 可讓 AI 加入對話。</p></section>
+  <div class="room">
+    <div class="room-head"><span class="t"># 大廳</span><span class="s" id="who"></span>
+      <div class="spacer"></div><a class="pill" href="/chat" target="_blank">Humanaize 面板</a></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="typing" id="typing">Aize 正在輸入…</div>
+    <div class="emoji-bar" id="emojiBar">{emoji_html}</div>
+    <div class="composer">
+      <button class="tool" type="button" id="btnEmoji" title="表情">🙂</button>
+      <button class="tool" type="button" id="btnImg" title="圖片">🖼</button>
+      <button class="tool" type="button" id="btnFile" title="文件">📎</button>
+      <textarea id="input" placeholder="輸入訊息，@Aize 讓 AI 回你…" rows="1"></textarea>
+      <button class="btn" type="button" id="btnSend">發送</button>
+    </div>
+    <input type="file" id="imgInput" accept="image/*" multiple hidden>
+    <input type="file" id="fileInput" multiple hidden>
+  </div>
+</main>
+<div class="modal-bg" id="nickModal"><div class="modal">
+  <h2 style="margin:0 0 6px">取個暱稱</h2>
+  <p class="small muted" style="margin:0 0 14px">以群成員身份加入聊天。</p>
+  <input id="nickInput" maxlength="16" placeholder="例如：小明">
+  <div style="margin-top:16px"><button class="btn" type="button" id="nickSave" style="width:100%">進入群聊</button></div>
+</div></div>
+<script>
+const ME = {me_json};
+let lastId = 0, currentName = ME.name, isAdmin = ME.is_admin;
+const $ = s => document.querySelector(s);
+const msgs = $('#msgs'), input = $('#input');
+
+function fmtTime(ts){{
+  const d = new Date(ts*1000), p = n => String(n).padStart(2,'0');
+  const today = new Date();
+  const same = d.toDateString() === today.toDateString();
+  return (same ? '' : (d.getMonth()+1)+'/'+d.getDate()+' ') + p(d.getHours())+':'+p(d.getMinutes());
+}}
+function badge(role){{
+  if(role==='admin') return '<span class="badge admin">管理員</span>';
+  if(role==='ai') return '<span class="badge ai">AI</span>';
+  return '';
+}}
+function nearBottom(){{ return msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 90; }}
+function addMsg(m){{
+  if(document.getElementById('m'+m.id)) return;
+  const mine = m.name === currentName && m.role !== 'ai';
+  const div = document.createElement('div');
+  div.className = 'msg ' + m.role + (mine ? ' me' : '');
+  div.id = 'm'+m.id;
+  const initial = (m.name||'?').slice(0,1).toUpperCase();
+  const body = document.createElement('div'); body.className='msg-body';
+  const meta = document.createElement('div'); meta.className='meta';
+  meta.innerHTML = '<span>'+badge(m.role)+' '+escapeHtml(m.name)+'</span><span>'+fmtTime(m.ts)+'</span>';
+  if(isAdmin){{
+    const b=document.createElement('button'); b.className='del'; b.textContent='刪除';
+    b.onclick=async()=>{{ if(!confirm('刪除這條訊息？'))return;
+      await fetch('/chat-api/delete',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id:m.id}})}});
+      div.remove(); }};
+    meta.appendChild(b);
+  }}
+  body.appendChild(meta);
+  const bubble = document.createElement('div'); bubble.className='bubble';
+  if(m.text){{ const t=document.createElement('div'); t.textContent=m.text; bubble.appendChild(t); }}
+  if(m.file){{
+    if(m.type==='image'){{
+      const a=document.createElement('a'); a.href=m.file.url; a.target='_blank';
+      const img=document.createElement('img'); img.src=m.file.url; img.alt=m.file.name; a.appendChild(img); bubble.appendChild(a);
+    }} else {{
+      const a=document.createElement('a'); a.className='file-card'; a.href=m.file.url; a.download=m.file.name;
+      a.textContent='📎 '+m.file.name+' · '+Math.round((m.file.size||0)/1024)+' KB'; bubble.appendChild(a);
+    }}
+  }}
+  body.appendChild(bubble); div.appendChild(body);
+  const av=document.createElement('div'); av.className='avatar'; av.textContent=initial;
+  div.insertBefore(av, body);
+  const stick = nearBottom();
+  msgs.appendChild(div);
+  if(stick) msgs.scrollTop = msgs.scrollHeight;
+}}
+function escapeHtml(s){{ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }}
+
+async function poll(){{
+  try {{
+    const r = await fetch('/chat-api/messages?since='+lastId, {{cache:'no-store'}});
+    if(!r.ok) return;
+    const data = await r.json();
+    (data.messages||[]).forEach(m=>{{ addMsg(m); if(m.id>lastId) lastId=m.id; }});
+    if(document.querySelector('.msg.ai')) $('#typing').classList.remove('on');
+  }} catch(e) {{}}
+}}
+async function sendText(){{
+  const text = input.value.trim(); if(!text) return;
+  input.value=''; input.style.height='auto';
+  if(/aize|艾泽|艾澤|愛澤|@ai/i.test(text)) $('#typing').classList.add('on');
+  await fetch('/chat-api/send', {{method:'POST',headers:{{'Content-Type':'application/json'}},
+    body: JSON.stringify({{text:text, name:currentName}})}});
+  poll();
+}}
+async function upload(files, forceImage){{
+  for(const f of files){{
+    const isImg = f.type.startsWith('image/');
+    try{{
+      const r = await fetch('/chat-api/upload', {{method:'POST',
+        headers:{{'Content-Type':f.type||'application/octet-stream','X-Filename':encodeURIComponent(f.name)}},
+        body:f}});
+      if(!r.ok){{ alert('上傳失敗：'+(await r.text()).slice(0,120)); continue; }}
+      const meta = await r.json();
+      await fetch('/chat-api/send', {{method:'POST',headers:{{'Content-Type':'application/json'}},
+        body: JSON.stringify({{text:'', type: isImg?'image':'file', file:meta, name:currentName}})}});
+    }}catch(e){{ alert('上傳失敗'); }}
+  }}
+  poll();
+}}
+$('#btnSend').onclick = sendText;
+input.addEventListener('keydown', e=>{{ if(e.key==='Enter' && !e.shiftKey){{ e.preventDefault(); sendText(); }} }});
+input.addEventListener('input', ()=>{{ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; }});
+$('#btnEmoji').onclick = ()=> $('#emojiBar').classList.toggle('on');
+$('#emojiBar').onclick = e=>{{ if(e.target.dataset.e){{ input.value += e.target.dataset.e; input.focus(); }} }};
+$('#btnImg').onclick = ()=> $('#imgInput').click();
+$('#btnFile').onclick = ()=> $('#fileInput').click();
+$('#imgInput').onchange = e=>{{ upload(e.target.files, true); e.target.value=''; }};
+$('#fileInput').onchange = e=>{{ upload(e.target.files, false); e.target.value=''; }};
+
+function boot(){{
+  if(!isAdmin){{
+    const n = localStorage.getItem('room_nick');
+    if(!n){{ $('#nickModal').classList.add('on'); return; }}
+    currentName = n;
+  }}
+  start();
+}}
+$('#nickSave').onclick = ()=>{{
+  const v = $('#nickInput').value.trim(); if(!v) return;
+  localStorage.setItem('room_nick', v); currentName = v;
+  $('#nickModal').classList.remove('on'); start();
+}};
+function start(){{
+  $('#who').textContent = '你是 ' + currentName + (isAdmin ? '（管理員）' : '（成員）');
+  poll(); setInterval(poll, 2000);
+  msgs.scrollTop = msgs.scrollHeight;
+}}
+boot();
+</script>"""
+    return layout("群聊", body, cfg, user, "chat")
 
 
 def login_page(cfg: dict, error: str = "", next_url: str = "/") -> str:

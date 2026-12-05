@@ -5,16 +5,19 @@
 import http.client
 import json
 import os
+import re
 import socket
 import shutil
 import subprocess
 import sys
+import mimetypes
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as C  # noqa: E402
+import chatroom as R  # noqa: E402
 import ui  # noqa: E402
 
 LISTEN_HOST = os.environ.get("PORTAL_HOST", "0.0.0.0")
@@ -80,6 +83,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def _json(self, status, payload):
         self._send(status, json.dumps(payload, ensure_ascii=False), "application/json; charset=utf-8")
+
+    def _send_bytes(self, status, data: bytes, ctype: str, extra=None):
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     # ---------- 會話 ----------
     def _session_user(self):
@@ -149,6 +163,36 @@ class Handler(BaseHTTPRequestHandler):
             notice = parse_qs(parsed.query).get("ok", [""])[0]
             return self._send(200, ui.admin_page(view, user, notice=notice, tab=tab,
                                                   mail_status=_mail_status(cfg)))
+
+        # 群聊（伺服器自帶，不經過 Humanaize UI）
+        if path == "/chat-room":
+            if not self._module_allowed(cfg, "chat", user):
+                return self._redirect("/login?next=/chat-room")
+            return self._send(200, ui.chatroom_page(cfg, user))
+
+        if path == "/chat-api/messages":
+            if not self._module_allowed(cfg, "chat", user):
+                return self._json(401, {"error": "auth"})
+            try:
+                since = int(parse_qs(parsed.query).get("since", ["0"])[0] or 0)
+            except ValueError:
+                since = 0
+            return self._json(200, {"messages": R.messages_since(since)})
+
+        if path.startswith("/chat-file/"):
+            if not self._module_allowed(cfg, "chat", user):
+                return self._json(401, {"error": "auth"})
+            fp = R.upload_path(unquote(path[len("/chat-file/"):]))
+            if not fp:
+                return self._json(404, {"error": "not found"})
+            ctype = mimetypes.guess_type(fp)[0] or "application/octet-stream"
+            disp = "inline" if ctype.startswith("image/") else "attachment"
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self._send_bytes(
+                200, data, ctype,
+                {"Content-Disposition": f"{disp}; filename*=UTF-8''{quote(os.path.basename(fp))}"},
+            )
 
         # 靜態資源之外的請求走反向代理
         if path == "/files" or path.startswith("/files/"):
@@ -236,6 +280,74 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect(f"/admin?tab=account&ok={quote('訪客設定已保存')}")
 
             return self._json(404, {"error": "unknown admin action"})
+
+        # 群聊 API
+        if path == "/chat-api/send":
+            if not self._module_allowed(cfg, "chat", user):
+                return self._json(401, {"error": "auth"})
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except Exception:
+                payload = {}
+            text = str(payload.get("text") or "")[:4000]
+            mtype = payload.get("type") if payload.get("type") in ("text", "image", "file") else "text"
+            file = payload.get("file") if isinstance(payload.get("file"), dict) else None
+            if file:
+                url = str(file.get("url") or "")
+                if not url.startswith("/chat-file/") or not R.upload_path(url.rsplit("/", 1)[-1]):
+                    return self._json(400, {"error": "invalid file"})
+                file = {
+                    "name": str(file.get("name") or "file")[:120],
+                    "url": url,
+                    "size": int(file.get("size") or 0),
+                    "mime": str(file.get("mime") or "application/octet-stream"),
+                }
+            if not text and not file:
+                return self._json(400, {"error": "empty"})
+            if user == "admin":
+                name = cfg.get("owner_name") or "A113N"
+                role = "admin"
+            else:
+                role = "member"
+                name = re.sub(r"[\x00-\x1f]", "", str(payload.get("name") or "成員"))[:16].strip() or "成員"
+                if name in (cfg.get("owner_name"), "Aize"):
+                    name += "（訪客）"
+            msg = R.add_message(name, role, text, mtype, file)
+            if role != "ai" and R.wants_ai(text):
+                R.trigger_ai(text, name)
+            return self._json(200, {"message": msg})
+
+        if path == "/chat-api/upload":
+            if not self._module_allowed(cfg, "chat", user):
+                return self._json(401, {"error": "auth"})
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            if length <= 0:
+                return self._json(400, {"error": "empty"})
+            if length > R.MAX_UPLOAD:
+                return self._json(413, {"error": "too large"})
+            raw = self.rfile.read(length)
+            fname = unquote(self.headers.get("X-Filename", "file"))
+            mime = self.headers.get("Content-Type", "application/octet-stream")
+            try:
+                meta = R.save_upload(raw, fname, mime)
+            except ValueError as exc:
+                return self._json(413, {"error": str(exc)})
+            return self._json(200, meta)
+
+        if path == "/chat-api/delete":
+            if user != "admin":
+                return self._json(403, {"error": "forbidden"})
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except Exception:
+                payload = {}
+            try:
+                ok = R.delete_message(int(payload.get("id")))
+            except (TypeError, ValueError):
+                ok = False
+            return self._json(200 if ok else 404, {"ok": ok})
 
         # 其他 POST（聊天等）走聊天代理
         if not self._module_allowed(cfg, "chat", user):
