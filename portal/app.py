@@ -797,6 +797,7 @@ class Handler(BaseHTTPRequestHandler):
                 resp.read()
                 conn.close()
                 conn, resp = attempt(fb_token(base, force=True))
+                tok = fb_token(base)
 
             self.close_connection = True
             self.send_response_only(resp.status, resp.reason)
@@ -815,6 +816,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
             self.end_headers()
+
+            # 云盘页面：把服务端签发的 JWT 写入 localStorage，跳过 FileBrowser 二次登录
+            if cloud and is_html and tok:
+                raw = resp.read()
+                html = raw.decode("utf-8", "replace")
+                snippet = ('<script>try{localStorage.setItem("jwt",%s)}catch(e){}</script>'
+                           % json.dumps(tok))
+                if "<head>" in html:
+                    html = html.replace("<head>", "<head>" + snippet, 1)
+                else:
+                    html = snippet + html
+                self.wfile.write(html.encode("utf-8"))
+                self.wfile.flush()
+                conn.close()
+                return
+
             while True:
                 chunk = resp.read(8192)
                 if not chunk:
