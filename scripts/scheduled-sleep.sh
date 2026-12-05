@@ -5,6 +5,13 @@ set -euo pipefail
 
 slot="${1:-}"
 now="$(date +%s)"
+dow="$(date +%u)"
+
+# 周六、周日不按工作日时段休眠（周五 18:00 睡到周六 08:00 后连续运行）
+if [ "$dow" -ge 6 ]; then
+  logger -t homeserver-sleep "weekend (dow=$dow), skip $slot sleep"
+  exit 0
+fi
 
 case "$slot" in
   noon)

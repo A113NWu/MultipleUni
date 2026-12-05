@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE_DIR="$ROOT/data/frp"
 LOG_DIR="$ROOT/logs"
 LOG="$LOG_DIR/frp-watchdog.log"
-UNITS=(homeserver-frp-1219723 homeserver-frp-1239963)
+UNITS=(homeserver-frp-1219723)
 FAIL_LIMIT=3      # 連續 3 次（約 6 分鐘）無連線
 COOLDOWN=600      # 兩次強制重啟至少間隔 10 分鐘，避免空轉
 

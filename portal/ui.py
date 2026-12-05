@@ -47,6 +47,12 @@ a:hover{color:#c3caff}
 .hero{padding:26px 0 30px}
 .hero h1{font-size:clamp(28px,4vw,44px);margin:0 0 10px;letter-spacing:-.02em}
 .hero p{color:var(--muted);margin:0;max-width:640px;font-size:15px}
+.announce{margin:4px 0 6px;padding:18px 20px;border:1px solid rgba(169,180,255,.38);border-radius:14px;background:linear-gradient(145deg,rgba(169,180,255,.13),rgba(22,22,25,.92));box-shadow:0 0 30px rgba(169,180,255,.08)}
+.announce .k{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:.28em;color:var(--accent)}
+.announce h2{margin:6px 0 8px;font-size:19px}
+.announce p{margin:6px 0;color:#d7d7dd;font-size:14px;max-width:760px}
+.announce b{color:var(--accent)}
+.announce-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:26px}
 .card{
   display:block;background:linear-gradient(180deg,var(--bg-elev),#131316);
@@ -554,6 +560,18 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
                      mods.get("contest", {}).get("enabled", True), True, "/contest", "活动进行中"),
     ]
     body = f"""<main class="wrap">
+  <section class="announce">
+    <div class="k">SERVER NOTICE</div>
+    <h2>关于服务器运行时间与电费</h2>
+    <p>朋友您好：由于我们的经济实力不足以支持服务器 24 小时运行的电费，真的非常抱歉，希望您能够理解。</p>
+    <p>从即日起，工作日服务器仅在 <b>08:00–12:00</b>、<b>14:00–18:00</b> 在线，其余时间休眠省电；<b>周末（周六、周日）连续 48 小时运行</b>。给您带来的不便，敬请谅解。</p>
+    <p>如果你愿意支持服务器的电费，欢迎赞助我们；哪怕一点点，也会非常感谢。</p>
+    <div class="announce-actions">
+      <button class="btn" type="button" data-modal="donate">Donate · 赞助服务器</button>
+      <a class="btn ghost" href="/chat-room">去聊天室</a>
+    </div>
+  </section>
+
   <section class="hero">
     <h1>你好，我是 {owner}</h1>
     <p>{tagline}</p>
@@ -598,7 +616,16 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
     <span>私人服务器 · 本地模型 · 数据留在自己手中</span>
     <span><a href="/contest">铁路摄影大赛</a></span>
   </footer>
-</main>""" + MUSIC_JS
+</main>
+<div class="modal-bg" id="donateModal"><div class="modal">
+  <button class="close" type="button" data-close>&times;</button>
+  <h2>支持服务器</h2><p class="sub">感谢你愿意帮我们分担电费。</p>
+  <p class="small muted">目前还没有固定的赞助通道。你可以通过 B 站私信联系站长，或到聊天室留言，我会手动回复赞助方式。</p>
+  <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+    <a class="btn" href="https://space.bilibili.com/3494375092914218" target="_blank" rel="noopener">B 站私信</a>
+    <a class="btn ghost" href="/chat-room">去聊天室</a>
+  </div>
+</div></div>""" + MUSIC_JS
     return layout("首页", body, cfg, user, "home")
 
 
