@@ -18,13 +18,46 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as C  # noqa: E402
 import chatroom as R  # noqa: E402
+import power  # noqa: E402
 import ui  # noqa: E402
+
+MUSIC_DIR = os.path.join(C.ROOT, "data", "files", "New Music")
+AUDIO_EXT = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma"}
+MUSIC_PUBLIC = True
 
 LISTEN_HOST = os.environ.get("PORTAL_HOST", "0.0.0.0")
 LISTEN_PORT = int(os.environ.get("PORTAL_PORT", "8081"))
 COOKIE = "portal_sess"
 
 RESERVED = ("/portal.css", "/health", "/favicon.ico")
+
+
+def _chat_group_allowed(cfg, user):
+    mod = cfg.get("modules", {}).get("chat", {})
+    return bool(mod.get("enabled", True)) and (bool(mod.get("public", False)) or bool(user))
+
+
+def list_music():
+    if not os.path.isdir(MUSIC_DIR):
+        return []
+    out = []
+    for name in os.listdir(MUSIC_DIR):
+        p = os.path.join(MUSIC_DIR, name)
+        if not os.path.isfile(p) or os.path.splitext(name)[1].lower() not in AUDIO_EXT:
+            continue
+        st = os.stat(p)
+        out.append({"name": name, "url": "/music-file/" + quote(name),
+                    "size": st.st_size, "mtime": int(st.st_mtime)})
+    out.sort(key=lambda x: x["mtime"], reverse=True)
+    return out
+
+
+def music_path(name):
+    base = os.path.realpath(MUSIC_DIR)
+    p = os.path.realpath(os.path.join(base, name))
+    if not p.startswith(base + os.sep) or not os.path.isfile(p):
+        return None
+    return p
 
 
 def _qs(handler):
@@ -95,6 +128,49 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    def _serve_audio(self, fp):
+        size = os.path.getsize(fp)
+        ctype = mimetypes.guess_type(fp)[0] or "audio/mpeg"
+        start, end, status = 0, size - 1, 200
+        rng = self.headers.get("Range", "")
+        if rng.startswith("bytes="):
+            try:
+                s, _, e = rng[6:].partition("-")
+                if s:
+                    start = int(s)
+                if e:
+                    end = int(e)
+                if start >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                end = min(end, size - 1)
+                status = 206
+            except ValueError:
+                start, end, status = 0, size - 1, 200
+        length = end - start + 1
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        with open(fp, "rb") as f:
+            f.seek(start)
+            remain = length
+            while remain > 0:
+                chunk = f.read(min(65536, remain))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remain -= len(chunk)
+
     # ---------- 會話 ----------
     def _session_user(self):
         raw = self.headers.get("Cookie", "")
@@ -126,6 +202,8 @@ class Handler(BaseHTTPRequestHandler):
         user = self._session_user()
         parsed = urlsplit(self.path)
         path = parsed.path
+        if path not in ("/health", "/power-api/status"):
+            power.touch()
 
         if path == "/health":
             return self._send(200, "ok", "text/plain; charset=utf-8")
@@ -164,14 +242,25 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, ui.admin_page(view, user, notice=notice, tab=tab,
                                                   mail_status=_mail_status(cfg)))
 
+        # 音樂（首頁公開）
+        if path == "/music-api/list":
+            return self._json(200, {"tracks": list_music()})
+        if path.startswith("/music-file/"):
+            fp = music_path(unquote(path[len("/music-file/"):]))
+            if not fp:
+                return self._json(404, {"error": "not found"})
+            return self._serve_audio(fp)
+        if path == "/power-api/status":
+            return self._json(200, power.status())
+
         # 群聊（伺服器自帶，不經過 Humanaize UI）
         if path == "/chat-room":
-            if not self._module_allowed(cfg, "chat", user):
+            if not _chat_group_allowed(cfg, user):
                 return self._redirect("/login?next=/chat-room")
             return self._send(200, ui.chatroom_page(cfg, user))
 
         if path == "/chat-api/messages":
-            if not self._module_allowed(cfg, "chat", user):
+            if not _chat_group_allowed(cfg, user):
                 return self._json(401, {"error": "auth"})
             try:
                 since = int(parse_qs(parsed.query).get("since", ["0"])[0] or 0)
@@ -180,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"messages": R.messages_since(since)})
 
         if path.startswith("/chat-file/"):
-            if not self._module_allowed(cfg, "chat", user):
+            if not _chat_group_allowed(cfg, user):
                 return self._json(401, {"error": "auth"})
             fp = R.upload_path(unquote(path[len("/chat-file/"):]))
             if not fp:
@@ -217,6 +306,7 @@ class Handler(BaseHTTPRequestHandler):
         user = self._session_user()
         parsed = urlsplit(self.path)
         path = parsed.path
+        power.touch()
 
         if path == "/login":
             form = _qs(self)
@@ -283,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
 
         # 群聊 API
         if path == "/chat-api/send":
-            if not self._module_allowed(cfg, "chat", user):
+            if not _chat_group_allowed(cfg, user):
                 return self._json(401, {"error": "auth"})
             length = int(self.headers.get("Content-Length", "0") or 0)
             try:
@@ -319,7 +409,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"message": msg})
 
         if path == "/chat-api/upload":
-            if not self._module_allowed(cfg, "chat", user):
+            if not _chat_group_allowed(cfg, user):
                 return self._json(401, {"error": "auth"})
             length = int(self.headers.get("Content-Length", "0") or 0)
             if length <= 0:
@@ -418,7 +508,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     os.makedirs(os.path.join(C.ROOT, "logs"), exist_ok=True)
+    os.makedirs(MUSIC_DIR, exist_ok=True)
     C.load_config()
+    power.start()
     if not os.path.exists(C.INTRO_PATH):
         C.save_intro("# 關於我\n\n你好，我是 A113N。\n\n- 這裡可以寫你的經歷\n- 你的技能\n- 你的聯絡方式\n")
     httpd = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)

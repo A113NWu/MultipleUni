@@ -29,7 +29,7 @@ DEFAULTS = {
     "guest_pwhash": "",
     "secret": "",
     "modules": {
-        "chat": {"enabled": True, "public": False},
+        "chat": {"enabled": True, "public": True},
         "cloud": {"enabled": True, "public": False},
         "intro": {"enabled": True, "public": True},
         "mail": {"enabled": True, "public": True},

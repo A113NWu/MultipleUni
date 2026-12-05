@@ -152,6 +152,49 @@ footer.site{margin-top:46px;padding-top:18px;border-top:1px solid var(--border);
 .modal{width:100%;max-width:360px;background:var(--bg-elev);border:1px solid var(--border);border-radius:14px;padding:24px;box-shadow:var(--shadow)}
 .typing{color:var(--muted);font-size:12px;padding:0 18px 8px;display:none}
 .typing.on{display:block}
+/* 科幻感 */
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:linear-gradient(rgba(169,180,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(169,180,255,.04) 1px,transparent 1px);
+  background-size:64px 64px;-webkit-mask-image:radial-gradient(900px 560px at 75% 0%,#000,transparent 78%);mask-image:radial-gradient(900px 560px at 75% 0%,#000,transparent 78%)}
+.topbar,.wrap{position:relative;z-index:1}
+.brand .mark{box-shadow:0 0 18px rgba(169,180,255,.5)}
+.card:hover{box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 1px rgba(169,180,255,.16),0 0 36px rgba(169,180,255,.10)}
+.music-sec{margin:34px 0 8px}
+.sec-head{display:flex;align-items:flex-end;gap:14px;margin-bottom:14px}
+.sec-kicker{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:.32em;color:var(--accent)}
+.sec-head h2{margin:6px 0 0;font-size:24px;letter-spacing:-.01em}
+.sec-line{flex:1;height:1px;background:linear-gradient(90deg,rgba(169,180,255,.45),transparent)}
+.player{display:flex;gap:22px;background:linear-gradient(145deg,rgba(22,22,25,.96),rgba(15,15,18,.96));
+  border:1px solid var(--border);border-radius:16px;padding:22px;position:relative;overflow:hidden}
+.player::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(120deg,transparent 30%,rgba(169,180,255,.06) 50%,transparent 70%)}
+.disc{width:150px;height:150px;flex:none;border-radius:50%;position:relative;display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 50%,#1b1b22 0 18%,#101014 19% 32%,#17171d 33% 47%,#0d0d10 48% 100%);
+  border:1px solid var(--border-strong);box-shadow:inset 0 0 40px rgba(169,180,255,.12)}
+.disc::after{content:"";position:absolute;inset:12%;border-radius:50%;border:1px dashed rgba(169,180,255,.2)}
+.disc-core{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:20px;
+  background:linear-gradient(145deg,var(--accent),var(--accent-deep));color:#141420;box-shadow:0 0 24px rgba(169,180,255,.5)}
+.disc.spin{animation:spin 8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.player-main{flex:1;min-width:0}
+.now{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;margin-bottom:10px}
+.controls{display:flex;align-items:center;gap:10px}
+.play{width:42px;height:42px;flex:none;border-radius:50%;border:0;cursor:pointer;font-size:15px;
+  background:linear-gradient(145deg,var(--accent),var(--accent-deep));color:#141420}
+.time{font-size:11.5px;color:var(--muted);font-family:ui-monospace,monospace;min-width:34px;text-align:center}
+input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:999px;background:var(--border-strong);outline:none;padding:0}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px rgba(169,180,255,.7)}
+#seek{flex:1}
+.vol{width:90px;flex:none}
+#spectrum{width:100%;height:90px;margin-top:14px;display:block}
+.tracklist{margin-top:8px;display:flex;flex-direction:column;gap:2px;max-height:150px;overflow:auto}
+.track{display:flex;align-items:center;gap:10px;background:none;border:0;border-radius:8px;padding:7px 9px;color:var(--muted);font-size:13px;cursor:pointer;text-align:left;width:100%}
+.track:hover{background:var(--bg-hover);color:var(--text)}
+.track.on{background:rgba(169,180,255,.10);color:var(--text)}
+.track .idx{font-family:ui-monospace,monospace;font-size:11px;color:var(--muted);width:20px}
+.track .tn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track .tm{font-size:11px;color:var(--muted)}
+@media(max-width:720px){.player{flex-direction:column}.disc{width:110px;height:110px;align-self:center}}
 """
 
 
@@ -198,6 +241,78 @@ def _module_card(key, icon, title, desc, enabled, public, href, online_hint):
     <div class="foot"><span class="dot"></span>{escape(online_hint)} · {access}</div></a>"""
 
 
+MUSIC_JS = r"""<script>
+(function(){
+  var audio=document.getElementById('audio'); if(!audio) return;
+  var tracks=[], cur=0, ac=null, analyser=null, dataArr=null;
+  function $(id){ return document.getElementById(id); }
+  function fmt(s){ if(!isFinite(s)||s<0) return '0:00'; s=Math.floor(s);
+    return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2); }
+  fetch('/music-api/list',{cache:'no-store'}).then(function(r){return r.json();})
+    .then(function(d){ tracks=d.tracks||[]; render(); }).catch(function(){ render(); });
+  function render(){
+    var list=$('trackList'); list.innerHTML='';
+    if(!tracks.length){ $('nowTitle').textContent='尚未上傳音樂'; $('nowTag').textContent='EMPTY'; return; }
+    tracks.forEach(function(t,i){
+      var b=document.createElement('button'); b.className='track'; b.type='button';
+      var idx=document.createElement('span'); idx.className='idx'; idx.textContent=('0'+(i+1)).slice(-2);
+      var tn=document.createElement('span'); tn.className='tn'; tn.textContent=t.name.replace(/\.[^.]+$/,'');
+      var tm=document.createElement('span'); tm.className='tm'; tm.textContent=(t.size/1048576).toFixed(1)+' MB';
+      b.appendChild(idx); b.appendChild(tn); b.appendChild(tm);
+      b.onclick=function(){ load(i,true); };
+      list.appendChild(b);
+    });
+    load(0,false);
+  }
+  function load(i,autoplay){
+    if(!tracks[i]) return; cur=i;
+    audio.src=tracks[i].url;
+    $('nowTitle').textContent=tracks[i].name.replace(/\.[^.]+$/,'');
+    $('nowTag').textContent=(i===0?'NEW':'');
+    document.querySelectorAll('.track').forEach(function(r,k){ r.classList.toggle('on',k===i); });
+    if(autoplay) play();
+  }
+  function ensure(){
+    if(ac) return;
+    var Ctx=window.AudioContext||window.webkitAudioContext; if(!Ctx) return;
+    ac=new Ctx(); var src=ac.createMediaElementSource(audio);
+    analyser=ac.createAnalyser(); analyser.fftSize=256;
+    dataArr=new Uint8Array(analyser.frequencyBinCount);
+    src.connect(analyser); analyser.connect(ac.destination); draw();
+  }
+  function draw(){
+    var cv=$('spectrum'); if(!cv) return;
+    var g2=cv.getContext('2d'); var w=cv.clientWidth; var h=90;
+    if(cv.width!==w){ cv.width=w; cv.height=h; }
+    requestAnimationFrame(draw);
+    if(!analyser){ g2.clearRect(0,0,w,h); return; }
+    analyser.getByteFrequencyData(dataArr);
+    g2.clearRect(0,0,w,h);
+    var bars=64, step=Math.floor(dataArr.length/bars), bw=w/bars;
+    for(var i=0;i<bars;i++){
+      var v=dataArr[i*step]/255, bh=Math.max(2,v*h*0.92);
+      var g=g2.createLinearGradient(0,h-bh,0,h);
+      g.addColorStop(0,'rgba(169,180,255,.95)'); g.addColorStop(1,'rgba(125,140,240,.22)');
+      g2.fillStyle=g; g2.fillRect(i*bw+1,h-bh,bw-2,bh);
+    }
+  }
+  function play(){ ensure(); if(ac&&ac.state==='suspended') ac.resume();
+    audio.play().catch(function(){}); }
+  audio.addEventListener('play',function(){ $('btnPlay').textContent='❚❚'; $('disc').classList.add('spin'); });
+  audio.addEventListener('pause',function(){ $('btnPlay').textContent='▶'; $('disc').classList.remove('spin'); });
+  audio.addEventListener('timeupdate',function(){
+    if(audio.duration){ $('seek').value=String(Math.floor(audio.currentTime/audio.duration*1000)); $('cur').textContent=fmt(audio.currentTime); }
+  });
+  audio.addEventListener('loadedmetadata',function(){ $('dur').textContent=fmt(audio.duration); });
+  audio.addEventListener('ended',function(){ if(tracks.length>1) load((cur+1)%tracks.length,true); });
+  $('btnPlay').onclick=function(){ if(audio.paused) play(); else audio.pause(); };
+  $('seek').oninput=function(){ if(audio.duration) audio.currentTime=audio.duration*this.value/1000; };
+  $('vol').oninput=function(){ audio.volume=this.value/100; };
+  audio.volume=0.8; draw();
+})();
+</script>"""
+
+
 def home_page(cfg: dict, user: str) -> str:
     mods = cfg.get("modules", {})
     owner = escape(cfg.get("owner_name", "我"))
@@ -236,6 +351,25 @@ def home_page(cfg: dict, user: str) -> str:
     <p>{tagline}</p>
     {f'<p class="small muted" style="margin-top:10px">聯絡郵箱：<a href="mailto:{escape(email)}">{escape(email)}</a></p>' if email and mods.get("mail", {}).get("enabled", True) else ""}
   </section>
+  <section class="music-sec">
+    <div class="sec-head"><div><span class="sec-kicker">LATEST RELEASE</span><h2>聆聽最新單曲</h2></div><span class="sec-line"></span></div>
+    <div class="player">
+      <div class="disc" id="disc"><div class="disc-core">A</div></div>
+      <div class="player-main">
+        <div class="now"><span id="nowTitle">載入中…</span><span class="pill" id="nowTag">NEW</span></div>
+        <div class="controls">
+          <button class="play" type="button" id="btnPlay">▶</button>
+          <span class="time" id="cur">0:00</span>
+          <input type="range" id="seek" min="0" max="1000" value="0">
+          <span class="time" id="dur">0:00</span>
+          <input type="range" id="vol" min="0" max="100" value="80" class="vol">
+        </div>
+        <canvas id="spectrum" height="90"></canvas>
+        <div class="tracklist" id="trackList"></div>
+      </div>
+    </div>
+    <audio id="audio" preload="metadata"></audio>
+  </section>
   <div class="grid">
     {''.join(cards)}
     {mail_card}
@@ -244,7 +378,7 @@ def home_page(cfg: dict, user: str) -> str:
     <span>私人伺服器 · 本地模型 · 數據留在自己手中</span>
     <span><a href="/admin">管理員入口</a></span>
   </footer>
-</main>"""
+</main>""" + MUSIC_JS
     return layout("首頁", body, cfg, user, "home")
 
 
