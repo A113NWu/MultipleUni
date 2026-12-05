@@ -6,10 +6,12 @@ import http.client
 import json
 import os
 import re
-import socket
 import shutil
+import socket
 import subprocess
 import sys
+import threading
+import time
 import mimetypes
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +26,51 @@ import ui  # noqa: E402
 MUSIC_DIR = os.path.join(C.ROOT, "data", "files", "New Music")
 AUDIO_EXT = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma"}
 MUSIC_PUBLIC = True
+CLOUD_PREFIX = "/files"
+_fb_token = {"v": "", "t": 0.0}
+_fb_lock = threading.Lock()
+
+
+def fb_login(base):
+    """門戶代登入 FileBrowser，回傳 JWT；失敗回空字串。"""
+    pw_file = os.path.join(C.ROOT, "data", ".admin-password")
+    try:
+        with open(pw_file, "r", encoding="utf-8") as f:
+            pw = f.read().strip()
+    except Exception:
+        return ""
+    if not pw:
+        return ""
+    u = urlsplit(base)
+    try:
+        conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=10)
+        body = json.dumps({"username": "admin", "password": pw}).encode()
+        conn.request("POST", CLOUD_PREFIX + "/api/login", body=body,
+                     headers={"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        data = resp.read().decode("utf-8", "replace").strip()
+        conn.close()
+        if resp.status == 200 and data:
+            if data.startswith("{"):
+                try:
+                    return json.loads(data).get("token", "")
+                except Exception:
+                    return ""
+            return data
+    except Exception:
+        pass
+    return ""
+
+
+def fb_token(base):
+    with _fb_lock:
+        if _fb_token["v"] and time.time() - _fb_token["t"] < 3600:
+            return _fb_token["v"]
+    tok = fb_login(base)
+    with _fb_lock:
+        _fb_token["v"] = tok
+        _fb_token["t"] = time.time()
+    return tok
 
 LISTEN_HOST = os.environ.get("PORTAL_HOST", "0.0.0.0")
 LISTEN_PORT = int(os.environ.get("PORTAL_PORT", "8081"))
@@ -209,7 +256,7 @@ class Handler(BaseHTTPRequestHandler):
         ref = self.headers.get("Referer", "")
         if (path.startswith("/api/") or path.startswith("/static/")) and "/files" in ref:
             if self._module_allowed(cfg, "cloud", user):
-                return self._proxy(cfg["upstream"]["cloud"], "/files" + self.path)
+                return self._proxy(cfg["upstream"]["cloud"], "/files" + self.path, cloud=True)
 
         if path == "/health":
             return self._send(200, "ok", "text/plain; charset=utf-8")
@@ -293,7 +340,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/files" or path.startswith("/files/"):
             if not self._module_allowed(cfg, "cloud", user):
                 return self._redirect("/login?next=/files")
-            return self._proxy(cfg["upstream"]["cloud"], self.path)
+            return self._proxy(cfg["upstream"]["cloud"], self.path, cloud=True)
 
         if not self._module_allowed(cfg, "chat", user):
             if path.startswith("/api/"):
@@ -454,7 +501,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._proxy(cfg["upstream"]["chat"], upstream_path)
 
     # ---------- 反向代理（串流，支援 SSE）----------
-    def _proxy(self, base: str, path: str):
+    def _proxy(self, base: str, path: str, cloud: bool = False):
         u = urlsplit(base)
         try:
             conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=600)
@@ -466,6 +513,10 @@ class Handler(BaseHTTPRequestHandler):
                 }:
                     continue
                 headers[k] = v
+            if cloud:
+                tok = fb_token(base)
+                if tok:
+                    headers["X-Auth"] = tok
             headers["X-Forwarded-Host"] = self.headers.get("Host", "")
             headers["X-Forwarded-Proto"] = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
 

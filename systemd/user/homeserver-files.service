@@ -6,7 +6,6 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/home/allenwu/homeserver
-ExecStartPre=/home/allenwu/homeserver/bin/filebrowser -d /home/allenwu/homeserver/data/filebrowser.db config set --auth.method=noauth
 ExecStart=/home/allenwu/homeserver/bin/filebrowser -d /home/allenwu/homeserver/data/filebrowser.db -r /home/allenwu/homeserver/data/files -a 127.0.0.1 -p 8090 -b /files
 Restart=always
 RestartSec=3
