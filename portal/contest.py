@@ -123,13 +123,25 @@ def vote(voter, entry_id):
     return True
 
 
+def _unlink(entry):
+    try:
+        p = file_path(entry.get("file", ""))
+        if p:
+            os.remove(p)
+    except Exception:
+        pass
+
+
 def delete_entry(entry_id):
     with _lock:
         d = _load()
         before = len(d["entries"])
+        gone = [e for e in d["entries"] if e["id"] == entry_id]
         d["entries"] = [e for e in d["entries"] if e["id"] != entry_id]
         if len(d["entries"]) != before:
             _save(d)
+            for e in gone:
+                _unlink(e)
             return True
     return False
 
@@ -143,14 +155,18 @@ def delete_own(entry_id, uid):
             return False
         d["entries"] = [e for e in d["entries"] if e["id"] != entry_id]
         _save(d)
+        _unlink(target)
     return True
 
 
 def delete_by_user(uid):
     with _lock:
         d = _load()
+        gone = [e for e in d["entries"] if e.get("uid") == uid]
         d["entries"] = [e for e in d["entries"] if e.get("uid") != uid]
         _save(d)
+        for e in gone:
+            _unlink(e)
 
 
 def winner(ended):
