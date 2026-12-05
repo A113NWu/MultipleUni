@@ -8,3 +8,5 @@ node_modules/
 *.log
 .admin-password
 .env
+__pycache__/
+*.pyc
