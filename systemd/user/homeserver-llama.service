@@ -1,5 +1,5 @@
 [Unit]
-Description=Humanaize local llama-server (Muse-Glimmer 30B)
+Description=Humanaize local llama-server (Qwen2.5-14B-Instruct Q4_K_M)
 After=network-online.target
 
 [Service]

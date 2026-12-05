@@ -267,6 +267,17 @@ a.avatar{text-decoration:none}
 .work img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
 .work .cap{padding:10px 12px;font-size:13px;display:flex;justify-content:space-between;gap:8px}
 .work .cap span{color:var(--muted);font-size:12px}
+.contest-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px;flex-wrap:wrap}
+.layout-toggle{display:flex;gap:4px;background:var(--bg-input);border:1px solid var(--border);border-radius:9px;padding:3px}
+.layout-toggle button{background:none;border:0;color:var(--muted);font-size:12px;padding:5px 11px;border-radius:7px;cursor:pointer}
+.layout-toggle button.on{background:var(--bg-hover);color:var(--text)}
+.contest-host{color:var(--muted);font-size:12.5px;margin-top:10px}
+.contest-host b{color:var(--accent);font-weight:600}
+.contest-grid.list{grid-template-columns:1fr;gap:28px}
+.contest-grid.list .entry .ph{aspect-ratio:16/9;max-height:74vh}
+.contest-grid.list .entry .info{padding:16px 20px}
+.contest-grid.list .entry .ti{font-size:19px}
+.contest-grid.list .entry .ph img{width:100%;height:100%;object-fit:cover}
 """
 
 AUTH_MODALS = r"""
@@ -683,6 +694,7 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
     <div class="sec-kicker">RAILWAY PHOTO CONTEST</div>
     <h1>铁路摄影大赛</h1>
     <p>上传你拍下的铁路瞬间，让大家投票。截止前票数最高者获胜。</p>
+    <div class="contest-host">主办方：<b>@陆行中国</b> <b>@上局铁路迷Tong</b> <b>@沈局CRH380BG—5555</b> <b>@爱喝奶茶的一列CR400BF—Z</b></div>
     <div style="display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap">
       <span class="pill {cls}">{state}</span>
       <span class="pill">开始：{escape(start_time.replace('T',' ') if start_time else '立即')}</span>
@@ -694,7 +706,14 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
     {winner_html}
     {upload}
   </section>
-  <div class="contest-grid">{''.join(cards)}</div>
+  <div class="contest-toolbar">
+    <div class="layout-toggle" id="layoutToggle">
+      <button type="button" data-layout="grid" class="on">平铺多列</button>
+      <button type="button" data-layout="list">单列大图</button>
+    </div>
+    <span class="small muted">共 {len(entries)} 件作品</span>
+  </div>
+  <div class="contest-grid" id="contestGrid">{''.join(cards)}</div>
   <footer class="site"><span>每人一票，可改投 · 截止后公布冠军</span><span><a href="/">返回首页</a></span></footer>
 </main>
 <div class="modal-bg" id="rulesModal"><div class="modal wide">
@@ -730,6 +749,18 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
   }};
   var rb=document.getElementById('rulesBtn');
   if(rb) rb.onclick=function(){{ document.getElementById('rulesModal').classList.add('on'); }};
+  var grid=document.getElementById('contestGrid'), lt=document.getElementById('layoutToggle');
+  if(grid&&lt){{
+    var saved=localStorage.getItem('contest_layout')||'grid';
+    function applyLayout(v){{
+      grid.classList.toggle('list', v==='list');
+      lt.querySelectorAll('button').forEach(function(b){{ b.classList.toggle('on', b.dataset.layout===v); }});
+    }}
+    applyLayout(saved);
+    lt.querySelectorAll('button').forEach(function(b){{
+      b.onclick=function(){{ var v=b.dataset.layout; localStorage.setItem('contest_layout',v); applyLayout(v); }};
+    }});
+  }}
   document.querySelectorAll('[data-close]').forEach(function(b){{ b.onclick=function(){{ document.querySelectorAll('.modal-bg').forEach(function(m){{m.classList.remove('on')}}); }}; }});
   document.querySelectorAll('.modal-bg').forEach(function(bg){{ bg.onclick=function(e){{ if(e.target===bg) bg.classList.remove('on'); }}; }});
   var cd=document.getElementById('cd');

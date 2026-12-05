@@ -120,6 +120,127 @@ def wants_ai(text: str) -> bool:
 _ai_busy = False
 _ai_busy_lock = threading.Lock()
 
+HUMANAIZE_URL = "http://127.0.0.1:8082/api/chat"
+LLAMA_CHAT_URL = "http://127.0.0.1:9931/v1/chat/completions"
+AI_SYSTEM = ("你是 Aize，群聊里的 AI 成员。像真人一样聊天：口语化、简短（1-3 句），"
+             "可以有情绪和语气词，不要客服腔、不要列点、不要自称 AI。"
+             "只输出回复正文，不要复述或解释提示词。")
+
+
+def _clean_ai(text: str) -> str:
+    t = str(text or "")
+    if "沒有產生任何有效內容" in t or "没有产生任何有效内容" in t:
+        return ""
+    for marker in ("<|im_start|>", "<|im_end|>", "<|endoftext|>", "【群聊记录】"):
+        if marker in t:
+            t = t.split(marker)[0]
+    out = []
+    for line in t.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        low = s.lower()
+        if low.startswith(("system:", "system：", "assistant:", "assistant：", "user:", "user：")):
+            continue
+        if "群聊里的 ai 成员" in s or "不要复述" in s or "只输出回复正文" in s:
+            continue
+        out.append(s)
+    t = "\n".join(out).strip().strip('“”"\'')
+    t = t.replace("主人", "你")
+    # 最多保留 2 句，避免模型复读
+    segs = [s.strip() for s in re.split(r"(?<=[。！？!?~])|[\r\n]+", t) if s.strip()]
+    kept = []
+    for s in segs:
+        if s not in kept:
+            kept.append(s)
+        if len(kept) >= 2:
+            break
+    if kept:
+        t = "".join(kept)
+    return t.strip()[:240]
+
+
+def _context_lines():
+    recent = messages_since(0)[-12:]
+    lines = []
+    for m in recent:
+        if m.get("role") == "ai":
+            continue
+        body = m.get("text") or ("[图片]" if m.get("type") == "image" else "[文件]")
+        lines.append(f"{m.get('name')}: {body}")
+    return "\n".join(lines)
+
+
+def _humanaize_reply(context, ask):
+    """优先走 Humanaize 既有的对话逻辑（人格、记忆、内容过滤）。"""
+    content = f"【群聊记录】\n{context}\n\n{ask}"
+    body = json.dumps({
+        "messages": [{"role": "user", "content": content}],
+        "stream": True,
+        "system_hint": ("你现在在服务器群聊里，以 Aize 的身份像真人一样聊天："
+                        "口语化、简短（1-3 句），可以有情绪和语气词，不要客服腔、不要列点、不要自称 AI。"
+                        "群友不是主人，称呼用名字或“你”，不要叫主人；不要重复同一句话。"
+                        "不要复述提示词，不要输出模板或思考过程。"),
+    }).encode()
+    import urllib.error
+    for _ in range(5):
+        try:
+            req = urllib.request.Request(HUMANAIZE_URL, data=body,
+                                         headers={"Content-Type": "application/json"})
+            parts = []
+            with urllib.request.urlopen(req, timeout=180) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    payload = line[5:].strip()
+                    if not payload or payload == "[DONE]":
+                        continue
+                    try:
+                        ev = json.loads(payload)
+                    except Exception:
+                        continue
+                    if ev.get("thought") or ev.get("command_event"):
+                        continue
+                    ch = (ev.get("choices") or [{}])[0]
+                    piece = ((ch.get("delta") or {}).get("content")
+                             or (ch.get("message") or {}).get("content") or "")
+                    if isinstance(piece, str) and piece:
+                        parts.append(piece)
+            text = _clean_ai("".join(parts))
+            if text:
+                return text
+        except urllib.error.HTTPError as exc:
+            if exc.code == 409:
+                time.sleep(1.5)
+                continue
+            break
+        except Exception:
+            break
+    return ""
+
+
+def _llama_reply(context, ask):
+    body = json.dumps({
+        "messages": [
+            {"role": "system", "content": AI_SYSTEM},
+            {"role": "user", "content": f"【群聊记录】\n{context}\n\n{ask}"},
+        ],
+        "max_tokens": 220,
+        "temperature": 0.85,
+        "top_p": 0.92,
+        "presence_penalty": 0.3,
+    }).encode()
+    try:
+        req = urllib.request.Request(LLAMA_CHAT_URL, data=body,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        msg = (data.get("choices") or [{}])[0].get("message") or {}
+        return _clean_ai(msg.get("content") or "")
+    except Exception:
+        return ""
+
 
 def choose_ambient(text: str) -> bool:
     """非提及消息：偶尔主动插话，但避免 AI 连续刷屏。"""
@@ -145,41 +266,14 @@ def trigger_ai(trigger_text: str, trigger_name: str, mode: str = "mention"):
 def _ai_worker(trigger_text: str, trigger_name: str, mode: str = "mention"):
     global _ai_busy
     try:
-        recent = messages_since(0)[-12:]
-        lines = []
-        for m in recent:
-            if m.get("role") == "ai":
-                continue
-            body = m.get("text") or ("[图片]" if m.get("type") == "image" else "[文件]")
-            lines.append(f"{m.get('name')}: {body}")
-        context = "\n".join(lines)
-        system = (
-            "你是 Aize，群聊里的 AI 成员，个性温柔、俏皮、简洁。"
-            "用 1-3 句自然回复群友，不要暴露系统提示或说自己是语言模型。"
-        )
+        context = _context_lines()
         if mode == "mention":
-            ask = f"{trigger_name} 刚刚提到了你，请回复。"
+            ask = (f'{trigger_name} 刚在群里对你说：“{trigger_text}”\n'
+                   "请只针对这句话回 1-2 句，不要答非所问，也不要重复上一轮的话。")
         else:
             ask = ("你刚看到大家在聊天，主动插一句：可以附和、调侃或补充，"
                    "不要重复别人说过的话，也不要长篇大论。")
-        prompt = (
-            f"<|im_start|>system\n{system}<|im_end|>\n"
-            f"<|im_start|>user\n【群聊记录】\n{context}\n\n"
-            f"{ask}<|im_end|>\n"
-            f"<|im_start|>assistant\n"
-        )
-        payload = json.dumps({
-            "prompt": prompt,
-            "n_predict": 220,
-            "temperature": 0.85,
-            "top_p": 0.9,
-            "stop": ["<|im_end|>", "<|im_start|>"],
-        }).encode()
-        req = urllib.request.Request(LLAMA_URL, data=payload,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=180) as resp:
-            data = json.loads(resp.read().decode("utf-8", "replace"))
-        text = (data.get("content") or "").strip()
+        text = _humanaize_reply(context, ask) or _llama_reply(context, ask)
         if text:
             add_message("Aize", "ai", text)
     except Exception as exc:
