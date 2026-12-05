@@ -88,6 +88,7 @@ chown maddy:maddy /etc/maddy/maddy.conf
 chmod 640 /etc/maddy/maddy.conf
 touch /etc/maddy/aliases
 install -d -o maddy -g maddy -m 750 /var/lib/maddy
+install -d -o maddy -g maddy -m 755 /run/maddy
 
 # ---- DKIM（selector=default，路徑 /var/lib/maddy/dkim_keys/<域名>_default.key）----
 install -d -o maddy -g maddy -m 750 /var/lib/maddy/dkim_keys
@@ -99,11 +100,18 @@ if [ ! -f "$KEY" ]; then
 fi
 
 # ---- 建立郵箱帳號 ----
-MAILPW="$(openssl rand -base64 12 | tr -d '/+=' | cut -c1-14)"
-printf '%s\n%s\n' "$MAILPW" "$MAILPW" | runuser -u maddy -- maddy creds create "$ADDR"
-runuser -u maddy -- maddy imap-acct create "$ADDR"
+MAILPW="${MAILPW:-$(openssl rand -base64 12 | tr -d '/+=' | cut -c1-14)}"
+if runuser -u maddy -- maddy creds list 2>/dev/null | grep -qF "$ADDR"; then
+  printf '%s\n' "$MAILPW" | runuser -u maddy -- maddy creds password "$ADDR"
+else
+  printf '%s\n%s\n' "$MAILPW" "$MAILPW" | runuser -u maddy -- maddy creds create "$ADDR"
+fi
+if ! runuser -u maddy -- maddy imap-acct list 2>/dev/null | grep -qF "$ADDR"; then
+  runuser -u maddy -- maddy imap-acct create "$ADDR"
+fi
 printf '%s' "$MAILPW" > "$ROOT/data/.mail-password"
 chmod 600 "$ROOT/data/.mail-password"
+chown "$(stat -c %U "$ROOT"):$(stat -c %G "$ROOT")" "$ROOT/data/.mail-password" 2>/dev/null || true
 
 # ---- 校驗並啟動 ----
 echo "[mail] 校驗配置..."
@@ -114,15 +122,31 @@ sleep 2
 systemctl --no-pager --lines=0 status maddy.service | head -5 || true
 
 # ---- 防火牆（按需）----
-if command -v ufw >/dev/null 2>&1; then
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
   ufw allow 25/tcp; ufw allow 587/tcp; ufw allow 465/tcp; ufw allow 993/tcp
-elif command -v firewall-cmd >/dev/null 2>&1; then
+elif command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld; then
   for p in 25 587 465 993; do firewall-cmd --permanent --add-port=$p/tcp; done
   firewall-cmd --reload
+else
+  echo "[mail] 未启用 ufw/firewalld，跳过防火墙规则（如使用路由器防火墙请手动放行 25/587/465/993）"
 fi
 
 # ---- DKIM 公鑰 ----
 PUB="$(openssl rsa -in "$KEY" -pubout 2>/dev/null | grep -v '^-----' | tr -d '\n')"
+PUBIP="$(curl -sS -m 8 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p' | head -1)"
+PUBIP="${PUBIP:-<本机公网IP>}"
+
+# 供入口網站/管理員直接讀取 DNS 設定（不需 root）
+DNSFILE="$ROOT/data/mail-dns.txt"
+cat > "$DNSFILE" <<EOF
+A    $MAILHOST            -> $PUBIP   (Cloudflare 必须关闭代理/DNS only)
+MX   $DOMAIN              -> $MAILHOST (优先级 10)
+TXT  $DOMAIN              -> "v=spf1 mx ~all"
+TXT  default._domainkey.$DOMAIN -> "v=DKIM1; k=rsa; p=$PUB"
+TXT  _dmarc.$DOMAIN       -> "v=DMARC1; p=quarantine; rua=mailto:$ADDR"
+EOF
+chmod 644 "$DNSFILE"
+chown "$(stat -c %U "$ROOT"):$(stat -c %G "$ROOT")" "$DNSFILE" 2>/dev/null || true
 
 cat <<EOF
 

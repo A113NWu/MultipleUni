@@ -278,6 +278,60 @@ a.avatar{text-decoration:none}
 .contest-grid.list .entry .info{padding:16px 20px}
 .contest-grid.list .entry .ti{font-size:19px}
 .contest-grid.list .entry .ph img{width:100%;height:100%;object-fit:cover}
+/* ---------- 移动端 ---------- */
+@media(max-width:720px){
+  body{overflow-x:hidden}
+  .topbar{flex-wrap:wrap;gap:8px;padding:10px 14px}
+  .brand{font-size:12px;letter-spacing:.04em;min-width:0}
+  .brand .mark{width:26px;height:26px;font-size:13px;border-radius:8px}
+  .brand > span:last-child{max-width:32vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nav{order:3;width:100%;margin-left:0;flex-wrap:nowrap;overflow-x:auto;gap:2px;scrollbar-width:none}
+  .nav::-webkit-scrollbar{display:none}
+  .nav a{white-space:nowrap;padding:6px 10px;font-size:12.5px}
+  .topbar .spacer{display:none}
+  .topbar a.pill[href="/admin"]{display:none}
+  .auth-actions{margin-left:auto}
+  .uchip{font-size:12px;padding:3px 8px 3px 3px}
+  .uchip .uav{width:22px;height:22px}
+  .topbar .pill{font-size:11px;padding:2px 8px}
+  .wrap{padding:20px 14px 50px}
+  .hero{padding:16px 0 22px}
+  .hero h1{font-size:26px}
+  .hero p{font-size:14px}
+  .sec-head h2{font-size:20px}
+  .sec-kicker{letter-spacing:.2em}
+  .chapter-body{padding:18px 16px}
+  .article{font-size:14.5px}
+  .admin-grid{grid-template-columns:1fr}
+  .split{grid-template-columns:1fr;gap:16px}
+  .avatar-pick{margin:0 auto}
+  .room{height:calc(100vh - 200px);height:calc(100dvh - 200px);min-height:340px}
+  .room-head{flex-wrap:wrap;padding:10px 12px;gap:6px}
+  .room-head .s{order:4;width:100%;font-size:11.5px}
+  .msgs{padding:12px;gap:10px}
+  .msg{max-width:94%}
+  .bubble img{max-width:100%;max-height:220px}
+  .composer{padding:8px 10px;gap:6px}
+  .tool{width:36px;height:36px;font-size:15px}
+  .composer .btn{padding:9px 12px;font-size:12.5px}
+  .composer textarea,input,select,textarea{font-size:16px}
+  .player{padding:16px}
+  .controls{flex-wrap:wrap;gap:8px}
+  .vol{width:100%}
+  .profile-head{gap:14px}
+  .profile-head .uav{width:72px;height:72px;font-size:26px;border-radius:18px}
+  .profile-name{font-size:22px}
+  .contest-toolbar{margin-top:14px}
+  .upload-panel{padding:12px}
+  .upload-panel input[type=file],.upload-panel input[type=text]{max-width:100%}
+  .upload-panel .btn{width:100%}
+  .winner{padding:14px;gap:12px}
+  .winner img{width:84px;height:64px}
+}
+@media(max-width:560px){
+  .contest-grid{grid-template-columns:1fr;gap:14px}
+  .contest-grid.list .entry .ph{max-height:56vh}
+}
 """
 
 AUTH_MODALS = r"""
