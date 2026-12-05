@@ -343,7 +343,7 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
         right = (
             '<div class="auth-actions">'
             '<button class="pill" type="button" data-modal="login">登入</button>'
-            '<button class="btn sm" type="button" data-modal="register">註冊</button></div>'
+            '<button class="btn sm" type="button" data-modal="reg">註冊</button></div>'
         )
     return f"""<!doctype html>
 <html lang="zh-CN"><head>
