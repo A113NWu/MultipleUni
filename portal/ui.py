@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""門戶頁面模板（沿用 Humanaize 的深色視覺語言）。"""
+"""门户页面模板（沿用 Humanaize 的深色视觉语言）。"""
 
 from html import escape
 import json
+import time
 
 CSS = r"""
 :root{
@@ -253,26 +254,26 @@ CSS += r"""
 AUTH_MODALS = r"""
 <div class="modal-bg" id="loginModal"><div class="modal">
   <button class="close" type="button" data-close>&times;</button>
-  <h2>登入</h2><p class="sub">使用郵箱、手機號或使用者名稱登入</p>
+  <h2>登录</h2><p class="sub">使用邮箱、手机号或用户名称登录</p>
   <div class="notice err" id="loginErr"></div>
-  <label class="field">帳號<input id="li-id" autocomplete="username" placeholder="郵箱 / 手機號 / 使用者名稱"></label>
-  <label class="field">密碼<input id="li-pw" type="password" autocomplete="current-password"></label>
-  <div style="margin-top:20px"><button class="btn" type="button" id="li-go" style="width:100%">登入</button></div>
+  <label class="field">账号<input id="li-id" autocomplete="username" placeholder="邮箱 / 手机号 / 用户名称"></label>
+  <label class="field">密码<input id="li-pw" type="password" autocomplete="current-password"></label>
+  <div style="margin-top:20px"><button class="btn" type="button" id="li-go" style="width:100%">登录</button></div>
 </div></div>
 <div class="modal-bg" id="regModal"><div class="modal wide">
   <button class="close" type="button" data-close>&times;</button>
-  <h2>註冊</h2><p class="sub">郵箱或手機號任選其一，用於登入</p>
+  <h2>注册</h2><p class="sub">邮箱或手机号任选其一，用于登录</p>
   <div class="notice err" id="regErr"></div>
-  <label class="field">使用者名稱<input id="rg-name" maxlength="16" placeholder="顯示名稱"></label>
+  <label class="field">用户名称<input id="rg-name" maxlength="16" placeholder="显示名称"></label>
   <div class="row">
-    <label class="field">郵箱<input id="rg-mail" type="email" placeholder="you@example.com"></label>
-    <label class="field">手機號<input id="rg-phone" placeholder="13800138000"></label>
+    <label class="field">邮箱<input id="rg-mail" type="email" placeholder="you@example.com"></label>
+    <label class="field">手机号<input id="rg-phone" placeholder="13800138000"></label>
   </div>
-  <label class="field">密碼<input id="rg-pw" type="password" placeholder="至少 6 位"></label>
-  <label class="field" style="margin-top:16px">活動規則</label>
-  <div class="rules-box" id="rulesBox">載入中…</div>
-  <label class="checkline"><input type="checkbox" id="rg-agree"> 我已閱讀並同意鐵路攝影大賽規則</label>
-  <div style="margin-top:18px"><button class="btn" type="button" id="rg-go" style="width:100%">建立帳號</button></div>
+  <label class="field">密码<input id="rg-pw" type="password" placeholder="至少 6 位"></label>
+  <label class="field" style="margin-top:16px">活动规则</label>
+  <div class="rules-box" id="rulesBox">加载中…</div>
+  <label class="checkline"><input type="checkbox" id="rg-agree"> 我已阅读并同意铁路摄影大赛规则</label>
+  <div style="margin-top:18px"><button class="btn" type="button" id="rg-go" style="width:100%">建立账号</button></div>
 </div></div>
 """
 
@@ -288,8 +289,8 @@ AUTH_JS = r"""<script>
   function loadRules(){
     if(loadedRules) return; loadedRules=true;
     fetch('/contest-rules-api',{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
-      var box=$('#rulesBox'); if(box) box.innerHTML=d.html||'暫無規則';
-    }).catch(function(){ var box=$('#rulesBox'); if(box) box.textContent='規則載入失敗'; });
+      var box=$('#rulesBox'); if(box) box.innerHTML=d.html||'暂无规则';
+    }).catch(function(){ var box=$('#rulesBox'); if(box) box.textContent='规则加载失败'; });
   }
   async function post(url, data){
     var r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -300,16 +301,16 @@ AUTH_JS = r"""<script>
   if(li) li.onclick=async function(){
     var err=$('#loginErr'); err.className='notice err'; err.textContent='';
     var r=await post('/login',{identifier:$('#li-id').value.trim(),password:$('#li-pw').value});
-    if(r.ok){ location.reload(); } else { err.textContent=(r.data&&r.data.error)||'登入失敗'; }
+    if(r.ok){ location.reload(); } else { err.textContent=(r.data&&r.data.error)||'登录失败'; }
   };
   var rg=$('#rg-go');
   if(rg) rg.onclick=async function(){
     var err=$('#regErr'); err.className='notice err'; err.textContent='';
-    if(!$('#rg-agree').checked){ err.textContent='請先閱讀並同意活動規則'; return; }
+    if(!$('#rg-agree').checked){ err.textContent='请先阅读并同意活动规则'; return; }
     var r=await post('/register',{
       username:$('#rg-name').value.trim(), email:$('#rg-mail').value.trim(),
       phone:$('#rg-phone').value.trim(), password:$('#rg-pw').value, agree:true});
-    if(r.ok){ location.reload(); } else { err.textContent=(r.data&&r.data.error)||'註冊失敗'; }
+    if(r.ok){ location.reload(); } else { err.textContent=(r.data&&r.data.error)||'注册失败'; }
   };
   document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeAll(); });
   if(location.hash==='#register') open('#regModal');
@@ -327,7 +328,7 @@ def _avatar(user, size=26):
 
 
 def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = "") -> str:
-    site = escape(cfg.get("site_title", "個人空間"))
+    site = escape(cfg.get("site_title", "个人空间"))
 
     def nav(href, label, key):
         cls = ' class="on"' if active == key else ""
@@ -337,13 +338,13 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
         right = (
             f'<a class="uchip" href="/settings">{_avatar(user)}<span>{escape(user.get("username",""))}</span></a>'
             + ('<a class="pill" href="/admin">管理</a>' if user.get("is_admin") else "")
-            + '<a class="pill" href="/logout">登出</a>'
+            + '<a class="pill" href="/logout">退出</a>'
         )
     else:
         right = (
             '<div class="auth-actions">'
-            '<button class="pill" type="button" data-modal="login">登入</button>'
-            '<button class="btn sm" type="button" data-modal="reg">註冊</button></div>'
+            '<button class="pill" type="button" data-modal="login">登录</button>'
+            '<button class="btn sm" type="button" data-modal="reg">注册</button></div>'
         )
     return f"""<!doctype html>
 <html lang="zh-CN"><head>
@@ -353,10 +354,10 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
 <div class="topbar">
   <a class="brand" href="/"><span class="mark">A</span><span>{site}</span></a>
   <nav class="nav">
-    {nav("/", "首頁", "home")}
+    {nav("/", "首页", "home")}
     {nav("/chat-room", "聊天室", "chat")}
-    {nav("/files", "雲盤", "cloud")}
-    {nav("/contest", "鐵路攝影大賽", "contest")}
+    {nav("/files", "云盘", "cloud")}
+    {nav("/contest", "铁路摄影大赛", "contest")}
   </nav>
   <div class="spacer"></div>
   {right}
@@ -371,8 +372,8 @@ def _module_card(key, icon, title, desc, enabled, public, href, online_hint):
     if not enabled:
         return f"""<div class="card disabled"><div class="icon">{icon}</div>
         <h3>{title}</h3><p>{desc}</p>
-        <div class="foot"><span class="dot off"></span>未上線</div></div>"""
-    access = "公開" if public else "需登入"
+        <div class="foot"><span class="dot off"></span>未上线</div></div>"""
+    access = "公开" if public else "需登录"
     return f"""<a class="card" href="{href}"><div class="icon">{icon}</div>
     <h3>{title}</h3><p>{desc}</p>
     <div class="foot"><span class="dot"></span>{escape(online_hint)} · {access}</div></a>"""
@@ -389,7 +390,7 @@ MUSIC_JS = r"""<script>
     .then(function(d){ tracks=d.tracks||[]; render(); }).catch(function(){ render(); });
   function render(){
     var list=$('trackList'); list.innerHTML='';
-    if(!tracks.length){ $('nowTitle').textContent='尚未上傳音樂'; $('nowTag').textContent='EMPTY'; return; }
+    if(!tracks.length){ $('nowTitle').textContent='尚未上传音乐'; $('nowTag').textContent='EMPTY'; return; }
     tracks.forEach(function(t,i){
       var b=document.createElement('button'); b.className='track'; b.type='button';
       var idx=document.createElement('span'); idx.className='idx'; idx.textContent=('0'+(i+1)).slice(-2);
@@ -456,44 +457,44 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
     tagline = escape(cfg.get("tagline", ""))
     email = (cfg.get("contact_email") or "").strip()
     cards = [
-        _module_card("chat", "✳", "聊天室", "群組聊天：文字、圖片、文件、表情，Aize 也會參與。",
-                     mods.get("chat", {}).get("enabled", True), bool(user), "/chat-room", "群聊在線"),
-        _module_card("cloud", "☁", "雲盤", "私有文件管理，上傳、預覽、分享一鍵完成。",
-                     mods.get("cloud", {}).get("enabled", True), bool(user), "/files", "FileBrowser 在線"),
-        _module_card("contest", "🚉", "鐵路攝影大賽", "上傳你的鐵路攝影作品，讓大家投票。",
-                     mods.get("contest", {}).get("enabled", True), True, "/contest", "活動進行中"),
+        _module_card("chat", "✳", "聊天室", "群组聊天：文字、图片、文件、表情，Aize 也会参与。",
+                     mods.get("chat", {}).get("enabled", True), bool(user), "/chat-room", "群聊在线"),
+        _module_card("cloud", "☁", "云盘", "私有文件管理，上传、预览、分享一键完成。",
+                     mods.get("cloud", {}).get("enabled", True), bool(user), "/files", "FileBrowser 在线"),
+        _module_card("contest", "🚉", "铁路摄影大赛", "上传你的铁路摄影作品，让大家投票。",
+                     mods.get("contest", {}).get("enabled", True), True, "/contest", "活动进行中"),
     ]
     mail_card = ""
     if mods.get("mail", {}).get("enabled", True) and email:
         mail_card = f"""<a class="card" href="mailto:{escape(email)}"><div class="icon">✉</div>
-        <h3>寫信給我</h3><p>{escape(email)}</p>
-        <div class="foot"><span class="dot"></span>個人郵箱</div></a>"""
+        <h3>写信给我</h3><p>{escape(email)}</p>
+        <div class="foot"><span class="dot"></span>个人邮箱</div></a>"""
     body = f"""<main class="wrap">
   <section class="hero">
     <h1>你好，我是 {owner}</h1>
     <p>{tagline}</p>
     <div class="hero-actions">
-      <a class="btn" href="/contest">參加鐵路攝影大賽</a>
-      <a class="btn ghost" href="/chat-room">進入聊天室</a>
+      <a class="btn" href="/contest">参加铁路摄影大赛</a>
+      <a class="btn ghost" href="/chat-room">进入聊天室</a>
     </div>
   </section>
 
   <section class="chapter" id="about">
-    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 01</span><h2>關於我</h2></div><span class="sec-line"></span></div>
+    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 01</span><h2>关于我</h2></div><span class="sec-line"></span></div>
     <article class="chapter-body article">{intro_html}</article>
   </section>
 
   <section class="chapter" id="humanaize">
-    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 02</span><h2>關於 Humanaize</h2></div><span class="sec-line"></span></div>
+    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 02</span><h2>关于 Humanaize</h2></div><span class="sec-line"></span></div>
     <article class="chapter-body article">{humanaize_html}</article>
   </section>
 
   <section class="music-sec">
-    <div class="sec-head"><div><span class="sec-kicker">LATEST RELEASE</span><h2>聆聽最新單曲</h2></div><span class="sec-line"></span></div>
+    <div class="sec-head"><div><span class="sec-kicker">LATEST RELEASE</span><h2>聆听最新单曲</h2></div><span class="sec-line"></span></div>
     <div class="player">
       <div class="disc" id="disc"><div class="disc-core">A</div></div>
       <div class="player-main">
-        <div class="now"><span id="nowTitle">載入中…</span><span class="pill" id="nowTag">NEW</span></div>
+        <div class="now"><span id="nowTitle">加载中…</span><span class="pill" id="nowTag">NEW</span></div>
         <div class="controls">
           <button class="play" type="button" id="btnPlay">▶</button>
           <span class="time" id="cur">0:00</span>
@@ -510,33 +511,33 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
 
   <div class="grid">{''.join(cards)}{mail_card}</div>
   <footer class="site">
-    <span>私人伺服器 · 本地模型 · 數據留在自己手中</span>
-    <span><a href="/contest">鐵路攝影大賽</a></span>
+    <span>私人服务器 · 本地模型 · 数据留在自己手中</span>
+    <span><a href="/contest">铁路摄影大赛</a></span>
   </footer>
 </main>""" + MUSIC_JS
-    return layout("首頁", body, cfg, user, "home")
+    return layout("首页", body, cfg, user, "home")
 
 
 def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "") -> str:
     note = f'<div class="notice {"ok" if notice else "err"}">{escape(notice or error)}</div>'
-    admin_extra = '<a class="btn ghost" href="/admin">進入管理介面</a>' if user.get("is_admin") else ""
+    admin_extra = '<a class="btn ghost" href="/admin">进入管理界面</a>' if user.get("is_admin") else ""
     body = f"""<main class="wrap">
-  <section class="hero" style="padding-bottom:18px"><h1>個人設定</h1>
-  <p>設定顯示名稱、個人簽名與頭像。</p></section>
+  <section class="hero" style="padding-bottom:18px"><h1>个人设置</h1>
+  <p>设置显示名称、个人签名与头像。</p></section>
   {note if (notice or error) else ""}
   <div class="panel">
     <div class="split">
       <div>
         <div class="avatar-pick" id="avPick">{_avatar(user, 120)}</div>
         <input type="file" id="avFile" accept="image/*" hidden>
-        <p class="small muted" style="text-align:center;margin-top:10px">點擊更換頭像</p>
+        <p class="small muted" style="text-align:center;margin-top:10px">点击更换头像</p>
       </div>
       <form method="post" action="/settings">
-        <label class="field">使用者名稱<input name="username" maxlength="16" value="{escape(user.get('username',''))}" required></label>
-        <label class="field">個人簽名<textarea name="signature" maxlength="120" style="min-height:96px">{escape(user.get('signature',''))}</textarea></label>
-        <div class="kv" style="margin-top:14px"><span>帳號</span><span>{escape(user.get('email') or user.get('phone') or '管理員')}</span></div>
+        <label class="field">用户名称<input name="username" maxlength="16" value="{escape(user.get('username',''))}" required></label>
+        <label class="field">个人签名<textarea name="signature" maxlength="120" style="min-height:96px">{escape(user.get('signature',''))}</textarea></label>
+        <div class="kv" style="margin-top:14px"><span>账号</span><span>{escape(user.get('email') or user.get('phone') or '管理员')}</span></div>
         <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
-          <button class="btn" type="submit">儲存</button>{admin_extra}
+          <button class="btn" type="submit">保存</button>{admin_extra}
         </div>
       </form>
     </div>
@@ -550,22 +551,24 @@ if(file) file.onchange=function(){{
   var img=new Image(); img.src=URL.createObjectURL(f);
   var r=new FileReader(); r.onload=function(){{ pick.innerHTML='<img src="'+r.result+'" alt="">'; }}; r.readAsDataURL(f);
   fetch('/settings/avatar',{{method:'POST',headers:{{'Content-Type':f.type||'image/png','X-Filename':encodeURIComponent(f.name)}},body:f}})
-    .then(function(x){{ if(x.ok) location.reload(); else alert('上傳失敗'); }});
+    .then(function(x){{ if(x.ok) location.reload(); else alert('上传失败'); }});
 }};
 </script>"""
-    return layout("個人設定", body, cfg, user, "")
+    return layout("个人设置", body, cfg, user, "")
 
 
-def contest_page(cfg: dict, user: dict, entries, deadline: str, ended: bool, winner_info,
-                 rules_html: str, my_vote) -> str:
+def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
+                 started: bool, ended: bool, winner_info, rules_html: str, my_vote) -> str:
     cards = []
     for i, e in enumerate(entries, 1):
         voted = " on" if e["voted"] else ""
         label = "已投" if e["voted"] else "投票"
         mine = user and e.get("uid") == user.get("id")
-        dis = " disabled" if (ended or mine) else ""
+        dis = " disabled" if (ended or mine or not started) else ""
         btn_text = "自己的作品" if mine else label
         rank = f'<span class="rank">#{i}</span>' if i <= 3 else ""
+        del_btn = (f'<button class="danger-link" type="button" data-del="{e["id"]}">删除作品</button>'
+                   if mine else "")
         cards.append(f"""<div class="entry">
   <div class="ph">{rank}<a href="{escape(e['url'])}" target="_blank"><img src="{escape(e['url'])}" alt=""></a></div>
   <div class="info">
@@ -573,26 +576,36 @@ def contest_page(cfg: dict, user: dict, entries, deadline: str, ended: bool, win
     <div class="au">by {escape(e['username'])}{' · AI' if e.get('is_ai') else ''}</div>
     <div class="bar"><button class="vote-btn{voted}" type="button" data-id="{e['id']}"{dis}>{btn_text}</button>
       <span class="vcount">{e['count']} 票</span></div>
+    {del_btn}
   </div>
 </div>""")
     if not cards:
-        cards.append('<div class="panel muted">還沒有人投稿，成為第一個吧。</div>')
+        cards.append('<div class="panel muted">还没有人投稿，成为第一个吧。</div>')
     upload = ""
-    if user:
+    if user and started and not ended:
         upload = """<div class="upload-panel">
   <input type="file" id="cFile" accept="image/*">
-  <input type="text" id="cTitle" maxlength="60" placeholder="作品標題（選填）">
-  <button class="btn" type="button" id="cGo">上傳作品</button>
+  <input type="text" id="cTitle" maxlength="60" placeholder="作品标题（选填）">
+  <button class="btn" type="button" id="cGo">上传作品</button>
 </div>"""
+    elif not started:
+        upload = f'<div class="upload-panel muted">活动将于 {escape(start_time.replace("T", " "))} 开始，届时可投稿与投票。</div>'
+    elif ended:
+        upload = '<div class="upload-panel muted">活动已结束，感谢参与。</div>'
     else:
-        upload = '<div class="upload-panel muted">登入後即可投稿；所有人（含未登入訪客）都可以投票。</div>'
+        upload = '<div class="upload-panel muted">登录后即可投稿；所有人（含未登录访客）都可以投票。</div>'
     winner_html = ""
     if winner_info:
         winner_html = f"""<div class="winner"><img src="{escape(winner_info['url'])}" alt="">
         <div><div class="sec-kicker">WINNER</div>
         <div style="font-size:18px;font-weight:700;margin:4px 0">{escape(winner_info['title'])}</div>
         <div class="muted small">by {escape(winner_info['username'])} · {winner_info['count']} 票</div></div></div>"""
-    state = "已結束" if ended else "進行中"
+    if not started:
+        state, cls = "即将开始", "off"
+    elif ended:
+        state, cls = "已结束", "off"
+    else:
+        state, cls = "进行中", "ok"
     my_note = ""
     if my_vote:
         for e in entries:
@@ -601,62 +614,79 @@ def contest_page(cfg: dict, user: dict, entries, deadline: str, ended: bool, win
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:12px">
     <div class="sec-kicker">RAILWAY PHOTO CONTEST</div>
-    <h1>鐵路攝影大賽</h1>
-    <p>上傳你拍下的鐵路瞬間，讓大家投票。截止前票數最高者獲勝。</p>
+    <h1>铁路摄影大赛</h1>
+    <p>上传你拍下的铁路瞬间，让大家投票。截止前票数最高者获胜。</p>
     <div style="display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap">
-      <span class="pill {'ok' if not ended else 'off'}">{state}</span>
+      <span class="pill {cls}">{state}</span>
+      <span class="pill">开始：{escape(start_time.replace('T',' ') if start_time else '立即')}</span>
       <span class="pill">截止：{escape(deadline.replace('T',' '))}</span>
-      <span class="countdown" id="cd" data-deadline="{escape(deadline)}"></span>
+      <span class="countdown" id="cd" data-start="{escape(start_time)}" data-deadline="{escape(deadline)}"></span>
       {my_note}
-      <button class="pill" type="button" id="rulesBtn">查看規則</button>
+      <button class="pill" type="button" id="rulesBtn">查看规则</button>
     </div>
     {winner_html}
     {upload}
   </section>
   <div class="contest-grid">{''.join(cards)}</div>
-  <footer class="site"><span>每人一票，可改投 · 截止後公佈冠軍</span><span><a href="/">返回首頁</a></span></footer>
+  <footer class="site"><span>每人一票，可改投 · 截止后公布冠军</span><span><a href="/">返回首页</a></span></footer>
 </main>
 <div class="modal-bg" id="rulesModal"><div class="modal wide">
   <button class="close" type="button" data-close>&times;</button>
-  <h2>活動規則</h2><div class="rules-box" style="max-height:60vh">{rules_html}</div>
+  <h2>活动规则</h2><div class="rules-box" style="max-height:60vh">{rules_html}</div>
 </div></div>
 <script>
 (function(){{
-  var ENDED={str(ended).lower()};
+  var ENDED={str(ended).lower()}, STARTED={str(started).lower()};
   document.querySelectorAll('.vote-btn').forEach(function(b){{
     b.onclick=async function(){{
-      if(ENDED) return;
+      if(ENDED||!STARTED) return;
       var r=await fetch('/contest-api/vote',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id:parseInt(b.dataset.id)}})}});
-      if(r.ok) location.reload(); else alert('投票失敗');
+      if(r.ok) location.reload();
+      else {{ var t=await r.text(); alert('投票失败：'+t.slice(0,120)); }}
+    }};
+  }});
+  document.querySelectorAll('[data-del]').forEach(function(b){{
+    b.onclick=async function(){{
+      if(!confirm('确定删除这张作品？')) return;
+      var r=await fetch('/contest-api/delete',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id:parseInt(b.dataset.del)}})}});
+      if(r.ok) location.reload(); else alert('删除失败');
     }};
   }});
   var cg=document.getElementById('cGo');
   if(cg) cg.onclick=async function(){{
     var f=document.getElementById('cFile').files[0];
-    if(!f){{ alert('請選擇圖片'); return; }}
-    cg.disabled=true; cg.textContent='上傳中…';
+    if(!f){{ alert('请选择图片'); return; }}
+    cg.disabled=true; cg.textContent='上传中…';
     var r=await fetch('/contest-api/upload?title='+encodeURIComponent(document.getElementById('cTitle').value||''),
       {{method:'POST',headers:{{'Content-Type':f.type||'image/jpeg','X-Filename':encodeURIComponent(f.name)}},body:f}});
-    if(r.ok) location.reload(); else {{ alert('上傳失敗：'+(await r.text()).slice(0,120)); cg.disabled=false; cg.textContent='上傳作品'; }}
+    if(r.ok) location.reload(); else {{ alert('上传失败：'+(await r.text()).slice(0,120)); cg.disabled=false; cg.textContent='上传作品'; }}
   }};
   var rb=document.getElementById('rulesBtn');
   if(rb) rb.onclick=function(){{ document.getElementById('rulesModal').classList.add('on'); }};
   document.querySelectorAll('[data-close]').forEach(function(b){{ b.onclick=function(){{ document.querySelectorAll('.modal-bg').forEach(function(m){{m.classList.remove('on')}}); }}; }});
   document.querySelectorAll('.modal-bg').forEach(function(bg){{ bg.onclick=function(e){{ if(e.target===bg) bg.classList.remove('on'); }}; }});
-  var cd=document.getElementById('cd'), dl=cd&&cd.dataset.deadline;
-  if(cd&&dl){{
-    var end=new Date(dl).getTime();
+  var cd=document.getElementById('cd');
+  if(cd){{
+    var start=cd.dataset.start?new Date(cd.dataset.start).getTime():0;
+    var end=cd.dataset.deadline?new Date(cd.dataset.deadline).getTime():0;
+    function fmt(ms){{
+      var s=Math.floor(ms/1000), days=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60);
+      return days+'天 '+h+'时 '+m+'分';
+    }}
     function tick(){{
-      var d=end-Date.now();
-      if(d<=0){{ cd.textContent='已截止'; return; }}
-      var s=Math.floor(d/1000), days=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60);
-      cd.textContent='剩餘 '+days+'天 '+h+'時 '+m+'分';
-      setTimeout(tick,30000);
+      var now=Date.now();
+      if(start&&now<start){{ cd.textContent='距开始 '+fmt(start-now); setTimeout(tick,30000); return; }}
+      if(end){{
+        var d=end-now;
+        if(d<=0){{ cd.textContent='已截止'; return; }}
+        cd.textContent='剩余 '+fmt(d); setTimeout(tick,30000); return;
+      }}
+      cd.textContent='';
     }} tick();
   }}
 }})();
 </script>"""
-    return layout("鐵路攝影大賽", body, cfg, user, "contest")
+    return layout("铁路摄影大赛", body, cfg, user, "contest")
 
 
 CHAT_JS = r"""<script>
@@ -672,7 +702,7 @@ function fmtTime(ts){
   return (same ? '' : (d.getMonth()+1)+'/'+d.getDate()+' ') + p(d.getHours())+':'+p(d.getMinutes());
 }
 function badge(role){
-  if(role==='admin') return '<span class="badge admin">管理員</span>';
+  if(role==='admin') return '<span class="badge admin">管理员</span>';
   if(role==='ai') return '<span class="badge ai">AI</span>';
   return '';
 }
@@ -689,8 +719,8 @@ function addMsg(m){
   const meta = document.createElement('div'); meta.className='meta';
   meta.innerHTML = '<span>'+badge(m.role)+' '+escapeHtml(m.name)+'</span><span>'+fmtTime(m.ts)+'</span>';
   if(isAdmin){
-    const b=document.createElement('button'); b.className='del'; b.textContent='刪除';
-    b.onclick=async()=>{ if(!confirm('刪除這條訊息？'))return;
+    const b=document.createElement('button'); b.className='del'; b.textContent='删除';
+    b.onclick=async()=>{ if(!confirm('删除这条消息？'))return;
       await fetch('/chat-api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})});
       div.remove(); };
     meta.appendChild(b);
@@ -726,7 +756,7 @@ async function poll(){
 async function sendText(){
   const text = input.value.trim(); if(!text) return;
   input.value=''; input.style.height='auto';
-  if(/aize|艾泽|艾澤|愛澤|@ai/i.test(text)) $('#typing').classList.add('on');
+  if(/aize|艾泽|艾泽|爱泽|@ai/i.test(text)) $('#typing').classList.add('on');
   await fetch('/chat-api/send', {method:'POST',headers:{'Content-Type':'application/json'},
     body: JSON.stringify({text:text})});
   poll();
@@ -738,11 +768,11 @@ async function upload(files){
       const r = await fetch('/chat-api/upload', {method:'POST',
         headers:{'Content-Type':f.type||'application/octet-stream','X-Filename':encodeURIComponent(f.name)},
         body:f});
-      if(!r.ok){ alert('上傳失敗：'+(await r.text()).slice(0,120)); continue; }
+      if(!r.ok){ alert('上传失败：'+(await r.text()).slice(0,120)); continue; }
       const meta = await r.json();
       await fetch('/chat-api/send', {method:'POST',headers:{'Content-Type':'application/json'},
         body: JSON.stringify({text:'', type: isImg?'image':'file', file:meta})});
-    }catch(e){ alert('上傳失敗'); }
+    }catch(e){ alert('上传失败'); }
   }
   poll();
 }
@@ -755,14 +785,14 @@ $('#btnImg').onclick = ()=> $('#imgInput').click();
 $('#btnFile').onclick = ()=> $('#fileInput').click();
 $('#imgInput').onchange = e=>{ upload(e.target.files); e.target.value=''; };
 $('#fileInput').onchange = e=>{ upload(e.target.files); e.target.value=''; };
-$('#who').textContent = '你是 ' + currentName + (isAdmin ? '（管理員）' : '（成員）');
+$('#who').textContent = '你是 ' + currentName + (isAdmin ? '（管理员）' : '（成员）');
 poll(); setInterval(poll, 2000);
 msgs.scrollTop = msgs.scrollHeight;
 </script>"""
 
 
 def chatroom_page(cfg: dict, user: dict) -> str:
-    me = {"name": user.get("username", "成員"), "is_admin": bool(user.get("is_admin"))}
+    me = {"name": user.get("username", "成员"), "is_admin": bool(user.get("is_admin"))}
     me_json = json.dumps(me, ensure_ascii=False).replace("</", "<\\/")
     emojis = ["😀", "😁", "😂", "🤣", "😊", "😍", "😘", "😎", "🤔", "😴",
               "😭", "😡", "🥺", "👍", "👎", "👏", "🙏", "💪", "🎉", "❤️",
@@ -770,19 +800,19 @@ def chatroom_page(cfg: dict, user: dict) -> str:
     emoji_html = "".join(f"<button type='button' data-e='{e}'>{e}</button>" for e in emojis)
     body = f"""<main class="wrap" style="padding-top:20px">
   <section class="hero" style="padding:4px 0 16px"><h1>群聊</h1>
-  <p>登入成員都在這裡；輸入 @Aize 或提到 Aize 可讓 AI 加入對話。</p></section>
+  <p>登录成员都在这里；输入 @Aize 或提到 Aize 可让 AI 加入对话。</p></section>
   <div class="room">
-    <div class="room-head"><span class="t"># 大廳</span><span class="s" id="who"></span>
-      <div class="spacer"></div><a class="pill" href="/settings">個人設定</a></div>
+    <div class="room-head"><span class="t"># 大厅</span><span class="s" id="who"></span>
+      <div class="spacer"></div><a class="pill" href="/settings">个人设置</a></div>
     <div class="msgs" id="msgs"></div>
-    <div class="typing" id="typing">Aize 正在輸入…</div>
+    <div class="typing" id="typing">Aize 正在输入…</div>
     <div class="emoji-bar" id="emojiBar">{emoji_html}</div>
     <div class="composer">
       <button class="tool" type="button" id="btnEmoji" title="表情">🙂</button>
-      <button class="tool" type="button" id="btnImg" title="圖片">🖼</button>
+      <button class="tool" type="button" id="btnImg" title="图片">🖼</button>
       <button class="tool" type="button" id="btnFile" title="文件">📎</button>
-      <textarea id="input" placeholder="輸入訊息，@Aize 讓 AI 回你…" rows="1"></textarea>
-      <button class="btn" type="button" id="btnSend">發送</button>
+      <textarea id="input" placeholder="输入消息，@Aize 让 AI 回你…" rows="1"></textarea>
+      <button class="btn" type="button" id="btnSend">发送</button>
     </div>
     <input type="file" id="imgInput" accept="image/*" multiple hidden>
     <input type="file" id="fileInput" multiple hidden>
@@ -794,17 +824,36 @@ def chatroom_page(cfg: dict, user: dict) -> str:
 def login_page(cfg: dict, error: str = "", next_url: str = "/") -> str:
     err = f'<div class="notice err">{escape(error)}</div>' if error else ""
     body = f"""<div class="login-wrap"><form class="login-card" method="post" action="/login">
-  <h1>登入</h1><div class="sub">聊天室、雲盤與攝影大賽需要登入後使用</div>
+  <h1>登录</h1><div class="sub">聊天室、云盘与摄影大赛需要登录后使用</div>
   {err}
   <input type="hidden" name="next" value="{escape(next_url)}">
-  <label class="field">帳號<input name="identifier" autocomplete="username" placeholder="郵箱 / 手機號 / 使用者名稱" required></label>
-  <label class="field">密碼<input name="password" type="password" autocomplete="current-password" required></label>
-  <div style="margin-top:22px"><button class="btn" type="submit" style="width:100%">登入</button></div>
-  <p class="small muted" style="margin:16px 0 0"><a href="/">返回首頁</a> · 還沒有帳號？回首頁點「註冊」。</p>
+  <label class="field">账号<input name="identifier" autocomplete="username" placeholder="邮箱 / 手机号 / 用户名称" required></label>
+  <label class="field">密码<input name="password" type="password" autocomplete="current-password" required></label>
+  <div style="margin-top:22px"><button class="btn" type="submit" style="width:100%">登录</button></div>
+  <p class="small muted" style="margin:16px 0 0"><a href="/">返回首页</a> · 还没有账号？回首页点「注册」。</p>
 </form></div>"""
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>登入 · {escape(cfg.get('site_title',''))}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>登录 · {escape(cfg.get('site_title',''))}</title>
 <link rel="stylesheet" href="/portal.css"></head><body>{body}</body></html>"""
+
+
+def _contest_status(cfg):
+    if cfg.get("contest_ended"):
+        return "已结束"
+    now = time.time()
+
+    def ts(v):
+        try:
+            return time.mktime(time.strptime(str(v), "%Y-%m-%dT%H:%M"))
+        except Exception:
+            return None
+
+    start, end = ts(cfg.get("contest_start", "")), ts(cfg.get("contest_deadline", ""))
+    if start and now < start:
+        return "即将开始"
+    if end and now >= end:
+        return "已结束"
+    return "进行中"
 
 
 def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: str = "modules",
@@ -820,17 +869,17 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
 
     module_rows = ""
     for key, label, desc in [
-        ("chat", "聊天室", "群聊（需登入）"),
-        ("cloud", "雲盤", "FileBrowser 文件管理"),
-        ("contest", "鐵路攝影大賽", "攝影投稿與投票"),
-        ("intro", "個人介紹", "首頁第一章內容"),
-        ("mail", "聯絡郵箱", "首頁顯示個人郵箱"),
+        ("chat", "聊天室", "群聊（需登录）"),
+        ("cloud", "云盘", "FileBrowser 文件管理"),
+        ("contest", "铁路摄影大赛", "摄影投稿与投票"),
+        ("intro", "个人介绍", "首页第一章内容"),
+        ("mail", "联络邮箱", "首页显示个人邮箱"),
     ]:
         m = mods.get(key, {})
         module_rows += f"""<div class="panel" style="margin-top:14px">
   <strong>{label}</strong><span class="small muted"> · {desc}</span>
-  {chk(f'{key}_enabled', '上線此功能', m.get('enabled', True))}
-  {chk(f'{key}_public', '公開訪問（關閉則需登入）', m.get('public', False))}
+  {chk(f'{key}_enabled', '上线此功能', m.get('enabled', True))}
+  {chk(f'{key}_public', '公开访问（关闭则需登录）', m.get('public', False))}
 </div>"""
 
     mail_rows = ""
@@ -842,15 +891,15 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     for u in users_list:
         who = escape(u.get("username", ""))
         sub = escape(u.get("email") or u.get("phone") or "")
-        role = "管理員" if u.get("is_admin") else "成員"
+        role = "管理员" if u.get("is_admin") else "成员"
         del_form = ""
         if not u.get("is_admin"):
             del_form = (
                 '<form method="post" action="/admin/user-delete" '
-                'onsubmit="return confirm(&quot;刪除該使用者及其作品？&quot;)">'
+                'onsubmit="return confirm(&quot;删除该用户及其作品？&quot;)">'
                 f'<input type="hidden" name="csrf" value="{csrf}">'
                 f'<input type="hidden" name="uid" value="{u.get("id")}">'
-                '<button class="danger-link">刪除</button></form>'
+                '<button class="danger-link">删除</button></form>'
             )
         user_rows += f"""<div class="admin-row"><div class="grow"><b>{who}</b>
         <div class="sub">{sub} · {role} · #{u.get('id')}</div></div>
@@ -862,22 +911,22 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
         entry_rows += f"""<div class="admin-row"><img src="{escape(e['url'])}" alt="">
         <div class="grow"><b>{escape(e['title'])}</b>
         <div class="sub">{escape(e['username'])} · {e['count']} 票</div></div>
-        <form method="post" action="/admin/contest-delete"><input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}"><input type="hidden" name="id" value="{e['id']}"><button class="danger-link">刪除</button></form></div>"""
+        <form method="post" action="/admin/contest-delete"><input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}"><input type="hidden" name="id" value="{e['id']}"><button class="danger-link">删除</button></form></div>"""
     if not entry_rows:
-        entry_rows = '<p class="small muted">暫無投稿。</p>'
+        entry_rows = '<p class="small muted">暂无投稿。</p>'
 
     body = f"""<main class="wrap">
-  <section class="hero" style="padding-bottom:16px"><h1>管理員</h1>
-  <p>已登入：{escape(user.get('username',''))} · 修改立即生效</p></section>
+  <section class="hero" style="padding-bottom:16px"><h1>管理员</h1>
+  <p>已登录：{escape(user.get('username',''))} · 修改立即生效</p></section>
   <div class="notice {'ok' if notice else ''}">{escape(notice)}</div>
   <div class="notice {'err' if error else ''}">{escape(error)}</div>
   <div class="tabs">
-    <button class="{'on' if tab=='modules' else ''}" data-tab="modules">功能與權限</button>
-    <button class="{'on' if tab=='content' else ''}" data-tab="content">首頁內容</button>
-    <button class="{'on' if tab=='contest' else ''}" data-tab="contest">攝影大賽</button>
-    <button class="{'on' if tab=='mail' else ''}" data-tab="mail">郵箱與郵件</button>
-    <button class="{'on' if tab=='account' else ''}" data-tab="account">帳號安全</button>
-    <button class="{'on' if tab=='users' else ''}" data-tab="users">使用者</button>
+    <button class="{'on' if tab=='modules' else ''}" data-tab="modules">功能与权限</button>
+    <button class="{'on' if tab=='content' else ''}" data-tab="content">首页内容</button>
+    <button class="{'on' if tab=='contest' else ''}" data-tab="contest">摄影大赛</button>
+    <button class="{'on' if tab=='mail' else ''}" data-tab="mail">邮箱与邮件</button>
+    <button class="{'on' if tab=='account' else ''}" data-tab="account">账号安全</button>
+    <button class="{'on' if tab=='users' else ''}" data-tab="users">用户</button>
   </div>
 
   <section class="tabpane {'on' if tab=='modules' else ''}" id="pane-modules">
@@ -885,12 +934,12 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
       <input type="hidden" name="tab" value="modules">
       <div class="row">
-        <label class="field">站點標題<input name="site_title" value="{escape(cfg.get('site_title',''))}"></label>
-        <label class="field">顯示名稱<input name="owner_name" value="{escape(cfg.get('owner_name',''))}"></label>
+        <label class="field">站点标题<input name="site_title" value="{escape(cfg.get('site_title',''))}"></label>
+        <label class="field">显示名称<input name="owner_name" value="{escape(cfg.get('owner_name',''))}"></label>
       </div>
-      <label class="field">一句話介紹<input name="tagline" value="{escape(cfg.get('tagline',''))}"></label>
+      <label class="field">一句话介绍<input name="tagline" value="{escape(cfg.get('tagline',''))}"></label>
       {module_rows}
-      <div style="margin-top:20px"><button class="btn" type="submit">保存功能設定</button></div>
+      <div style="margin-top:20px"><button class="btn" type="submit">保存功能设置</button></div>
     </form>
   </section>
 
@@ -898,9 +947,9 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     <form method="post" action="/admin/content">
       <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
       <input type="hidden" name="tab" value="content">
-      <label class="field">第一章 · 關於我（Markdown）<textarea name="intro" style="min-height:240px">{escape(cfg.get('_intro',''))}</textarea></label>
-      <label class="field">第二章 · 關於 Humanaize（Markdown）<textarea name="humanaize" style="min-height:240px">{escape(cfg.get('_humanaize',''))}</textarea></label>
-      <div style="margin-top:16px"><button class="btn" type="submit">保存首頁內容</button></div>
+      <label class="field">第一章 · 关于我（Markdown）<textarea name="intro" style="min-height:240px">{escape(cfg.get('_intro',''))}</textarea></label>
+      <label class="field">第二章 · 关于 Humanaize（Markdown）<textarea name="humanaize" style="min-height:240px">{escape(cfg.get('_humanaize',''))}</textarea></label>
+      <div style="margin-top:16px"><button class="btn" type="submit">保存首页内容</button></div>
     </form>
   </section>
 
@@ -909,14 +958,15 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
       <input type="hidden" name="tab" value="contest">
       <div class="row">
-        <label class="field">截止時間<input type="datetime-local" name="deadline" value="{escape(cfg.get('contest_deadline',''))}"></label>
-        <label class="field">狀態<input value="{'已結束' if cfg.get('contest_ended') else '進行中'}" disabled></label>
+        <label class="field">开始时间（留空表示立即）<input type="datetime-local" name="start" value="{escape(cfg.get('contest_start',''))}"></label>
+        <label class="field">截止时间<input type="datetime-local" name="deadline" value="{escape(cfg.get('contest_deadline',''))}"></label>
+        <label class="field">状态<input value="{escape(_contest_status(cfg))}" disabled></label>
       </div>
-      <label class="field">活動規則（Markdown，註冊時彈出）<textarea name="rules" style="min-height:220px">{escape(cfg.get('_rules',''))}</textarea></label>
+      <label class="field">活动规则（Markdown，注册时弹出）<textarea name="rules" style="min-height:220px">{escape(cfg.get('_rules',''))}</textarea></label>
       <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
-        <button class="btn" type="submit" name="action" value="save">保存設定</button>
-        <button class="btn ghost" type="submit" name="action" value="end" onclick="return confirm('確定結束活動？結束後不可再投票。')">結束活動</button>
-        <button class="btn ghost" type="submit" name="action" value="reopen" onclick="return confirm('重新開啟活動？')">重新開啟</button>
+        <button class="btn" type="submit" name="action" value="save">保存设置</button>
+        <button class="btn ghost" type="submit" name="action" value="end" onclick="return confirm('确定结束活动？结束后不可再投票。')">结束活动</button>
+        <button class="btn ghost" type="submit" name="action" value="reopen" onclick="return confirm('重新开启活动？')">重新开启</button>
       </div>
     </form>
     <div class="panel" style="margin-top:18px"><h2>投稿作品</h2><div class="admin-list">{entry_rows}</div></div>
@@ -925,17 +975,17 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
   <section class="tabpane {'on' if tab=='mail' else ''}" id="pane-mail">
     <div class="admin-grid">
       <form class="panel" method="post" action="/admin/save">
-        <h2>聯絡郵箱</h2><p class="small muted">顯示在首頁。</p>
+        <h2>联络邮箱</h2><p class="small muted">显示在首页。</p>
         <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
         <input type="hidden" name="tab" value="mail">
-        <label class="field">郵箱地址<input name="contact_email" value="{escape(cfg.get('contact_email',''))}" placeholder="you@example.com"></label>
-        <label class="field">郵件域名<input name="mail_domain" value="{escape(cfg.get('mail_domain',''))}" placeholder="a113ntechnology.us.ci"></label>
+        <label class="field">邮箱地址<input name="contact_email" value="{escape(cfg.get('contact_email',''))}" placeholder="you@example.com"></label>
+        <label class="field">邮件域名<input name="mail_domain" value="{escape(cfg.get('mail_domain',''))}" placeholder="a113ntechnology.us.ci"></label>
         <div style="margin-top:18px"><button class="btn" type="submit">保存</button></div>
       </form>
       <div class="panel">
-        <h2>郵件服務</h2><p class="small muted">Arch 上使用 maddy；需要 root、DNS MX 與公網 25 端口。</p>
+        <h2>邮件服务</h2><p class="small muted">Arch 上使用 maddy；需要 root、DNS MX 与公网 25 端口。</p>
         {mail_rows}
-        <p class="small muted" style="margin-top:14px">在伺服器上以 root 執行：<br>
+        <p class="small muted" style="margin-top:14px">在服务器上以 root 执行：<br>
         <code>sudo DOMAIN=a113ntechnology.us.ci MAILBOX=a113n bash /home/allenwu/homeserver/scripts/setup-mail.sh</code></p>
       </div>
     </div>
@@ -943,17 +993,17 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
 
   <section class="tabpane {'on' if tab=='account' else ''}" id="pane-account">
     <form class="panel" method="post" action="/admin/password">
-      <h2>修改管理員密碼</h2>
+      <h2>修改管理员密码</h2>
       <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
       <input type="hidden" name="tab" value="account">
-      <label class="field">目前密碼<input name="current" type="password" required></label>
-      <label class="field">新密碼<input name="new" type="password" required minlength="6"></label>
-      <div style="margin-top:18px"><button class="btn" type="submit">更新密碼</button></div>
+      <label class="field">目前密码<input name="current" type="password" required></label>
+      <label class="field">新密码<input name="new" type="password" required minlength="6"></label>
+      <div style="margin-top:18px"><button class="btn" type="submit">更新密码</button></div>
     </form>
   </section>
 
   <section class="tabpane {'on' if tab=='users' else ''}" id="pane-users">
-    <div class="panel"><h2>已註冊使用者</h2><div class="admin-list">{user_rows or '<p class="small muted">暫無使用者。</p>'}</div></div>
+    <div class="panel"><h2>已注册用户</h2><div class="admin-list">{user_rows or '<p class="small muted">暂无用户。</p>'}</div></div>
   </section>
 </main>
 <script>
@@ -966,4 +1016,4 @@ document.querySelectorAll('.tabs button').forEach(function(b){{
   }};
 }});
 </script>"""
-    return layout("管理員", body, cfg, user, "")
+    return layout("管理员", body, cfg, user, "")

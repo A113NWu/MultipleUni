@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""節能：閒置時掛起重型服務，偵測到請求時自動喚醒。"""
+"""节能：闲置时挂起重型服务，侦测到请求时自动唤醒。"""
 
 import os
 import subprocess
@@ -15,7 +15,7 @@ _lock = threading.Lock()
 _last = time.time()
 _suspended = False
 _busy = False
-_note = "運行中"
+_note = "运行中"
 
 
 def _sc(*args):
@@ -39,7 +39,7 @@ def status():
 
 
 def touch():
-    """每個請求呼叫；若已掛起則非阻塞喚醒。"""
+    """每个请求呼叫；若已挂起则非阻塞唤醒。"""
     global _last
     with _lock:
         _last = time.time()
@@ -54,7 +54,7 @@ def _resume():
         if _busy or not _suspended:
             return
         _busy = True
-        _note = "喚醒中"
+        _note = "唤醒中"
     try:
         _sc("start", "homeserver-llama")
         for _ in range(90):
@@ -64,7 +64,7 @@ def _resume():
             except Exception:
                 time.sleep(2)
         _sc("start", "homeserver-humanaize")
-        _note = "運行中"
+        _note = "运行中"
     finally:
         with _lock:
             _suspended = False
@@ -81,7 +81,7 @@ def _watch():
         if should:
             with _lock:
                 _suspended = True
-                _note = "掛起中"
+                _note = "挂起中"
             _sc("stop", "homeserver-humanaize")
             _sc("stop", "homeserver-llama")
 

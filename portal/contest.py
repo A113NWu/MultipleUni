@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""鐵路攝影大賽：作品、投票、AI 投票。"""
+"""铁路摄影大赛：作品、投票、AI 投票。"""
 
 import json
 import os
@@ -75,9 +75,9 @@ def my_vote_id(voter):
 def add_entry(uid, username, title, raw, filename):
     ext = os.path.splitext(filename or "")[1].lower()
     if ext not in IMG_EXT:
-        raise ValueError("僅支援 JPG / PNG / WEBP / GIF")
+        raise ValueError("仅支持 JPG / PNG / WEBP / GIF")
     if len(raw) > MAX_UPLOAD:
-        raise ValueError("圖片超過 15MB")
+        raise ValueError("图片超过 15MB")
     stored = f"{int(time.time())}_{uuid.uuid4().hex[:8]}{ext}"
     with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
         f.write(raw)
@@ -87,7 +87,7 @@ def add_entry(uid, username, title, raw, filename):
         d["next_id"] = eid + 1
         d["entries"].append({
             "id": eid, "uid": uid, "username": username,
-            "title": (title or "").strip()[:80] or "無題",
+            "title": (title or "").strip()[:80] or "无题",
             "file": stored, "url": f"/contest-file/{stored}",
             "created": int(time.time()), "votes": [],
         })
@@ -103,7 +103,7 @@ def file_path(stored):
 
 
 def vote(voter, entry_id):
-    """一人一票；改投時自動轉移。"""
+    """一人一票；改投时自动转移。"""
     if not voter:
         return False
     with _lock:
@@ -132,6 +132,18 @@ def delete_entry(entry_id):
             _save(d)
             return True
     return False
+
+
+def delete_own(entry_id, uid):
+    """仅允许删除属于该用户的作品。"""
+    with _lock:
+        d = _load()
+        target = next((e for e in d["entries"] if e["id"] == entry_id), None)
+        if not target or target.get("uid") != uid:
+            return False
+        d["entries"] = [e for e in d["entries"] if e["id"] != entry_id]
+        _save(d)
+    return True
 
 
 def delete_by_user(uid):
@@ -167,14 +179,14 @@ def _ai_worker(new_entry_id):
         if d.get("ai_voted") or not d["entries"]:
             return
         listing = "\n".join(
-            f'{e["id"]}. 《{e.get("title") or "無題"}》 by {e.get("username")}'
+            f'{e["id"]}. 《{e.get("title") or "无题"}》 by {e.get("username")}'
             for e in d["entries"]
         )
         prompt = (
-            "<|im_start|>system\n你是 Aize，一位懂攝影的 AI 評審。"
-            "只能回覆一個作品編號數字，不要解釋。<|im_end|>\n"
-            f"<|im_start|>user\n鐵路攝影大賽作品：\n{listing}\n\n"
-            "你最喜歡哪一張？只回覆編號。<|im_end|>\n<|im_start|>assistant\n"
+            "<|im_start|>system\n你是 Aize，一位懂摄影的 AI 评审。"
+            "只能回复一个作品编号数字，不要解释。<|im_end|>\n"
+            f"<|im_start|>user\n铁路摄影大赛作品：\n{listing}\n\n"
+            "你最喜欢哪一张？只回复编号。<|im_end|>\n<|im_start|>assistant\n"
         )
         payload = json.dumps({
             "prompt": prompt, "n_predict": 16, "temperature": 0.9,

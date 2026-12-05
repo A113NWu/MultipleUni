@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""使用者帳號：註冊、查詢、個人資料、頭像（純標準庫）。"""
+"""用户账号：注册、查询、个人资料、头像（纯标准库）。"""
 
 import json
 import os
@@ -53,7 +53,7 @@ def _save(d):
 
 
 def ensure_admin(cfg):
-    """保證存在 id=0 的管理員資料（密碼仍保存在 portal.json）。"""
+    """保证存在 id=0 的管理员资料（密码仍保存在 portal.json）。"""
     with _lock:
         d = _load()
         adm = next((u for u in d["users"] if u.get("id") == 0), None)
@@ -106,11 +106,11 @@ def exists(username="", email="", phone=""):
         d = _load()
     for u in d["users"]:
         if username and str(u.get("username", "")).lower() == username.lower():
-            return "帳號"
+            return "账号"
         if email and str(u.get("email", "")).lower() == email.lower():
-            return "郵箱"
+            return "邮箱"
         if phone and str(u.get("phone", "")) == phone:
-            return "手機號"
+            return "手机号"
     return ""
 
 

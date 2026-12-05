@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""門戶設定、認證與 Markdown 渲染（純標準庫）。"""
+"""门户设置、认证与 Markdown 渲染（纯标准库）。"""
 
 import base64
 import hashlib
@@ -21,15 +21,16 @@ DEFAULT_ADMIN = "A113N"
 DEFAULT_PASSWORD = "110624wu"
 
 DEFAULTS = {
-    "site_title": "A113N · 個人空間",
+    "site_title": "A113N · 个人空间",
     "owner_name": "A113N",
-    "tagline": "本地模型 · 私有雲 · 屬於我自己的伺服器",
+    "tagline": "本地模型 · 私有云 · 属于我自己的服务器",
     "contact_email": "",
     "mail_domain": "",
     "admin_user": DEFAULT_ADMIN,
     "admin_pwhash": "",
     "guest_pwhash": "",
     "secret": "",
+    "contest_start": "",
     "contest_deadline": "2026-12-31T23:59",
     "contest_ended": False,
     "modules": {
@@ -75,7 +76,7 @@ def load_config() -> dict:
         return cfg
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
         cfg = json.load(f)
-    # 補齊新增欄位
+    # 补齐新增栏位
     changed = False
     for key, value in DEFAULTS.items():
         if key not in cfg:
@@ -107,7 +108,7 @@ def save_config(cfg: dict) -> None:
 
 def load_intro() -> str:
     if not os.path.exists(INTRO_PATH):
-        return "# 關於我\n\n這裡是個人介紹，可在管理員頁面上傳 Markdown 文件。\n"
+        return "# 关于我\n\n这里是个人介绍，可在管理员页面上传 Markdown 文件。\n"
     with open(INTRO_PATH, "r", encoding="utf-8") as f:
         return f.read()
 
@@ -136,7 +137,7 @@ def _save_text(path, text):
 
 
 def load_humanaize():
-    return _load_text(HUMANAIZE_PATH, "# 關於 Humanaize\n\nHumanaize 是我打造的本機 AI 夥伴。\n")
+    return _load_text(HUMANAIZE_PATH, "# 关于 Humanaize\n\nHumanaize 是我打造的本机 AI 伙伴。\n")
 
 
 def save_humanaize(text):
@@ -144,14 +145,14 @@ def save_humanaize(text):
 
 
 def load_rules():
-    return _load_text(RULES_PATH, "# 鐵路攝影大賽規則\n\n1. 上傳原創鐵路攝影作品。\n2. 每位使用者可投票一次。\n3. 截止前票數最高者獲勝。\n")
+    return _load_text(RULES_PATH, "# 铁路摄影大赛规则\n\n1. 上传原创铁路摄影作品。\n2. 每位用户可投票一次。\n3. 截止前票数最高者获胜。\n")
 
 
 def save_rules(text):
     _save_text(RULES_PATH, text)
 
 
-# ---------------- 會話 ----------------
+# ---------------- 会话 ----------------
 
 def issue_session(user: str, secret: str, ttl: int = 7 * 86400) -> str:
     payload = base64.urlsafe_b64encode(
@@ -206,7 +207,7 @@ def _inline(text: str) -> str:
 
 
 def render_markdown(source: str) -> str:
-    """極簡 Markdown → HTML（已轉義，僅支援常用語法）。"""
+    """极简 Markdown → HTML（已转义，仅支持常用语法）。"""
     lines = _escape(source.replace("\r\n", "\n")).split("\n")
     out, buf, in_code, in_ul, in_ol = [], [], False, False, False
 

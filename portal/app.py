@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""家庭伺服器門戶：首頁、帳號、群聊、雲盤、攝影大賽、管理員後台。"""
+"""家庭服务器门户：首页、账号、群聊、云盘、摄影大赛、管理员后台。"""
 
 import http.client
 import json
@@ -74,12 +74,12 @@ def _mail_status(cfg):
     except Exception:
         active = "unknown"
     return {
-        "maddy（郵件服務）": ("已安裝" if maddy else "未安裝") + f" / {active}",
-        "25 端口": "監聽中" if listening(25) else "未監聽",
-        "587 端口": "監聽中" if listening(587) else "未監聽",
-        "465 端口": "監聽中" if listening(465) else "未監聽",
-        "993 端口": "監聽中" if listening(993) else "未監聽",
-        "域名": cfg.get("mail_domain") or "未設定",
+        "maddy（邮件服务）": ("已安装" if maddy else "未安装") + f" / {active}",
+        "25 端口": "监听中" if listening(25) else "未监听",
+        "587 端口": "监听中" if listening(587) else "未监听",
+        "465 端口": "监听中" if listening(465) else "未监听",
+        "993 端口": "监听中" if listening(993) else "未监听",
+        "域名": cfg.get("mail_domain") or "未设置",
     }
 
 
@@ -106,7 +106,7 @@ def music_path(name):
     return p
 
 
-# ---------------- FileBrowser 代登入 ----------------
+# ---------------- FileBrowser 代登录 ----------------
 
 def fb_login(base):
     try:
@@ -137,9 +137,9 @@ def fb_login(base):
     return ""
 
 
-def fb_token(base):
+def fb_token(base, force=False):
     with _fb_lock:
-        if _fb_token["v"] and time.time() - _fb_token["t"] < 3600:
+        if not force and _fb_token["v"] and time.time() - _fb_token["t"] < 3600:
             return _fb_token["v"]
     tok = fb_login(base)
     with _fb_lock:
@@ -148,11 +148,28 @@ def fb_token(base):
     return tok
 
 
+def contest_state(cfg):
+    """返回 (是否已开始, 是否已结束, 开始时间戳, 截止时间戳)。"""
+    now = time.time()
+
+    def parse(v):
+        try:
+            return time.mktime(time.strptime(str(v), "%Y-%m-%dT%H:%M"))
+        except Exception:
+            return None
+
+    start = parse(cfg.get("contest_start", ""))
+    deadline = parse(cfg.get("contest_deadline", ""))
+    started = start is None or now >= start
+    ended = bool(cfg.get("contest_ended")) or (deadline is not None and now >= deadline)
+    return started, ended, start, deadline
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "A113N-Portal/2.0"
 
-    # ---------- 輸出 ----------
+    # ---------- 输出 ----------
     def _send(self, status, body: str, ctype="text/html; charset=utf-8", extra=None, cookie=None):
         data = body.encode("utf-8")
         self.send_response(status)
@@ -227,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 remain -= len(chunk)
 
-    # ---------- 會話 ----------
+    # ---------- 会话 ----------
     def _session_id(self):
         cookie = SimpleCookie()
         try:
@@ -308,7 +325,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
-        # 相容舊快取：雲盤頁面以根路徑呼叫 API
+        # 相容旧快取：云盘页面以根路径呼叫 API
         ref = self.headers.get("Referer", "")
         if (path.startswith("/api/") or path.startswith("/static/")) and "/files" in ref:
             if self._cloud_ok(cfg, user):
@@ -345,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = f.read()
             return self._send_bytes(200, data, mimetypes.guess_type(fp)[0] or "image/png")
 
-        # 音樂
+        # 音乐
         if path == "/music-api/list":
             return self._json(200, {"tracks": list_music()})
         if path.startswith("/music-file/"):
@@ -356,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/power-api/status":
             return self._json(200, power.status())
 
-        # 攝影大賽
+        # 摄影大赛
         if path == "/contest-rules-api":
             rules = C.load_rules()
             return self._json(200, {"rules": rules, "html": C.render_markdown(rules),
@@ -373,25 +390,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_bytes(200, data, mimetypes.guess_type(fp)[0] or "image/jpeg")
         if path == "/contest":
             if not self._contest_ok(cfg):
-                return self._send(404, "活動未上線")
+                return self._send(404, "活动未上线")
             voter = ("u%d" % user["id"]) if user else self._voter()[0]
-            ended = bool(cfg.get("contest_ended"))
-            if not ended and cfg.get("contest_deadline"):
-                try:
-                    if time.strptime(cfg["contest_deadline"], "%Y-%m-%dT%H:%M") < time.localtime():
-                        ended = True
-                except Exception:
-                    pass
+            started, ended, start_ts, deadline_ts = contest_state(cfg)
             entries = K.entries(voter)
             win = K.winner(ended)
             rules_html = C.render_markdown(C.load_rules())
-            return self._send(200, ui.contest_page(cfg, user, entries,
-                                                    cfg.get("contest_deadline", ""),
-                                                    ended, win, rules_html, K.my_vote_id(voter)))
+            return self._send(200, ui.contest_page(
+                cfg, user, entries, cfg.get("contest_start", ""),
+                cfg.get("contest_deadline", ""), started, ended, win,
+                rules_html, K.my_vote_id(voter)))
         if path == "/contest-api/list":
             return self._json(200, {"entries": K.entries()})
 
-        # 群聊（必須登入）
+        # 群聊（必须登录）
         if path == "/chat-room":
             if not self._chat_ok(cfg) or not user:
                 return self._redirect("/login?next=/chat-room")
@@ -418,10 +430,10 @@ class Handler(BaseHTTPRequestHandler):
                                     {"Content-Disposition":
                                      f"{disp}; filename*=UTF-8''{quote(os.path.basename(fp))}"})
 
-        # 管理員
+        # 管理员
         if path == "/admin" or path.startswith("/admin/"):
             if not user or not user.get("is_admin"):
-                return self._send(200, ui.login_page(cfg, "請使用管理員帳號登入", "/admin"))
+                return self._send(200, ui.login_page(cfg, "请使用管理员账号登录", "/admin"))
             view = dict(cfg)
             view["_intro"] = C.load_intro()
             view["_humanaize"] = C.load_humanaize()
@@ -434,13 +446,15 @@ class Handler(BaseHTTPRequestHandler):
                 view, user, notice=notice, tab=tab, mail_status=_mail_status(cfg),
                 users_list=U.all_users(), entries_list=K.entries()))
 
-        # 雲盤
+        # 云盘
+        if path in ("/files/login", "/files/login/"):
+            return self._redirect("/files/")
         if path == "/files" or path.startswith("/files/"):
             if not self._cloud_ok(cfg, user):
                 return self._redirect("/login?next=/files")
             return self._proxy(cfg["upstream"]["cloud"], self.path, cloud=True)
 
-        # Humanaize 面板與其靜態資源
+        # Humanaize 面板与其静态资源
         if self._chat_ok(cfg) and user:
             upstream = "/" if path in ("/chat", "/chat/") else path
             if parsed.query:
@@ -457,7 +471,7 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed.path
         power.touch()
 
-        # 登入
+        # 登录
         if path == "/login":
             data = _json_body(self) if _wants_json(self) else _qs(self)
             ident = (data.get("identifier") or data.get("username") or "").strip()
@@ -475,15 +489,15 @@ class Handler(BaseHTTPRequestHandler):
                     sess = f"u{rec['id']}"
             if not sess:
                 if _wants_json(self):
-                    return self._json(401, {"error": "帳號或密碼錯誤"})
-                return self._send(401, ui.login_page(cfg, "帳號或密碼錯誤", nxt))
+                    return self._json(401, {"error": "账号或密码错误"})
+                return self._send(401, ui.login_page(cfg, "账号或密码错误", nxt))
             ck = self._login_cookie(sess)
             if _wants_json(self):
                 return self._send(200, json.dumps({"ok": True}), "application/json; charset=utf-8",
                                   cookie=ck)
             return self._redirect(nxt, cookie=ck)
 
-        # 註冊
+        # 注册
         if path == "/register":
             data = _json_body(self) if _wants_json(self) else _qs(self)
             username = (data.get("username") or "").strip()
@@ -498,18 +512,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect("/#register")
 
             if not agree:
-                return fail("請先閱讀並同意活動規則")
+                return fail("请先阅读并同意活动规则")
             if not (2 <= len(username) <= 16):
-                return fail("使用者名稱需 2–16 個字")
+                return fail("用户名称需 2–16 个字")
             if not U.valid_email(email) and not U.valid_phone(phone):
-                return fail("請填寫有效的郵箱或手機號")
+                return fail("请填写有效的邮箱或手机号")
             if len(pwd) < 6:
-                return fail("密碼至少 6 位")
+                return fail("密码至少 6 位")
             dup = U.exists(username=username,
                            email=email if U.valid_email(email) else "",
                            phone=phone if U.valid_phone(phone) else "")
             if dup:
-                return fail(f"該{dup}已被使用")
+                return fail(f"该{dup}已被使用")
             rec = U.create(username,
                            email if U.valid_email(email) else "",
                            phone if U.valid_phone(phone) else "",
@@ -527,15 +541,15 @@ class Handler(BaseHTTPRequestHandler):
             name = (form.get("username") or "").strip()
             sig = (form.get("signature") or "").strip()[:120]
             if not (1 <= len(name) <= 16):
-                return self._redirect("/settings?err=" + quote("使用者名稱需 1–16 個字"))
+                return self._redirect("/settings?err=" + quote("用户名称需 1–16 个字"))
             dup = U.exists(username=name)
             if dup and name.lower() != user.get("username", "").lower():
-                return self._redirect("/settings?err=" + quote("該使用者名稱已被使用"))
+                return self._redirect("/settings?err=" + quote("该用户名称已被使用"))
             U.update(user["id"], username=name, signature=sig)
             if user.get("is_admin"):
                 cfg["admin_user"] = name
                 C.save_config(cfg)
-            return self._redirect("/settings?ok=" + quote("已儲存"))
+            return self._redirect("/settings?ok=" + quote("已保存"))
 
         if path == "/settings/avatar":
             if not user:
@@ -548,12 +562,17 @@ class Handler(BaseHTTPRequestHandler):
             U.save_avatar(user["id"], raw, fname)
             return self._json(200, {"ok": True})
 
-        # 攝影大賽投稿
+        # 摄影大赛投稿
         if path == "/contest-api/upload":
             if not user:
-                return self._json(401, {"error": "請先登入"})
+                return self._json(401, {"error": "请先登录"})
             if not self._contest_ok(cfg):
-                return self._json(404, {"error": "活動未上線"})
+                return self._json(404, {"error": "活动未上线"})
+            started, ended, _, _ = contest_state(cfg)
+            if not started:
+                return self._json(403, {"error": "活动尚未开始"})
+            if ended:
+                return self._json(403, {"error": "活动已结束"})
             length = int(self.headers.get("Content-Length", "0") or 0)
             if length <= 0:
                 return self._json(400, {"error": "empty"})
@@ -568,6 +587,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True, "id": eid})
 
         if path == "/contest-api/vote":
+            started, ended, _, _ = contest_state(cfg)
+            if not started:
+                return self._json(403, {"error": "活动尚未开始"})
+            if ended:
+                return self._json(403, {"error": "活动已结束"})
             data = _json_body(self)
             try:
                 eid = int(data.get("id"))
@@ -579,6 +603,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(404, {"error": "not found"})
             return self._send(200, json.dumps({"ok": True}),
                               "application/json; charset=utf-8", cookie=set_ck)
+
+        if path == "/contest-api/delete":
+            if not user:
+                return self._json(401, {"error": "请先登录"})
+            data = _json_body(self)
+            try:
+                eid = int(data.get("id"))
+            except (TypeError, ValueError):
+                return self._json(400, {"error": "bad id"})
+            ok = K.delete_own(eid, user["id"])
+            if not ok and user.get("is_admin"):
+                ok = K.delete_entry(eid)
+            if not ok:
+                return self._json(403, {"error": "只能删除自己的作品"})
+            return self._json(200, {"ok": True})
 
         # 群聊
         if path == "/chat-api/send":
@@ -598,9 +637,9 @@ class Handler(BaseHTTPRequestHandler):
             if not text and not file:
                 return self._json(400, {"error": "empty"})
             role = "admin" if user.get("is_admin") else "member"
-            msg = R.add_message(user.get("username", "成員"), role, text, mtype, file)
+            msg = R.add_message(user.get("username", "成员"), role, text, mtype, file)
             if R.wants_ai(text):
-                R.trigger_ai(text, user.get("username", "成員"))
+                R.trigger_ai(text, user.get("username", "成员"))
             return self._json(200, {"message": msg})
 
         if path == "/chat-api/upload":
@@ -630,7 +669,7 @@ class Handler(BaseHTTPRequestHandler):
                 ok = False
             return self._json(200 if ok else 404, {"ok": ok})
 
-        # 管理員操作
+        # 管理员操作
         if path.startswith("/admin/"):
             if not user or not user.get("is_admin"):
                 return self._json(403, {"error": "forbidden"})
@@ -664,7 +703,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/admin/content":
                 C.save_intro(form.get("intro", ""))
                 C.save_humanaize(form.get("humanaize", ""))
-                return self._redirect(f"/admin?tab=content&ok={quote('首頁內容已更新')}")
+                return self._redirect(f"/admin?tab=content&ok={quote('首页内容已更新')}")
 
             if path == "/admin/contest":
                 action = form.get("action", "save")
@@ -672,29 +711,31 @@ class Handler(BaseHTTPRequestHandler):
                     cfg["contest_ended"] = True
                 elif action == "reopen":
                     cfg["contest_ended"] = False
+                if "start" in form:
+                    cfg["contest_start"] = form.get("start", "").strip()
                 if form.get("deadline"):
                     cfg["contest_deadline"] = form.get("deadline")
                 if "rules" in form:
                     C.save_rules(form.get("rules", ""))
                 C.save_config(cfg)
-                return self._redirect(f"/admin?tab=contest&ok={quote('活動設定已更新')}")
+                return self._redirect(f"/admin?tab=contest&ok={quote('活动设置已更新')}")
 
             if path == "/admin/contest-delete":
                 try:
                     K.delete_entry(int(form.get("id")))
                 except (TypeError, ValueError):
                     pass
-                return self._redirect(f"/admin?tab=contest&ok={quote('作品已刪除')}")
+                return self._redirect(f"/admin?tab=contest&ok={quote('作品已删除')}")
 
             if path == "/admin/password":
                 current, new = form.get("current", ""), form.get("new", "")
                 if not C.verify_password(current, cfg.get("admin_pwhash", "")):
-                    return self._redirect(f"/admin?tab=account&ok={quote('目前密碼不正確')}")
+                    return self._redirect(f"/admin?tab=account&ok={quote('目前密码不正确')}")
                 if len(new) < 6:
-                    return self._redirect(f"/admin?tab=account&ok={quote('新密碼至少 6 位')}")
+                    return self._redirect(f"/admin?tab=account&ok={quote('新密码至少 6 位')}")
                 cfg["admin_pwhash"] = C.hash_password(new)
                 C.save_config(cfg)
-                return self._redirect(f"/admin?tab=account&ok={quote('密碼已更新')}")
+                return self._redirect(f"/admin?tab=account&ok={quote('密码已更新')}")
 
             if path == "/admin/user-delete":
                 try:
@@ -704,11 +745,17 @@ class Handler(BaseHTTPRequestHandler):
                 if uid:
                     K.delete_by_user(uid)
                     U.delete(uid)
-                return self._redirect(f"/admin?tab=users&ok={quote('使用者已刪除')}")
+                return self._redirect(f"/admin?tab=users&ok={quote('用户已删除')}")
 
             return self._json(404, {"error": "unknown admin action"})
 
-        # 其他 POST 走 Humanaize 代理（需登入）
+        # 云盘（含登录等 POST）
+        if path == "/files" or path.startswith("/files/"):
+            if not self._cloud_ok(cfg, user):
+                return self._json(401, {"error": "auth"})
+            return self._proxy(cfg["upstream"]["cloud"], self.path, cloud=True)
+
+        # 其他 POST 走 Humanaize 代理（需登录）
         if self._chat_ok(cfg) and user:
             upstream = "/" if path == "/chat" else path
             if parsed.query:
@@ -720,7 +767,6 @@ class Handler(BaseHTTPRequestHandler):
     def _proxy(self, base: str, path: str, cloud: bool = False):
         u = urlsplit(base)
         try:
-            conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=600)
             headers = {}
             for k, v in self.headers.items():
                 if k.lower() in {
@@ -729,10 +775,6 @@ class Handler(BaseHTTPRequestHandler):
                 }:
                     continue
                 headers[k] = v
-            if cloud:
-                tok = fb_token(base)
-                if tok:
-                    headers["X-Auth"] = tok
             headers["X-Forwarded-Host"] = self.headers.get("Host", "")
             headers["X-Forwarded-Proto"] = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
 
@@ -741,8 +783,20 @@ class Handler(BaseHTTPRequestHandler):
             if length:
                 body = self.rfile.read(int(length))
 
-            conn.request(self.command, path, body=body, headers=headers)
-            resp = conn.getresponse()
+            def attempt(tok):
+                h = dict(headers)
+                if cloud and tok:
+                    h["X-Auth"] = tok
+                c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=600)
+                c.request(self.command, path, body=body, headers=h)
+                return c, c.getresponse()
+
+            tok = fb_token(base) if cloud else ""
+            conn, resp = attempt(tok)
+            if cloud and resp.status == 401:
+                resp.read()
+                conn.close()
+                conn, resp = attempt(fb_token(base, force=True))
 
             self.close_connection = True
             self.send_response_only(resp.status, resp.reason)
@@ -791,21 +845,21 @@ def main():
     cfg = C.load_config()
     U.ensure_admin(cfg)
     if not os.path.exists(C.INTRO_PATH):
-        C.save_intro("# 關於我\n\n你好，我是 A113N。\n\n- 這裡可以寫你的經歷\n- 你的技能\n- 你的聯絡方式\n")
+        C.save_intro("# 关于我\n\n你好，我是 A113N。\n\n- 这里可以写你的经历\n- 你的技能\n- 你的联络方式\n")
     if not os.path.exists(C.HUMANAIZE_PATH):
         C.save_humanaize(
-            "# 關於 Humanaize\n\nHumanaize 是我打造的本機 AI 夥伴：\n\n"
-            "- 30B 模型直接跑在這台伺服器的 GPU 上\n"
-            "- 支援語音、閒時思考與長期記憶\n"
-            "- 資料留在自己手中，不經過雲端\n"
+            "# 关于 Humanaize\n\nHumanaize 是我打造的本机 AI 伙伴：\n\n"
+            "- 30B 模型直接跑在这台服务器的 GPU 上\n"
+            "- 支持语音、闲时思考与长期记忆\n"
+            "- 资料留在自己手中，不经过云端\n"
         )
     if not os.path.exists(C.RULES_PATH):
         C.save_rules(
-            "# 鐵路攝影大賽規則\n\n"
-            "1. 上傳原創鐵路攝影作品，禁止盜用他人照片。\n"
-            "2. 每位使用者可投一票，截止前可改投。\n"
-            "3. 截止後票數最高者獲勝。\n"
-            "4. 主辦方保留最終解釋權。\n"
+            "# 铁路摄影大赛规则\n\n"
+            "1. 上传原创铁路摄影作品，禁止盗用他人照片。\n"
+            "2. 每位用户可投一票，截止前可改投。\n"
+            "3. 截止后票数最高者获胜。\n"
+            "4. 主办方保留最终解释权。\n"
         )
     power.start()
     httpd = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)

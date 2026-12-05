@@ -83,6 +83,9 @@ for ln in lines:
     out.append(ln)
 open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
 PY
+# maddy 服务以 maddy 用户运行，必须能读取配置
+chown maddy:maddy /etc/maddy/maddy.conf
+chmod 640 /etc/maddy/maddy.conf
 touch /etc/maddy/aliases
 install -d -o maddy -g maddy -m 750 /var/lib/maddy
 
