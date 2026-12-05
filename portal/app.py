@@ -205,6 +205,12 @@ class Handler(BaseHTTPRequestHandler):
         if path not in ("/health", "/power-api/status"):
             power.touch()
 
+        # 相容舊快取：FileBrowser 頁面若仍以根路徑呼叫 API，改導向雲盤上游
+        ref = self.headers.get("Referer", "")
+        if (path.startswith("/api/") or path.startswith("/static/")) and "/files" in ref:
+            if self._module_allowed(cfg, "cloud", user):
+                return self._proxy(cfg["upstream"]["cloud"], "/files" + self.path)
+
         if path == "/health":
             return self._send(200, "ok", "text/plain; charset=utf-8")
         if path == "/portal.css":
@@ -473,13 +479,19 @@ class Handler(BaseHTTPRequestHandler):
 
             self.close_connection = True
             self.send_response_only(resp.status, resp.reason)
+            ctype = resp.getheader("Content-Type", "") or ""
+            is_html = "text/html" in ctype
             for k, v in resp.getheaders():
                 if k.lower() in {
                     "connection", "keep-alive", "transfer-encoding", "content-length",
                     "proxy-authenticate", "proxy-authorization", "te", "trailers", "upgrade",
                 }:
                     continue
+                if k.lower() == "cache-control" and is_html:
+                    continue
                 self.send_header(k, v)
+            if is_html:
+                self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
             self.end_headers()
             while True:
