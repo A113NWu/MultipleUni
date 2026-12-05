@@ -1,0 +1,15 @@
+[Unit]
+Description=Homeserver Portal (homepage + admin + reverse proxy)
+After=network-online.target homeserver-files.service homeserver-humanaize.service
+Wants=network-online.target homeserver-files.service homeserver-humanaize.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/allenwu/homeserver
+Environment=PORTAL_PORT=8081
+ExecStart=/usr/bin/python3 /home/allenwu/homeserver/portal/app.py
+Restart=always
+RestartSec=4
+
+[Install]
+WantedBy=default.target
