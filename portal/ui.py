@@ -1344,9 +1344,20 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
                 f'<input type="hidden" name="uid" value="{u.get("id")}">'
                 '<button class="danger-link">删除</button></form>'
             )
+        role_form = ""
+        if u.get("id") and u.get("id") != 0 and not u.get("system"):
+            is_adm = bool(u.get("is_admin"))
+            role_form = (
+                '<form method="post" action="/admin/user-role" '
+                + ('data-confirm="取消该用户的管理员权限？"' if is_adm else '')
+                + f'><input type="hidden" name="csrf" value="{csrf}">'
+                f'<input type="hidden" name="uid" value="{u.get("id")}">'
+                f'<input type="hidden" name="admin" value="{0 if is_adm else 1}">'
+                f'<button class="pill">{"取消管理员" if is_adm else "设为管理员"}</button></form>'
+            )
         user_rows += f"""<div class="admin-row"><div class="grow"><b>{who}</b>
         <div class="sub">{sub} · {role} · #{u.get('id')}</div></div>
-        {del_form}
+        {role_form}{del_form}
         </div>"""
 
     entry_rows = ""

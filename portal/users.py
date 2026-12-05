@@ -206,3 +206,18 @@ def set_password(uid, pwhash):
                 _save(d)
                 return True
     return False
+
+
+def set_admin(uid, flag):
+    if not uid:
+        return False
+    with _lock:
+        d = _load()
+        for u in d["users"]:
+            if u.get("id") == uid:
+                if u.get("system"):
+                    return False
+                u["is_admin"] = bool(flag)
+                _save(d)
+                return True
+    return False

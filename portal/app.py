@@ -2,6 +2,9 @@
 # -*- coding: utf-8 -*-
 """家庭服务器门户：首页、账号、群聊、云盘、摄影大赛、管理员后台。"""
 
+import base64
+import hashlib
+import hmac
 import http.client
 import json
 import mimetypes
@@ -32,6 +35,9 @@ AUDIO_EXT = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma"}
 CLOUD_PREFIX = "/files"
 _fb_token = {"v": "", "t": 0.0}
 _fb_lock = threading.Lock()
+_fb_user_tokens = {}
+_fb_user_lock = threading.Lock()
+_fb_synced = set()
 
 
 # ---------------- 小工具 ----------------
@@ -118,6 +124,187 @@ def fb_token(base, force=False):
         _fb_token["v"] = tok
         _fb_token["t"] = time.time()
     return tok
+
+
+# ---------------- FileBrowser 每用户空间 ----------------
+
+def _fb_admin_password():
+    try:
+        with open(os.path.join(C.ROOT, "data", ".admin-password"), "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+
+def fb_user_password(cfg, user):
+    secret = str(cfg.get("secret") or "portal").encode("utf-8")
+    msg = f"filebrowser:{user.get('id')}:{user.get('username', '')}".encode("utf-8")
+    return base64.urlsafe_b64encode(hmac.new(secret, msg, hashlib.sha256).digest()).decode().rstrip("=")[:24]
+
+
+def fb_username(user):
+    name = str(user.get("username") or "").strip()
+    if not name or name.lower() == "admin":
+        return f"u{int(user.get('id') or 0)}"
+    return name[:32]
+
+
+def fb_scope(user):
+    return f"/users/u{int(user.get('id') or 0)}"
+
+
+def _fb_request(base, method, path, token="", payload=None):
+    u = urlsplit(base)
+    body = json.dumps(payload).encode() if payload is not None else None
+    headers = {}
+    if token:
+        headers["X-Auth"] = token
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=20)
+    try:
+        conn.request(method, CLOUD_PREFIX + path, body=body, headers=headers)
+        resp = conn.getresponse()
+        data = resp.read()
+        return resp.status, data
+    finally:
+        conn.close()
+
+
+def fb_login_as(base, username, password):
+    try:
+        status, data = _fb_request(base, "POST", "/api/login",
+                                   payload={"username": username, "password": password})
+        if status == 200 and data:
+            text = data.decode("utf-8", "replace").strip()
+            if text.startswith("{"):
+                return json.loads(text).get("token", "")
+            return text
+    except Exception:
+        pass
+    return ""
+
+
+def fb_user_token(base, username, password, force=False):
+    with _fb_user_lock:
+        cached = _fb_user_tokens.get(username)
+        if not force and cached and time.time() - cached[1] < 3000:
+            return cached[0]
+    tok = fb_login_as(base, username, password)
+    if tok:
+        with _fb_user_lock:
+            _fb_user_tokens[username] = (tok, time.time())
+    return tok
+
+
+def ensure_fb_user(base, cfg, user, force=False):
+    """确保门户用户在 FileBrowser 里有独立账号和 /users/u<id> 空间。"""
+    uid = int(user.get("id") or 0)
+    username = fb_username(user)
+    if uid <= 0 or not username:
+        return False
+    key = (uid, username)
+    with _fb_user_lock:
+        if not force and key in _fb_synced:
+            return True
+    admin_pw = _fb_admin_password()
+    admin_tok = fb_token(base)
+    if not admin_tok:
+        return False
+    try:
+        status, data = _fb_request(base, "GET", "/api/users", admin_tok)
+        if status != 200:
+            return False
+        users = json.loads(data.decode("utf-8", "replace") or "[]")
+    except Exception:
+        return False
+    existing = next((x for x in users if str(x.get("username")) == username), None)
+    if existing and existing.get("perm", {}).get("admin") and username.lower() != "admin":
+        return False
+    password = fb_user_password(cfg, user)
+    scope = fb_scope(user)
+    perm = {"admin": False, "execute": True, "create": True, "rename": True,
+            "modify": True, "delete": True, "share": True, "download": True}
+    try:
+        if existing is None:
+            payload = {
+                "what": "user", "which": [], "current_password": admin_pw,
+                "data": {"username": username, "password": password, "scope": scope,
+                         "locale": "zh-cn", "lockPassword": True,
+                         "viewMode": "list", "singleClick": False,
+                         "redirectAfterCopyMove": False, "perm": perm,
+                         "commands": [], "sorting": {"by": "name", "asc": False},
+                         "rules": [], "hideDotfiles": False,
+                         "dateFormat": False, "aceEditorTheme": ""},
+            }
+            status, _ = _fb_request(base, "POST", "/api/users", admin_tok, payload)
+            ok = status in (200, 201)
+        else:
+            data_obj = dict(existing)
+            data_obj.update({"password": password, "scope": scope, "perm": perm,
+                             "lockPassword": True})
+            payload = {
+                "what": "user", "which": ["password", "scope", "perm", "lockPassword"],
+                "current_password": admin_pw, "data": data_obj,
+            }
+            status, _ = _fb_request(base, "PUT", f"/api/users/{existing.get('id')}",
+                                    admin_tok, payload)
+            ok = status == 200
+    except Exception:
+        return False
+    if ok:
+        with _fb_user_lock:
+            _fb_synced.add(key)
+    return ok
+
+
+def fb_token_for(base, user, cfg, force=False):
+    if not user:
+        return ""
+    if user.get("is_admin"):
+        return fb_token(base, force)
+    if not ensure_fb_user(base, cfg, user, force):
+        return ""
+    return fb_user_token(base, fb_username(user), fb_user_password(cfg, user), force)
+
+
+def delete_fb_user(base, user):
+    """删除对应的 FileBrowser 账号；文件目录保留，避免误删数据。"""
+    admin_pw = _fb_admin_password()
+    admin_tok = fb_token(base)
+    if not admin_tok:
+        return False
+    try:
+        status, data = _fb_request(base, "GET", "/api/users", admin_tok)
+        if status != 200:
+            return False
+        users = json.loads(data.decode("utf-8", "replace") or "[]")
+        target = next((x for x in users if str(x.get("username")) == fb_username(user)), None)
+        if not target or target.get("perm", {}).get("admin"):
+            return False
+        status, _ = _fb_request(base, "DELETE", f"/api/users/{target.get('id')}", admin_tok,
+                                {"current_password": admin_pw})
+        if status == 200:
+            with _fb_user_lock:
+                _fb_synced.discard((int(user.get("id") or 0), fb_username(user)))
+                _fb_user_tokens.pop(fb_username(user), None)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def sync_fb_users(cfg):
+    base = cfg.get("upstream", {}).get("cloud", "")
+    if not base:
+        return
+    time.sleep(3)
+    for u in U.all_users():
+        if u.get("id") and not u.get("is_admin"):
+            try:
+                ensure_fb_user(base, cfg, u)
+            except Exception:
+                pass
 
 
 def contest_state(cfg):
@@ -301,7 +488,7 @@ class Handler(BaseHTTPRequestHandler):
         ref = self.headers.get("Referer", "")
         if (path.startswith("/api/") or path.startswith("/static/")) and "/files" in ref:
             if self._cloud_ok(cfg, user):
-                return self._proxy(cfg["upstream"]["cloud"], "/files" + self.path, cloud=True)
+                return self._proxy_cloud(cfg, user, "/files" + self.path)
             return self._json(401, {"error": "auth"})
 
         if path in ("/", "/home"):
@@ -468,7 +655,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/files" or path.startswith("/files/"):
             if not self._cloud_ok(cfg, user):
                 return self._redirect("/login?next=/files")
-            return self._proxy(cfg["upstream"]["cloud"], self.path, cloud=True)
+            return self._proxy_cloud(cfg, user, self.path)
 
         # Humanaize 面板与其静态资源
         if self._chat_ok(cfg) and user:
@@ -544,6 +731,12 @@ class Handler(BaseHTTPRequestHandler):
                            email if U.valid_email(email) else "",
                            phone if U.valid_phone(phone) else "",
                            C.hash_password(pwd))
+            try:
+                threading.Thread(target=ensure_fb_user,
+                                 args=(cfg["upstream"]["cloud"], cfg, rec),
+                                 daemon=True).start()
+            except Exception:
+                pass
             ck = self._login_cookie(f"u{rec['id']}")
             if _wants_json(self):
                 return self._send(200, json.dumps({"ok": True}), "application/json; charset=utf-8",
@@ -759,6 +952,22 @@ class Handler(BaseHTTPRequestHandler):
                 C.save_config(cfg)
                 return self._redirect(f"/admin?tab=account&ok={quote('密码已更新')}")
 
+            if path == "/admin/user-role":
+                try:
+                    uid = int(form.get("uid"))
+                except (TypeError, ValueError):
+                    uid = 0
+                flag = form.get("admin") == "1"
+                target = U.get(uid)
+                if not target or target.get("system") or uid == 0:
+                    msg = "该账号不可修改"
+                elif user and user.get("id") == uid:
+                    msg = "不能修改自己的管理员权限"
+                else:
+                    U.set_admin(uid, flag)
+                    msg = "已设为管理员" if flag else "已取消管理员"
+                return self._redirect(f"/admin?tab=users&ok={quote(msg)}")
+
             if path == "/admin/user-delete":
                 try:
                     uid = int(form.get("uid"))
@@ -768,6 +977,11 @@ class Handler(BaseHTTPRequestHandler):
                     target = U.get(uid)
                     if target and target.get("system"):
                         return self._redirect(f"/admin?tab=users&ok={quote('系统账号不可删除')}")
+                    if target:
+                        try:
+                            delete_fb_user(cfg["upstream"]["cloud"], target)
+                        except Exception:
+                            pass
                     K.delete_by_user(uid)
                     U.delete(uid)
                 return self._redirect(f"/admin?tab=users&ok={quote('用户已删除')}")
@@ -778,7 +992,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/files" or path.startswith("/files/"):
             if not self._cloud_ok(cfg, user):
                 return self._json(401, {"error": "auth"})
-            return self._proxy(cfg["upstream"]["cloud"], self.path, cloud=True)
+            return self._proxy_cloud(cfg, user, self.path)
 
         # 其他 POST 走 Humanaize 代理（需登录）
         if self._chat_ok(cfg) and user:
@@ -788,8 +1002,50 @@ class Handler(BaseHTTPRequestHandler):
             return self._proxy(cfg["upstream"]["chat"], upstream)
         return self._json(404, {"error": "Not found"})
 
+    # ---------- DELETE / PUT / PATCH（云盘与 Humanaize 都需要） ----------
+    def do_DELETE(self):
+        self._handle_write_method()
+
+    def do_PUT(self):
+        self._handle_write_method()
+
+    def do_PATCH(self):
+        self._handle_write_method()
+
+    def _handle_write_method(self):
+        cfg = C.load_config()
+        user = self._current_user(cfg)
+        parsed = urlsplit(self.path)
+        path = parsed.path
+        power.touch()
+
+        ref = self.headers.get("Referer", "")
+        if (path.startswith("/api/") or path.startswith("/static/")) and "/files" in ref:
+            if not self._cloud_ok(cfg, user):
+                return self._json(401, {"error": "auth"})
+            return self._proxy_cloud(cfg, user, "/files" + self.path)
+
+        if path == "/files" or path.startswith("/files/"):
+            if not self._cloud_ok(cfg, user):
+                return self._json(401, {"error": "auth"})
+            return self._proxy_cloud(cfg, user, self.path)
+
+        if self._chat_ok(cfg) and user:
+            upstream = path
+            if parsed.query:
+                upstream += "?" + parsed.query
+            return self._proxy(cfg["upstream"]["chat"], upstream)
+        return self._json(404, {"error": "Not found"})
+
+    def _proxy_cloud(self, cfg, user, path):
+        base = cfg["upstream"]["cloud"]
+        tok = fb_token_for(base, user, cfg)
+        return self._proxy(base, path, cloud=True, token=tok,
+                           token_factory=lambda force: fb_token_for(base, user, cfg, force))
+
     # ---------- 反向代理 ----------
-    def _proxy(self, base: str, path: str, cloud: bool = False):
+    def _proxy(self, base: str, path: str, cloud: bool = False,
+               token: str = "", token_factory=None):
         u = urlsplit(base)
         try:
             headers = {}
@@ -816,13 +1072,13 @@ class Handler(BaseHTTPRequestHandler):
                 c.request(self.command, path, body=body, headers=h)
                 return c, c.getresponse()
 
-            tok = fb_token(base) if cloud else ""
+            tok = token if cloud else ""
             conn, resp = attempt(tok)
             if cloud and resp.status == 401:
                 resp.read()
                 conn.close()
-                conn, resp = attempt(fb_token(base, force=True))
-                tok = fb_token(base)
+                tok = (token_factory(True) if token_factory else fb_token(base, force=True)) or ""
+                conn, resp = attempt(tok)
 
             self.close_connection = True
             self.send_response_only(resp.status, resp.reason)
@@ -904,6 +1160,10 @@ def main():
     cfg = C.load_config()
     U.ensure_admin(cfg)
     ensure_ai_identity()
+    try:
+        threading.Thread(target=sync_fb_users, args=(cfg,), daemon=True).start()
+    except Exception:
+        pass
     if not os.path.exists(C.INTRO_PATH):
         C.save_intro("# 关于我\n\n你好，我是 A113N。\n\n- 这里可以写你的经历\n- 你的技能\n- 你的联络方式\n")
     if not os.path.exists(C.HUMANAIZE_PATH):
