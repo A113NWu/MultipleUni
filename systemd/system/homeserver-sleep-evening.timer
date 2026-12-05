@@ -1,0 +1,11 @@
+[Unit]
+Description=Suspend homeserver at 18:00 (wake 08:00)
+
+[Timer]
+OnCalendar=*-*-* 18:00:00
+AccuracySec=10s
+Persistent=false
+Unit=homeserver-sleep-evening.service
+
+[Install]
+WantedBy=timers.target

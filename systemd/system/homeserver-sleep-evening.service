@@ -1,0 +1,7 @@
+[Unit]
+Description=Homeserver scheduled sleep in the evening (wake 08:00)
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+ExecStart=/usr/local/bin/homeserver-scheduled-sleep evening
