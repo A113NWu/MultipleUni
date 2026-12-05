@@ -462,7 +462,7 @@ UI_JS = r"""<script>
   };
   document.addEventListener('click',function(e){
     var el=e.target.closest('[data-confirm]');
-    if(!el)return;
+    if(!el||el.tagName==='FORM')return;
     e.preventDefault(); e.stopPropagation();
     PortalUI.confirm(el.getAttribute('data-confirm'),{danger:el.hasAttribute('data-danger')}).then(function(ok){
       if(!ok)return;
@@ -1056,11 +1056,13 @@ let members = [{name:'Aize'}];
 const mention = {open:false, items:[], idx:0};
 fetch('/chat-api/members',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
   if(!d || !Array.isArray(d.members)) return;
-  const seen = new Set(['aize']);
+  const seen = new Set();
   d.members.forEach(m=>{
     const n = m && m.name ? String(m.name) : '';
     if(!n || seen.has(n.toLowerCase())) return;
-    seen.add(n.toLowerCase()); members.push(m);
+    seen.add(n.toLowerCase());
+    if(n.toLowerCase()==='aize'){ members[0]=m; return; }
+    members.push(m);
   });
 }).catch(()=>{});
 function mentionQuery(){
@@ -1114,9 +1116,13 @@ function fmtTime(ts){
   const same = d.toDateString() === today.toDateString();
   return (same ? '' : (d.getMonth()+1)+'/'+d.getDate()+' ') + p(d.getHours())+':'+p(d.getMinutes());
 }
-function badge(role){
-  if(role==='admin') return '<span class="badge admin">管理员</span>';
-  if(role==='ai') return '<span class="badge ai">AI</span>';
+function badge(m){
+  if(m.role==='admin') return '<span class="badge admin">管理员</span>';
+  if(m.role==='ai'){
+    var h='<span class="badge ai">AI</span>';
+    if(m.admin) h='<span class="badge admin">管理员</span>'+h;
+    return h;
+  }
   return '';
 }
 function nearBottom(){ return msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 90; }
@@ -1130,7 +1136,7 @@ function addMsg(m){
   const initial = (m.name||'?').slice(0,1).toUpperCase();
   const body = document.createElement('div'); body.className='msg-body';
   const meta = document.createElement('div'); meta.className='meta';
-  meta.innerHTML = '<span>'+badge(m.role)+' '+escapeHtml(m.name)+'</span><span>'+fmtTime(m.ts)+'</span>';
+  meta.innerHTML = '<span>'+badge(m)+' '+escapeHtml(m.name)+'</span><span>'+fmtTime(m.ts)+'</span>';
   if(isAdmin){
     const b=document.createElement('button'); b.className='del'; b.textContent='删除';
     b.onclick=async()=>{ if(!(await PortalUI.confirm('删除这条消息？',{danger:true})))return;
@@ -1327,6 +1333,8 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
         who = escape(u.get("username", ""))
         sub = escape(u.get("email") or u.get("phone") or "")
         role = "管理员" if u.get("is_admin") else "成员"
+        if u.get("system"):
+            role += " · 系统账号"
         del_form = ""
         if not u.get("is_admin"):
             del_form = (

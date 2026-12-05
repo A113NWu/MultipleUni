@@ -10,6 +10,8 @@ import time
 import urllib.request
 import uuid
 
+import users as U
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHAT_DIR = os.path.join(ROOT, "data", "chat")
 UPLOAD_DIR = os.path.join(CHAT_DIR, "uploads")
@@ -289,7 +291,8 @@ def _ai_worker(trigger_text: str, trigger_name: str, mode: str = "mention"):
         else:
             text = "\n".join(bubbles)
         if text:
-            add_message("Aize", "ai", text)
+            ai = U.find("Aize") or {}
+            add_message("Aize", "ai", text, uid=ai.get("id"), avatar=ai.get("avatar", ""))
     except Exception as exc:
         try:
             os.makedirs(CHAT_DIR, exist_ok=True)

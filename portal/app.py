@@ -242,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
                 return None
             rec = U.get(uid)
             if rec:
-                rec["is_admin"] = False
+                rec["is_admin"] = bool(rec.get("is_admin"))
                 return rec
         return None
 
@@ -386,8 +386,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/chat-api/members":
             if not user:
                 return self._json(401, {"error": "auth"})
-            members = [{"id": None, "name": "Aize", "avatar": "", "ai": True}]
+            ai = U.find("Aize")
+            members = []
+            if ai:
+                members.append({"id": ai.get("id"), "name": ai.get("username", "Aize"),
+                                "avatar": ai.get("avatar") or "", "ai": True,
+                                "admin": bool(ai.get("is_admin"))})
+            else:
+                members.append({"id": None, "name": "Aize", "avatar": "", "ai": True})
             for u in U.all_users():
+                if ai and u.get("id") == ai.get("id"):
+                    continue
                 name = str(u.get("username") or "").strip()
                 if name:
                     members.append({"id": u.get("id"), "name": name,
@@ -401,12 +410,15 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 since = 0
             msgs = R.messages_since(since)
+            ai = U.find("Aize")
             for m in msgs:
-                if m.get("role") != "ai" and m.get("uid") is None:
-                    rec = U.find(m.get("name", ""))
+                if m.get("uid") is None:
+                    rec = ai if m.get("role") == "ai" else U.find(m.get("name", ""))
                     if rec:
                         m["uid"] = rec.get("id")
                         m["avatar"] = rec.get("avatar", "")
+                if m.get("role") == "ai" and ai:
+                    m["admin"] = bool(ai.get("is_admin"))
             return self._json(200, {"messages": msgs})
         if path.startswith("/chat-file/"):
             if not user:
@@ -753,6 +765,9 @@ class Handler(BaseHTTPRequestHandler):
                 except (TypeError, ValueError):
                     uid = 0
                 if uid:
+                    target = U.get(uid)
+                    if target and target.get("system"):
+                        return self._redirect(f"/admin?tab=users&ok={quote('系统账号不可删除')}")
                     K.delete_by_user(uid)
                     U.delete(uid)
                 return self._redirect(f"/admin?tab=users&ok={quote('用户已删除')}")
@@ -866,11 +881,29 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
+def ensure_ai_identity():
+    """确保 Aize 有管理员账号；首次创建时生成随机密码并保存到本地。"""
+    rec = U.ensure_ai_admin()
+    if not rec.get("pwhash"):
+        pw = secrets.token_urlsafe(12)
+        U.set_password(rec["id"], C.hash_password(pw))
+        path = os.path.join(C.ROOT, "data", ".aize-password")
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(pw)
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        rec = U.get(rec["id"]) or rec
+    return rec
+
+
 def main():
     os.makedirs(os.path.join(C.ROOT, "logs"), exist_ok=True)
     os.makedirs(MUSIC_DIR, exist_ok=True)
     cfg = C.load_config()
     U.ensure_admin(cfg)
+    ensure_ai_identity()
     if not os.path.exists(C.INTRO_PATH):
         C.save_intro("# 关于我\n\n你好，我是 A113N。\n\n- 这里可以写你的经历\n- 你的技能\n- 你的联络方式\n")
     if not os.path.exists(C.HUMANAIZE_PATH):

@@ -172,3 +172,37 @@ def avatar_path(name):
         return None
     p = os.path.join(AVATAR_DIR, name)
     return p if os.path.isfile(p) else None
+
+
+def ensure_ai_admin(username="Aize"):
+    """确保 Aize 有一个管理员身份的资料（系统账号，不允许被删除）。"""
+    with _lock:
+        d = _load()
+        rec = next((u for u in d["users"]
+                    if str(u.get("username", "")).lower() == username.lower()), None)
+        if rec is None:
+            uid = int(d.get("next_id", 1))
+            d["next_id"] = uid + 1
+            rec = {
+                "id": uid, "username": username, "email": "", "phone": "",
+                "pwhash": "", "signature": "服务器的 AI 成员，也是管理员。",
+                "avatar": "", "is_admin": True, "system": True,
+                "created": int(time.time()),
+            }
+            d["users"].append(rec)
+        else:
+            rec["is_admin"] = True
+            rec["system"] = True
+        _save(d)
+        return dict(rec)
+
+
+def set_password(uid, pwhash):
+    with _lock:
+        d = _load()
+        for u in d["users"]:
+            if u.get("id") == uid:
+                u["pwhash"] = pwhash
+                _save(d)
+                return True
+    return False
