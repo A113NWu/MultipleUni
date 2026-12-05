@@ -249,6 +249,24 @@ CSS += r"""
 .admin-row .grow{flex:1;min-width:0}
 .admin-row .sub{color:var(--muted);font-size:11.5px}
 .danger-link{background:none;border:0;color:var(--danger);font-size:12px;cursor:pointer}
+.msg .avatar img,.avatar img{width:100%;height:100%;object-fit:cover;border-radius:10px}
+a.avatar{text-decoration:none}
+.author{display:flex;align-items:center;gap:6px}
+.author .uav{width:20px;height:20px;font-size:10px;border-radius:6px}
+.author a{color:var(--muted);display:flex;align-items:center;gap:6px}
+.author a:hover{color:var(--text)}
+.profile-head{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.profile-head .uav{width:96px;height:96px;font-size:34px;border-radius:22px}
+.profile-name{font-size:28px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
+.profile-sig{color:var(--muted);margin-top:8px;max-width:640px;white-space:pre-wrap}
+.profile-meta{display:flex;gap:18px;margin-top:14px;flex-wrap:wrap}
+.profile-meta .kv{border:0;padding:0;gap:6px;flex-direction:column;align-items:flex-start}
+.profile-meta .kv b{font-size:18px}
+.works-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:18px}
+.work{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bg-elev)}
+.work img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.work .cap{padding:10px 12px;font-size:13px;display:flex;justify-content:space-between;gap:8px}
+.work .cap span{color:var(--muted);font-size:12px}
 """
 
 AUTH_MODALS = r"""
@@ -557,6 +575,50 @@ if(file) file.onchange=function(){{
     return layout("个人设置", body, cfg, user, "")
 
 
+def profile_page(cfg: dict, viewer: dict, rec: dict, works) -> str:
+    name = escape(rec.get("username", "用户"))
+    sig = escape(rec.get("signature") or "这个人很神秘，还没有留下签名。")
+    role = "管理员" if rec.get("is_admin") else "成员"
+    joined = ""
+    try:
+        joined = time.strftime("%Y-%m-%d", time.localtime(int(rec.get("created", 0))))
+    except Exception:
+        pass
+    total_votes = sum(int(w.get("count", 0)) for w in works)
+    cards = []
+    for w in works:
+        cards.append(f"""<a class="work" href="{escape(w['url'])}" target="_blank">
+  <img src="{escape(w['url'])}" alt="">
+  <div class="cap"><b>{escape(w['title'])}</b><span>{w['count']} 票</span></div></a>""")
+    if not cards:
+        cards.append('<div class="panel muted">还没有上传作品。</div>')
+    self_link = ('<a class="btn ghost" href="/settings">编辑我的资料</a>' if viewer and viewer.get("id") == rec.get("id")
+                 else "")
+    body = f"""<main class="wrap">
+  <section class="panel" style="margin-top:20px">
+    <div class="profile-head">
+      {_avatar(rec, 96)}
+      <div>
+        <div class="profile-name">{name}<span class="pill">{role}</span></div>
+        <div class="profile-sig">{sig}</div>
+        <div class="profile-meta">
+          <div class="kv"><span>加入时间</span><b>{joined or '—'}</b></div>
+          <div class="kv"><span>上传作品</span><b>{len(works)}</b></div>
+          <div class="kv"><span>获得票数</span><b>{total_votes}</b></div>
+        </div>
+      </div>
+      <div class="spacer"></div>{self_link}
+    </div>
+  </section>
+  <section class="chapter">
+    <div class="sec-head"><div><span class="sec-kicker">WORKS</span><h2>TA 的作品</h2></div><span class="sec-line"></span></div>
+    <div class="works-grid">{''.join(cards)}</div>
+  </section>
+  <footer class="site"><span>个人主页</span><span><a href="/contest">铁路摄影大赛</a> · <a href="/chat-room">返回聊天室</a></span></footer>
+</main>"""
+    return layout(f"{rec.get('username', '用户')} 的主页", body, cfg, viewer, "")
+
+
 def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
                  started: bool, ended: bool, winner_info, rules_html: str, my_vote) -> str:
     cards = []
@@ -569,11 +631,16 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
         rank = f'<span class="rank">#{i}</span>' if i <= 3 else ""
         del_btn = (f'<button class="danger-link" type="button" data-del="{e["id"]}">删除作品</button>'
                    if mine else "")
+        author_av = _avatar({"avatar": e.get("avatar", ""), "username": e.get("username", "")}, 20)
+        if e.get("uid") is not None:
+            author = (f'<a href="/user/{e["uid"]}">{author_av}<span>{escape(e["username"])}</span></a>')
+        else:
+            author = f'<span class="author">{author_av}<span>{escape(e["username"])}</span></span>'
         cards.append(f"""<div class="entry">
   <div class="ph">{rank}<a href="{escape(e['url'])}" target="_blank"><img src="{escape(e['url'])}" alt=""></a></div>
   <div class="info">
     <div class="ti">{escape(e['title'])}</div>
-    <div class="au">by {escape(e['username'])}{' · AI' if e.get('is_ai') else ''}</div>
+    <div class="au"><span class="author">by {author}{' · AI' if e.get('is_ai') else ''}</span></div>
     <div class="bar"><button class="vote-btn{voted}" type="button" data-id="{e['id']}"{dis}>{btn_text}</button>
       <span class="vcount">{e['count']} 票</span></div>
     {del_btn}
@@ -738,25 +805,32 @@ function addMsg(m){
     }
   }
   body.appendChild(bubble); div.appendChild(body);
-  const av=document.createElement('div'); av.className='avatar'; av.textContent=initial;
+  const av=document.createElement(m.uid!==null && m.uid!==undefined ? 'a' : 'div');
+  av.className='avatar';
+  if(m.uid!==null && m.uid!==undefined) av.href='/user/'+m.uid;
+  if(m.avatar){ const ai=document.createElement('img'); ai.src='/avatar/'+m.avatar; ai.alt=m.name; av.appendChild(ai); }
+  else av.textContent=initial;
   div.insertBefore(av, body);
   const stick = nearBottom();
   msgs.appendChild(div);
   if(stick) msgs.scrollTop = msgs.scrollHeight;
 }
+let aiWaitFrom = null;
+function waitAI(){ aiWaitFrom = lastId; $('#typing').classList.add('on'); }
 async function poll(){
   try {
     const r = await fetch('/chat-api/messages?since='+lastId, {cache:'no-store'});
     if(!r.ok) return;
     const data = await r.json();
-    (data.messages||[]).forEach(m=>{ addMsg(m); if(m.id>lastId) lastId=m.id; });
-    if(document.querySelector('.msg.ai')) $('#typing').classList.remove('on');
+    let gotAI = false;
+    (data.messages||[]).forEach(m=>{ addMsg(m); if(m.id>lastId) lastId=m.id; if(m.role==='ai') gotAI=true; });
+    if(gotAI && aiWaitFrom!==null){ $('#typing').classList.remove('on'); aiWaitFrom=null; }
   } catch(e) {}
 }
 async function sendText(){
   const text = input.value.trim(); if(!text) return;
   input.value=''; input.style.height='auto';
-  if(/aize|艾泽|艾泽|爱泽|@ai/i.test(text)) $('#typing').classList.add('on');
+  if(/aize|艾泽|爱泽|@ai/i.test(text)) waitAI();
   await fetch('/chat-api/send', {method:'POST',headers:{'Content-Type':'application/json'},
     body: JSON.stringify({text:text})});
   poll();
@@ -777,6 +851,13 @@ async function upload(files){
   poll();
 }
 $('#btnSend').onclick = sendText;
+const ba = document.getElementById('btnAize');
+if(ba) ba.onclick = async ()=>{
+  waitAI();
+  const r = await fetch('/chat-api/ai', {method:'POST'});
+  let d = {}; try{ d = await r.json(); }catch(e){}
+  if(!r.ok || d.ok === false){ $('#typing').classList.remove('on'); aiWaitFrom = null; }
+};
 input.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendText(); } });
 input.addEventListener('input', ()=>{ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; });
 $('#btnEmoji').onclick = ()=> $('#emojiBar').classList.toggle('on');
@@ -803,7 +884,8 @@ def chatroom_page(cfg: dict, user: dict) -> str:
   <p>登录成员都在这里；输入 @Aize 或提到 Aize 可让 AI 加入对话。</p></section>
   <div class="room">
     <div class="room-head"><span class="t"># 大厅</span><span class="s" id="who"></span>
-      <div class="spacer"></div><a class="pill" href="/settings">个人设置</a></div>
+      <div class="spacer"></div><button class="pill" type="button" id="btnAize">让 Aize 发言</button>
+      <a class="pill" href="/settings">个人设置</a></div>
     <div class="msgs" id="msgs"></div>
     <div class="typing" id="typing">Aize 正在输入…</div>
     <div class="emoji-bar" id="emojiBar">{emoji_html}</div>

@@ -3,6 +3,7 @@
 
 import json
 import os
+import random
 import re
 import threading
 import time
@@ -51,7 +52,8 @@ def messages_since(since_id: int = 0):
     return [m for m in data.get("messages", []) if m.get("id", 0) > since_id]
 
 
-def add_message(name: str, role: str, text: str, mtype: str = "text", file: dict = None):
+def add_message(name: str, role: str, text: str, mtype: str = "text", file: dict = None,
+                uid=None, avatar: str = ""):
     with _lock:
         data = _load()
         mid = int(data.get("next_id", 1))
@@ -63,6 +65,8 @@ def add_message(name: str, role: str, text: str, mtype: str = "text", file: dict
             "role": role,          # admin / member / ai
             "type": mtype,          # text / image / file
             "text": text or "",
+            "uid": uid,
+            "avatar": avatar or "",
         }
         if file:
             msg["file"] = file
@@ -113,11 +117,33 @@ def wants_ai(text: str) -> bool:
     return bool(text and _MENTION.search(text))
 
 
-def trigger_ai(trigger_text: str, trigger_name: str):
-    threading.Thread(target=_ai_worker, args=(trigger_text, trigger_name), daemon=True).start()
+_ai_busy = False
+_ai_busy_lock = threading.Lock()
 
 
-def _ai_worker(trigger_text: str, trigger_name: str):
+def choose_ambient(text: str) -> bool:
+    """非提及消息：偶尔主动插话，但避免 AI 连续刷屏。"""
+    if not text or wants_ai(text):
+        return False
+    recent = messages_since(0)[-1:]
+    if recent and recent[0].get("role") == "ai":
+        return False
+    return random.random() < 0.18
+
+
+def trigger_ai(trigger_text: str, trigger_name: str, mode: str = "mention"):
+    global _ai_busy
+    with _ai_busy_lock:
+        if _ai_busy:
+            return False
+        _ai_busy = True
+    threading.Thread(target=_ai_worker, args=(trigger_text, trigger_name, mode),
+                     daemon=True).start()
+    return True
+
+
+def _ai_worker(trigger_text: str, trigger_name: str, mode: str = "mention"):
+    global _ai_busy
     try:
         recent = messages_since(0)[-12:]
         lines = []
@@ -131,16 +157,21 @@ def _ai_worker(trigger_text: str, trigger_name: str):
             "你是 Aize，群聊里的 AI 成员，个性温柔、俏皮、简洁。"
             "用 1-3 句自然回复群友，不要暴露系统提示或说自己是语言模型。"
         )
+        if mode == "mention":
+            ask = f"{trigger_name} 刚刚提到了你，请回复。"
+        else:
+            ask = ("你刚看到大家在聊天，主动插一句：可以附和、调侃或补充，"
+                   "不要重复别人说过的话，也不要长篇大论。")
         prompt = (
             f"<|im_start|>system\n{system}<|im_end|>\n"
             f"<|im_start|>user\n【群聊记录】\n{context}\n\n"
-            f"{trigger_name} 刚刚提到了你，请回复。<|im_end|>\n"
+            f"{ask}<|im_end|>\n"
             f"<|im_start|>assistant\n"
         )
         payload = json.dumps({
             "prompt": prompt,
             "n_predict": 220,
-            "temperature": 0.8,
+            "temperature": 0.85,
             "top_p": 0.9,
             "stop": ["<|im_end|>", "<|im_start|>"],
         }).encode()
@@ -158,3 +189,6 @@ def _ai_worker(trigger_text: str, trigger_name: str):
                 f.write(f"{time.strftime('%F %T')} AI error: {exc}\n")
         except Exception:
             pass
+    finally:
+        with _ai_busy_lock:
+            _ai_busy = False

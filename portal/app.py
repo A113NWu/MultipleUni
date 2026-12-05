@@ -394,6 +394,9 @@ class Handler(BaseHTTPRequestHandler):
             voter = ("u%d" % user["id"]) if user else self._voter()[0]
             started, ended, start_ts, deadline_ts = contest_state(cfg)
             entries = K.entries(voter)
+            for e in entries:
+                rec = U.get(e.get("uid")) if e.get("uid") is not None else None
+                e["avatar"] = (rec or {}).get("avatar", "")
             win = K.winner(ended)
             rules_html = C.render_markdown(C.load_rules())
             return self._send(200, ui.contest_page(
@@ -415,7 +418,14 @@ class Handler(BaseHTTPRequestHandler):
                 since = int(parse_qs(parsed.query).get("since", ["0"])[0] or 0)
             except ValueError:
                 since = 0
-            return self._json(200, {"messages": R.messages_since(since)})
+            msgs = R.messages_since(since)
+            for m in msgs:
+                if m.get("role") != "ai" and m.get("uid") is None:
+                    rec = U.find(m.get("name", ""))
+                    if rec:
+                        m["uid"] = rec.get("id")
+                        m["avatar"] = rec.get("avatar", "")
+            return self._json(200, {"messages": msgs})
         if path.startswith("/chat-file/"):
             if not user:
                 return self._json(401, {"error": "auth"})
@@ -445,6 +455,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, ui.admin_page(
                 view, user, notice=notice, tab=tab, mail_status=_mail_status(cfg),
                 users_list=U.all_users(), entries_list=K.entries()))
+
+        # 用户主页（聊天室/大赛头像点入）
+        if path.startswith("/user/"):
+            try:
+                uid = int(path[len("/user/"):].strip("/"))
+            except ValueError:
+                uid = -1
+            rec = U.get(uid)
+            if not rec:
+                return self._send(404, "用户不存在", "text/plain; charset=utf-8")
+            works = [e for e in K.entries() if e.get("uid") == uid]
+            return self._send(200, ui.profile_page(cfg, user, rec, works))
 
         # 云盘
         if path in ("/files/login", "/files/login/"):
@@ -637,10 +659,19 @@ class Handler(BaseHTTPRequestHandler):
             if not text and not file:
                 return self._json(400, {"error": "empty"})
             role = "admin" if user.get("is_admin") else "member"
-            msg = R.add_message(user.get("username", "成员"), role, text, mtype, file)
+            msg = R.add_message(user.get("username", "成员"), role, text, mtype, file,
+                                uid=user.get("id"), avatar=user.get("avatar", ""))
             if R.wants_ai(text):
-                R.trigger_ai(text, user.get("username", "成员"))
+                R.trigger_ai(text, user.get("username", "成员"), mode="mention")
+            elif R.choose_ambient(text):
+                R.trigger_ai(text, user.get("username", "成员"), mode="ambient")
             return self._json(200, {"message": msg})
+
+        if path == "/chat-api/ai":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            started = R.trigger_ai("", user.get("username", "成员"), mode="ambient")
+            return self._json(200, {"ok": bool(started)})
 
         if path == "/chat-api/upload":
             if not user:
