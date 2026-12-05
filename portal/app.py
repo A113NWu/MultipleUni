@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""家庭伺服器門戶：首頁、個人介紹、反向代理聊天室/雲盤、管理員後台。"""
+"""家庭伺服器門戶：首頁、帳號、群聊、雲盤、攝影大賽、管理員後台。"""
 
 import http.client
 import json
+import mimetypes
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
 import sys
 import threading
 import time
-import mimetypes
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
@@ -20,22 +21,96 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as C  # noqa: E402
 import chatroom as R  # noqa: E402
+import contest as K  # noqa: E402
 import power  # noqa: E402
 import ui  # noqa: E402
+import users as U  # noqa: E402
 
+LISTEN_HOST = os.environ.get("PORTAL_HOST", "0.0.0.0")
+LISTEN_PORT = int(os.environ.get("PORTAL_PORT", "8081"))
+COOKIE = "portal_sess"
+VOTER_COOKIE = "portal_voter"
 MUSIC_DIR = os.path.join(C.ROOT, "data", "files", "New Music")
 AUDIO_EXT = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma"}
-MUSIC_PUBLIC = True
 CLOUD_PREFIX = "/files"
 _fb_token = {"v": "", "t": 0.0}
 _fb_lock = threading.Lock()
 
 
-def fb_login(base):
-    """門戶代登入 FileBrowser，回傳 JWT；失敗回空字串。"""
-    pw_file = os.path.join(C.ROOT, "data", ".admin-password")
+# ---------------- 小工具 ----------------
+
+def _qs(handler):
+    length = int(handler.headers.get("Content-Length", "0") or 0)
+    raw = handler.rfile.read(length).decode("utf-8", "replace") if length else ""
+    return {k: v[-1] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+
+
+def _json_body(handler):
+    length = int(handler.headers.get("Content-Length", "0") or 0)
+    raw = handler.rfile.read(length) if length else b""
     try:
-        with open(pw_file, "r", encoding="utf-8") as f:
+        return json.loads(raw or b"{}")
+    except Exception:
+        return {}
+
+
+def _wants_json(handler):
+    return "application/json" in (handler.headers.get("Content-Type") or "")
+
+
+def _mail_status(cfg):
+    def listening(port):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(0.3)
+        try:
+            return s.connect_ex(("127.0.0.1", port)) == 0
+        finally:
+            s.close()
+
+    maddy = bool(shutil.which("maddy") or os.path.exists("/usr/bin/maddy"))
+    try:
+        active = subprocess.run(["systemctl", "is-active", "maddy"], capture_output=True,
+                                text=True, timeout=3).stdout.strip()
+    except Exception:
+        active = "unknown"
+    return {
+        "maddy（郵件服務）": ("已安裝" if maddy else "未安裝") + f" / {active}",
+        "25 端口": "監聽中" if listening(25) else "未監聽",
+        "587 端口": "監聽中" if listening(587) else "未監聽",
+        "465 端口": "監聽中" if listening(465) else "未監聽",
+        "993 端口": "監聽中" if listening(993) else "未監聽",
+        "域名": cfg.get("mail_domain") or "未設定",
+    }
+
+
+def list_music():
+    if not os.path.isdir(MUSIC_DIR):
+        return []
+    out = []
+    for name in os.listdir(MUSIC_DIR):
+        p = os.path.join(MUSIC_DIR, name)
+        if not os.path.isfile(p) or os.path.splitext(name)[1].lower() not in AUDIO_EXT:
+            continue
+        st = os.stat(p)
+        out.append({"name": name, "url": "/music-file/" + quote(name),
+                    "size": st.st_size, "mtime": int(st.st_mtime)})
+    out.sort(key=lambda x: x["mtime"], reverse=True)
+    return out
+
+
+def music_path(name):
+    base = os.path.realpath(MUSIC_DIR)
+    p = os.path.realpath(os.path.join(base, name))
+    if not p.startswith(base + os.sep) or not os.path.isfile(p):
+        return None
+    return p
+
+
+# ---------------- FileBrowser 代登入 ----------------
+
+def fb_login(base):
+    try:
+        with open(os.path.join(C.ROOT, "data", ".admin-password"), "r", encoding="utf-8") as f:
             pw = f.read().strip()
     except Exception:
         return ""
@@ -72,77 +147,12 @@ def fb_token(base):
         _fb_token["t"] = time.time()
     return tok
 
-LISTEN_HOST = os.environ.get("PORTAL_HOST", "0.0.0.0")
-LISTEN_PORT = int(os.environ.get("PORTAL_PORT", "8081"))
-COOKIE = "portal_sess"
-
-RESERVED = ("/portal.css", "/health", "/favicon.ico")
-
-
-def _chat_group_allowed(cfg, user):
-    mod = cfg.get("modules", {}).get("chat", {})
-    return bool(mod.get("enabled", True)) and (bool(mod.get("public", False)) or bool(user))
-
-
-def list_music():
-    if not os.path.isdir(MUSIC_DIR):
-        return []
-    out = []
-    for name in os.listdir(MUSIC_DIR):
-        p = os.path.join(MUSIC_DIR, name)
-        if not os.path.isfile(p) or os.path.splitext(name)[1].lower() not in AUDIO_EXT:
-            continue
-        st = os.stat(p)
-        out.append({"name": name, "url": "/music-file/" + quote(name),
-                    "size": st.st_size, "mtime": int(st.st_mtime)})
-    out.sort(key=lambda x: x["mtime"], reverse=True)
-    return out
-
-
-def music_path(name):
-    base = os.path.realpath(MUSIC_DIR)
-    p = os.path.realpath(os.path.join(base, name))
-    if not p.startswith(base + os.sep) or not os.path.isfile(p):
-        return None
-    return p
-
-
-def _qs(handler):
-    length = int(handler.headers.get("Content-Length", "0") or 0)
-    raw = handler.rfile.read(length).decode("utf-8", "replace") if length else ""
-    return {k: v[-1] for k, v in parse_qs(raw, keep_blank_values=True).items()}
-
-
-def _mail_status(cfg):
-    def listening(port):
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.settimeout(0.4)
-        try:
-            return s.connect_ex(("127.0.0.1", port)) == 0
-        finally:
-            s.close()
-
-    maddy = bool(shutil.which("maddy") or os.path.exists("/usr/bin/maddy"))
-    try:
-        active = subprocess.run(["systemctl", "is-active", "maddy"], capture_output=True,
-                                text=True, timeout=3).stdout.strip()
-    except Exception:
-        active = "unknown"
-    return {
-        "maddy（郵件服務）": ("已安裝" if maddy else "未安裝") + f" / {active}",
-        "25 端口": "監聽中" if listening(25) else "未監聽",
-        "587 端口": "監聽中" if listening(587) else "未監聽",
-        "465 端口": "監聽中" if listening(465) else "未監聽",
-        "993 端口": "監聽中" if listening(993) else "未監聽",
-        "域名": cfg.get("mail_domain") or "未設定",
-    }
-
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "A113N-Portal/1.0"
+    server_version = "A113N-Portal/2.0"
 
-    # ---------- 基礎輸出 ----------
+    # ---------- 輸出 ----------
     def _send(self, status, body: str, ctype="text/html; charset=utf-8", extra=None, cookie=None):
         data = body.encode("utf-8")
         self.send_response(status)
@@ -157,13 +167,6 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def _redirect(self, location, cookie=None):
-        extra = {"Location": location}
-        self._send(302, "", extra=extra, cookie=cookie)
-
-    def _json(self, status, payload):
-        self._send(status, json.dumps(payload, ensure_ascii=False), "application/json; charset=utf-8")
-
     def _send_bytes(self, status, data: bytes, ctype: str, extra=None):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
@@ -175,6 +178,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    def _redirect(self, location, cookie=None):
+        self._send(302, "", extra={"Location": location}, cookie=cookie)
+
+    def _json(self, status, payload):
+        self._send(status, json.dumps(payload, ensure_ascii=False),
+                   "application/json; charset=utf-8")
+
     def _serve_audio(self, fp):
         size = os.path.getsize(fp)
         ctype = mimetypes.guess_type(fp)[0] or "audio/mpeg"
@@ -183,8 +193,7 @@ class Handler(BaseHTTPRequestHandler):
         if rng.startswith("bytes="):
             try:
                 s, _, e = rng[6:].partition("-")
-                if s:
-                    start = int(s)
+                start = int(s) if s else 0
                 if e:
                     end = int(e)
                 if start >= size:
@@ -219,44 +228,76 @@ class Handler(BaseHTTPRequestHandler):
                 remain -= len(chunk)
 
     # ---------- 會話 ----------
-    def _session_user(self):
-        raw = self.headers.get("Cookie", "")
+    def _session_id(self):
         cookie = SimpleCookie()
         try:
-            cookie.load(raw)
+            cookie.load(self.headers.get("Cookie", ""))
         except Exception:
             return ""
-        morsel = cookie.get(COOKIE)
-        if not morsel:
+        m = cookie.get(COOKIE)
+        if not m:
             return ""
-        return C.parse_session(morsel.value, C.load_config().get("secret", "")) or ""
+        return C.parse_session(m.value, C.load_config().get("secret", "")) or ""
+
+    def _current_user(self, cfg):
+        sess = self._session_id()
+        if sess == "admin":
+            rec = U.ensure_admin(cfg)
+            rec.update({"username": cfg.get("admin_user", rec.get("username", "A113N")),
+                        "is_admin": True})
+            return rec
+        if sess.startswith("u"):
+            try:
+                uid = int(sess[1:])
+            except ValueError:
+                return None
+            rec = U.get(uid)
+            if rec:
+                rec["is_admin"] = False
+                return rec
+        return None
+
+    def _voter(self):
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie", ""))
+        except Exception:
+            pass
+        m = cookie.get(VOTER_COOKIE)
+        if m and m.value:
+            return "anon-" + m.value, None
+        val = secrets.token_hex(10)
+        ck = f"{VOTER_COOKIE}={val}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
+        return "anon-" + val, ck
+
+    def _login_cookie(self, sess):
+        token = C.issue_session(sess, C.load_config().get("secret", ""))
+        return f"{COOKIE}={token}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax"
 
     @staticmethod
-    def _module_allowed(cfg, name, user):
-        mod = cfg.get("modules", {}).get(name, {})
-        if not mod.get("enabled", True):
-            return False
-        if mod.get("public", False):
-            return True
-        return bool(user)
+    def _chat_ok(cfg):
+        return bool(cfg.get("modules", {}).get("chat", {}).get("enabled", True))
 
-    # ---------- 路由 ----------
+    @staticmethod
+    def _cloud_ok(cfg, user):
+        mod = cfg.get("modules", {}).get("cloud", {})
+        return bool(mod.get("enabled", True)) and (bool(mod.get("public")) or bool(user))
+
+    @staticmethod
+    def _contest_ok(cfg):
+        return bool(cfg.get("modules", {}).get("contest", {}).get("enabled", True))
+
+    # ---------- GET ----------
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
         cfg = C.load_config()
-        user = self._session_user()
+        user = self._current_user(cfg)
         parsed = urlsplit(self.path)
         path = parsed.path
         if path not in ("/health", "/power-api/status"):
             power.touch()
-
-        # 相容舊快取：FileBrowser 頁面若仍以根路徑呼叫 API，改導向雲盤上游
-        ref = self.headers.get("Referer", "")
-        if (path.startswith("/api/") or path.startswith("/static/")) and "/files" in ref:
-            if self._module_allowed(cfg, "cloud", user):
-                return self._proxy(cfg["upstream"]["cloud"], "/files" + self.path, cloud=True)
 
         if path == "/health":
             return self._send(200, "ok", "text/plain; charset=utf-8")
@@ -267,35 +308,44 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
+        # 相容舊快取：雲盤頁面以根路徑呼叫 API
+        ref = self.headers.get("Referer", "")
+        if (path.startswith("/api/") or path.startswith("/static/")) and "/files" in ref:
+            if self._cloud_ok(cfg, user):
+                return self._proxy(cfg["upstream"]["cloud"], "/files" + self.path, cloud=True)
+            return self._json(401, {"error": "auth"})
+
         if path in ("/", "/home"):
-            return self._send(200, ui.home_page(cfg, user))
-
+            intro = C.render_markdown(C.load_intro())
+            hum = C.render_markdown(C.load_humanaize())
+            return self._send(200, ui.home_page(cfg, user, intro, hum))
         if path == "/intro":
-            if not self._module_allowed(cfg, "intro", user):
-                return self._redirect("/login?next=/intro")
-            html = C.render_markdown(C.load_intro())
-            return self._send(200, ui.intro_page(cfg, user, html))
-
+            return self._redirect("/#about")
+        if path == "/register":
+            return self._redirect("/#register")
         if path == "/login":
             nxt = parse_qs(parsed.query).get("next", ["/"])[0]
             return self._send(200, ui.login_page(cfg, next_url=nxt))
-
         if path == "/logout":
-            cookie = f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
-            return self._redirect("/", cookie=cookie)
+            return self._redirect("/", cookie=f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
 
-        if path == "/admin" or path.startswith("/admin/"):
-            if user != "admin":
-                return self._send(200, ui.login_page(cfg, "請使用管理員帳號登入", "/admin"))
-            view = dict(cfg)
-            view["_intro"] = C.load_intro()
-            view["_csrf"] = C.csrf_token("admin", cfg.get("secret", ""))
-            tab = parse_qs(parsed.query).get("tab", ["modules"])[0]
-            notice = parse_qs(parsed.query).get("ok", [""])[0]
-            return self._send(200, ui.admin_page(view, user, notice=notice, tab=tab,
-                                                  mail_status=_mail_status(cfg)))
+        if path == "/settings":
+            if not user:
+                return self._redirect("/login?next=/settings")
+            q = parse_qs(parsed.query)
+            return self._send(200, ui.settings_page(cfg, user,
+                                                    notice=q.get("ok", [""])[0],
+                                                    error=q.get("err", [""])[0]))
 
-        # 音樂（首頁公開）
+        if path.startswith("/avatar/"):
+            fp = U.avatar_path(unquote(path[len("/avatar/"):]))
+            if not fp:
+                return self._json(404, {"error": "not found"})
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self._send_bytes(200, data, mimetypes.guess_type(fp)[0] or "image/png")
+
+        # 音樂
         if path == "/music-api/list":
             return self._json(200, {"tracks": list_music()})
         if path.startswith("/music-file/"):
@@ -306,23 +356,56 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/power-api/status":
             return self._json(200, power.status())
 
-        # 群聊（伺服器自帶，不經過 Humanaize UI）
+        # 攝影大賽
+        if path == "/contest-rules-api":
+            rules = C.load_rules()
+            return self._json(200, {"rules": rules, "html": C.render_markdown(rules),
+                                    "deadline": cfg.get("contest_deadline", ""),
+                                    "ended": bool(cfg.get("contest_ended"))})
+        if path == "/contest-file/":
+            return self._json(404, {"error": "not found"})
+        if path.startswith("/contest-file/"):
+            fp = K.file_path(unquote(path[len("/contest-file/"):]))
+            if not fp:
+                return self._json(404, {"error": "not found"})
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self._send_bytes(200, data, mimetypes.guess_type(fp)[0] or "image/jpeg")
+        if path == "/contest":
+            if not self._contest_ok(cfg):
+                return self._send(404, "活動未上線")
+            voter = ("u%d" % user["id"]) if user else self._voter()[0]
+            ended = bool(cfg.get("contest_ended"))
+            if not ended and cfg.get("contest_deadline"):
+                try:
+                    if time.strptime(cfg["contest_deadline"], "%Y-%m-%dT%H:%M") < time.localtime():
+                        ended = True
+                except Exception:
+                    pass
+            entries = K.entries(voter)
+            win = K.winner(ended)
+            rules_html = C.render_markdown(C.load_rules())
+            return self._send(200, ui.contest_page(cfg, user, entries,
+                                                    cfg.get("contest_deadline", ""),
+                                                    ended, win, rules_html, K.my_vote_id(voter)))
+        if path == "/contest-api/list":
+            return self._json(200, {"entries": K.entries()})
+
+        # 群聊（必須登入）
         if path == "/chat-room":
-            if not _chat_group_allowed(cfg, user):
+            if not self._chat_ok(cfg) or not user:
                 return self._redirect("/login?next=/chat-room")
             return self._send(200, ui.chatroom_page(cfg, user))
-
         if path == "/chat-api/messages":
-            if not _chat_group_allowed(cfg, user):
+            if not user:
                 return self._json(401, {"error": "auth"})
             try:
                 since = int(parse_qs(parsed.query).get("since", ["0"])[0] or 0)
             except ValueError:
                 since = 0
             return self._json(200, {"messages": R.messages_since(since)})
-
         if path.startswith("/chat-file/"):
-            if not _chat_group_allowed(cfg, user):
+            if not user:
                 return self._json(401, {"error": "auth"})
             fp = R.upload_path(unquote(path[len("/chat-file/"):]))
             if not fp:
@@ -331,108 +414,177 @@ class Handler(BaseHTTPRequestHandler):
             disp = "inline" if ctype.startswith("image/") else "attachment"
             with open(fp, "rb") as f:
                 data = f.read()
-            return self._send_bytes(
-                200, data, ctype,
-                {"Content-Disposition": f"{disp}; filename*=UTF-8''{quote(os.path.basename(fp))}"},
-            )
+            return self._send_bytes(200, data, ctype,
+                                    {"Content-Disposition":
+                                     f"{disp}; filename*=UTF-8''{quote(os.path.basename(fp))}"})
 
-        # 靜態資源之外的請求走反向代理
+        # 管理員
+        if path == "/admin" or path.startswith("/admin/"):
+            if not user or not user.get("is_admin"):
+                return self._send(200, ui.login_page(cfg, "請使用管理員帳號登入", "/admin"))
+            view = dict(cfg)
+            view["_intro"] = C.load_intro()
+            view["_humanaize"] = C.load_humanaize()
+            view["_rules"] = C.load_rules()
+            view["_csrf"] = C.csrf_token("admin", cfg.get("secret", ""))
+            q = parse_qs(parsed.query)
+            tab = q.get("tab", ["modules"])[0]
+            notice = q.get("ok", [""])[0]
+            return self._send(200, ui.admin_page(
+                view, user, notice=notice, tab=tab, mail_status=_mail_status(cfg),
+                users_list=U.all_users(), entries_list=K.entries()))
+
+        # 雲盤
         if path == "/files" or path.startswith("/files/"):
-            if not self._module_allowed(cfg, "cloud", user):
+            if not self._cloud_ok(cfg, user):
                 return self._redirect("/login?next=/files")
             return self._proxy(cfg["upstream"]["cloud"], self.path, cloud=True)
 
-        if not self._module_allowed(cfg, "chat", user):
-            if path.startswith("/api/"):
-                return self._json(401, {"error": {"message": "請先登入", "type": "auth_error"}})
-            return self._redirect("/login?next=/chat")
+        # Humanaize 面板與其靜態資源
+        if self._chat_ok(cfg) and user:
+            upstream = "/" if path in ("/chat", "/chat/") else path
+            if parsed.query:
+                upstream += "?" + parsed.query
+            return self._proxy(cfg["upstream"]["chat"], upstream)
 
-        upstream_path = "/" if path == "/chat" else path
-        if path == "/chat/":
-            upstream_path = "/"
-        if parsed.query:
-            upstream_path += "?" + parsed.query
-        return self._proxy(cfg["upstream"]["chat"], upstream_path)
+        return self._send(404, "Not found", "text/plain; charset=utf-8")
 
+    # ---------- POST ----------
     def do_POST(self):
         cfg = C.load_config()
-        user = self._session_user()
+        user = self._current_user(cfg)
         parsed = urlsplit(self.path)
         path = parsed.path
         power.touch()
 
+        # 登入
         if path == "/login":
+            data = _json_body(self) if _wants_json(self) else _qs(self)
+            ident = (data.get("identifier") or data.get("username") or "").strip()
+            pwd = data.get("password") or ""
+            nxt = data.get("next") or "/"
+            if not isinstance(nxt, str) or not nxt.startswith("/"):
+                nxt = "/"
+            sess = ""
+            if ident.lower() == str(cfg.get("admin_user", "")).lower() and \
+                    C.verify_password(pwd, cfg.get("admin_pwhash", "")):
+                sess = "admin"
+            else:
+                rec = U.find(ident)
+                if rec and C.verify_password(pwd, rec.get("pwhash", "")):
+                    sess = f"u{rec['id']}"
+            if not sess:
+                if _wants_json(self):
+                    return self._json(401, {"error": "帳號或密碼錯誤"})
+                return self._send(401, ui.login_page(cfg, "帳號或密碼錯誤", nxt))
+            ck = self._login_cookie(sess)
+            if _wants_json(self):
+                return self._send(200, json.dumps({"ok": True}), "application/json; charset=utf-8",
+                                  cookie=ck)
+            return self._redirect(nxt, cookie=ck)
+
+        # 註冊
+        if path == "/register":
+            data = _json_body(self) if _wants_json(self) else _qs(self)
+            username = (data.get("username") or "").strip()
+            email = (data.get("email") or "").strip()
+            phone = (data.get("phone") or "").strip()
+            pwd = data.get("password") or ""
+            agree = data.get("agree") in (True, "on", "true", "1")
+
+            def fail(msg):
+                if _wants_json(self):
+                    return self._json(400, {"error": msg})
+                return self._redirect("/#register")
+
+            if not agree:
+                return fail("請先閱讀並同意活動規則")
+            if not (2 <= len(username) <= 16):
+                return fail("使用者名稱需 2–16 個字")
+            if not U.valid_email(email) and not U.valid_phone(phone):
+                return fail("請填寫有效的郵箱或手機號")
+            if len(pwd) < 6:
+                return fail("密碼至少 6 位")
+            dup = U.exists(username=username,
+                           email=email if U.valid_email(email) else "",
+                           phone=phone if U.valid_phone(phone) else "")
+            if dup:
+                return fail(f"該{dup}已被使用")
+            rec = U.create(username,
+                           email if U.valid_email(email) else "",
+                           phone if U.valid_phone(phone) else "",
+                           C.hash_password(pwd))
+            ck = self._login_cookie(f"u{rec['id']}")
+            if _wants_json(self):
+                return self._send(200, json.dumps({"ok": True}), "application/json; charset=utf-8",
+                                  cookie=ck)
+            return self._redirect("/", cookie=ck)
+
+        if path == "/settings":
+            if not user:
+                return self._redirect("/login?next=/settings")
             form = _qs(self)
             name = (form.get("username") or "").strip()
-            pwd = form.get("password") or ""
-            nxt = form.get("next") or "/"
-            if not nxt.startswith("/"):
-                nxt = "/"
-            who = ""
-            if name == cfg.get("admin_user") and C.verify_password(pwd, cfg.get("admin_pwhash", "")):
-                who = "admin"
-            elif name == "guest" and cfg.get("guest_pwhash") and C.verify_password(pwd, cfg["guest_pwhash"]):
-                who = "guest"
-            if not who:
-                return self._send(401, ui.login_page(cfg, "帳號或密碼錯誤", nxt))
-            token = C.issue_session(who, cfg.get("secret", ""))
-            cookie = f"{COOKIE}={token}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax"
-            return self._redirect(nxt, cookie=cookie)
-
-        if path.startswith("/admin/"):
-            if user != "admin":
-                return self._json(403, {"error": "forbidden"})
-            form = _qs(self)
-            if not C.hmac.compare_digest(form.get("csrf", ""), C.csrf_token("admin", cfg.get("secret", ""))):
-                return self._send(403, ui.login_page(cfg, "CSRF 校驗失敗，請重新登入", "/admin"))
-            tab = form.get("tab") or "modules"
-
-            if path == "/admin/save":
-                if "site_title" in form:
-                    cfg["site_title"] = form.get("site_title", "").strip() or C.DEFAULTS["site_title"]
-                    cfg["owner_name"] = form.get("owner_name", "").strip() or C.DEFAULTS["owner_name"]
-                    cfg["tagline"] = form.get("tagline", "").strip()
-                    for key in ("chat", "cloud", "intro", "mail"):
-                        cfg["modules"][key]["enabled"] = f"{key}_enabled" in form
-                        cfg["modules"][key]["public"] = f"{key}_public" in form
-                if "contact_email" in form:
-                    cfg["contact_email"] = form.get("contact_email", "").strip()
-                    cfg["mail_domain"] = form.get("mail_domain", "").strip()
+            sig = (form.get("signature") or "").strip()[:120]
+            if not (1 <= len(name) <= 16):
+                return self._redirect("/settings?err=" + quote("使用者名稱需 1–16 個字"))
+            dup = U.exists(username=name)
+            if dup and name.lower() != user.get("username", "").lower():
+                return self._redirect("/settings?err=" + quote("該使用者名稱已被使用"))
+            U.update(user["id"], username=name, signature=sig)
+            if user.get("is_admin"):
+                cfg["admin_user"] = name
                 C.save_config(cfg)
-                return self._redirect(f"/admin?tab={tab}&ok={quote('已保存')}")
+            return self._redirect("/settings?ok=" + quote("已儲存"))
 
-            if path == "/admin/intro":
-                C.save_intro(form.get("content", ""))
-                return self._redirect(f"/admin?tab=intro&ok={quote('個人介紹已更新')}")
-
-            if path == "/admin/password":
-                current = form.get("current", "")
-                new = form.get("new", "")
-                if not C.verify_password(current, cfg.get("admin_pwhash", "")):
-                    return self._redirect(f"/admin?tab=account&ok={quote('目前密碼不正確')}")
-                if len(new) < 6:
-                    return self._redirect(f"/admin?tab=account&ok={quote('新密碼至少 6 位')}")
-                cfg["admin_pwhash"] = C.hash_password(new)
-                C.save_config(cfg)
-                return self._redirect(f"/admin?tab=account&ok={quote('密碼已更新')}")
-
-            if path == "/admin/guest":
-                pwd = form.get("guest_password", "")
-                cfg["guest_pwhash"] = C.hash_password(pwd) if pwd else ""
-                C.save_config(cfg)
-                return self._redirect(f"/admin?tab=account&ok={quote('訪客設定已保存')}")
-
-            return self._json(404, {"error": "unknown admin action"})
-
-        # 群聊 API
-        if path == "/chat-api/send":
-            if not _chat_group_allowed(cfg, user):
+        if path == "/settings/avatar":
+            if not user:
                 return self._json(401, {"error": "auth"})
             length = int(self.headers.get("Content-Length", "0") or 0)
+            if length <= 0 or length > 6 * 1024 * 1024:
+                return self._json(400, {"error": "bad size"})
+            raw = self.rfile.read(length)
+            fname = unquote(self.headers.get("X-Filename", "avatar.png"))
+            U.save_avatar(user["id"], raw, fname)
+            return self._json(200, {"ok": True})
+
+        # 攝影大賽投稿
+        if path == "/contest-api/upload":
+            if not user:
+                return self._json(401, {"error": "請先登入"})
+            if not self._contest_ok(cfg):
+                return self._json(404, {"error": "活動未上線"})
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            if length <= 0:
+                return self._json(400, {"error": "empty"})
+            title = parse_qs(parsed.query).get("title", [""])[0]
+            raw = self.rfile.read(length)
+            fname = unquote(self.headers.get("X-Filename", "photo.jpg"))
             try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                payload = {}
+                eid = K.add_entry(user["id"], user.get("username", ""), title, raw, fname)
+            except ValueError as exc:
+                return self._json(400, {"error": str(exc)})
+            K.ai_vote_async(eid)
+            return self._json(200, {"ok": True, "id": eid})
+
+        if path == "/contest-api/vote":
+            data = _json_body(self)
+            try:
+                eid = int(data.get("id"))
+            except (TypeError, ValueError):
+                return self._json(400, {"error": "bad id"})
+            voter, set_ck = (("u%d" % user["id"]), None) if user else self._voter()
+            ok = K.vote(voter, eid)
+            if not ok:
+                return self._json(404, {"error": "not found"})
+            return self._send(200, json.dumps({"ok": True}),
+                              "application/json; charset=utf-8", cookie=set_ck)
+
+        # 群聊
+        if path == "/chat-api/send":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            payload = _json_body(self)
             text = str(payload.get("text") or "")[:4000]
             mtype = payload.get("type") if payload.get("type") in ("text", "image", "file") else "text"
             file = payload.get("file") if isinstance(payload.get("file"), dict) else None
@@ -440,29 +592,19 @@ class Handler(BaseHTTPRequestHandler):
                 url = str(file.get("url") or "")
                 if not url.startswith("/chat-file/") or not R.upload_path(url.rsplit("/", 1)[-1]):
                     return self._json(400, {"error": "invalid file"})
-                file = {
-                    "name": str(file.get("name") or "file")[:120],
-                    "url": url,
-                    "size": int(file.get("size") or 0),
-                    "mime": str(file.get("mime") or "application/octet-stream"),
-                }
+                file = {"name": str(file.get("name") or "file")[:120], "url": url,
+                        "size": int(file.get("size") or 0),
+                        "mime": str(file.get("mime") or "application/octet-stream")}
             if not text and not file:
                 return self._json(400, {"error": "empty"})
-            if user == "admin":
-                name = cfg.get("owner_name") or "A113N"
-                role = "admin"
-            else:
-                role = "member"
-                name = re.sub(r"[\x00-\x1f]", "", str(payload.get("name") or "成員"))[:16].strip() or "成員"
-                if name in (cfg.get("owner_name"), "Aize"):
-                    name += "（訪客）"
-            msg = R.add_message(name, role, text, mtype, file)
-            if role != "ai" and R.wants_ai(text):
-                R.trigger_ai(text, name)
+            role = "admin" if user.get("is_admin") else "member"
+            msg = R.add_message(user.get("username", "成員"), role, text, mtype, file)
+            if R.wants_ai(text):
+                R.trigger_ai(text, user.get("username", "成員"))
             return self._json(200, {"message": msg})
 
         if path == "/chat-api/upload":
-            if not _chat_group_allowed(cfg, user):
+            if not user:
                 return self._json(401, {"error": "auth"})
             length = int(self.headers.get("Content-Length", "0") or 0)
             if length <= 0:
@@ -479,28 +621,102 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, meta)
 
         if path == "/chat-api/delete":
-            if user != "admin":
+            if not user or not user.get("is_admin"):
                 return self._json(403, {"error": "forbidden"})
-            length = int(self.headers.get("Content-Length", "0") or 0)
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                payload = {}
+            payload = _json_body(self)
             try:
                 ok = R.delete_message(int(payload.get("id")))
             except (TypeError, ValueError):
                 ok = False
             return self._json(200 if ok else 404, {"ok": ok})
 
-        # 其他 POST（聊天等）走聊天代理
-        if not self._module_allowed(cfg, "chat", user):
-            return self._json(401, {"error": {"message": "請先登入", "type": "auth_error"}})
-        upstream_path = "/" if path == "/chat" else path
-        if parsed.query:
-            upstream_path += "?" + parsed.query
-        return self._proxy(cfg["upstream"]["chat"], upstream_path)
+        # 管理員操作
+        if path.startswith("/admin/"):
+            if not user or not user.get("is_admin"):
+                return self._json(403, {"error": "forbidden"})
+            form = _qs(self)
+            if not C.hmac.compare_digest(form.get("csrf", ""),
+                                         C.csrf_token("admin", cfg.get("secret", ""))):
+                return self._json(403, {"error": "csrf"})
+            tab = form.get("tab") or "modules"
 
-    # ---------- 反向代理（串流，支援 SSE）----------
+            if path == "/admin/save":
+                if "site_title" in form:
+                    cfg["site_title"] = form.get("site_title", "").strip() or C.DEFAULTS["site_title"]
+                    cfg["owner_name"] = form.get("owner_name", "").strip() or C.DEFAULTS["owner_name"]
+                    cfg["tagline"] = form.get("tagline", "").strip()
+                    for key in ("chat", "cloud", "intro", "contest", "mail"):
+                        cfg["modules"].setdefault(key, {}).setdefault("enabled", True)
+                        cfg["modules"].setdefault(key, {}).setdefault("public", False)
+                        cfg["modules"][key]["enabled"] = f"{key}_enabled" in form
+                        if key in ("intro", "contest", "mail"):
+                            cfg["modules"][key]["public"] = True
+                        else:
+                            cfg["modules"][key]["public"] = bool(user)
+                    if cfg["modules"]["chat"]["enabled"]:
+                        cfg["modules"]["chat"]["public"] = False
+                if "contact_email" in form:
+                    cfg["contact_email"] = form.get("contact_email", "").strip()
+                    cfg["mail_domain"] = form.get("mail_domain", "").strip()
+                C.save_config(cfg)
+                return self._redirect(f"/admin?tab={tab}&ok={quote('已保存')}")
+
+            if path == "/admin/content":
+                C.save_intro(form.get("intro", ""))
+                C.save_humanaize(form.get("humanaize", ""))
+                return self._redirect(f"/admin?tab=content&ok={quote('首頁內容已更新')}")
+
+            if path == "/admin/contest":
+                action = form.get("action", "save")
+                if action == "end":
+                    cfg["contest_ended"] = True
+                elif action == "reopen":
+                    cfg["contest_ended"] = False
+                if form.get("deadline"):
+                    cfg["contest_deadline"] = form.get("deadline")
+                if "rules" in form:
+                    C.save_rules(form.get("rules", ""))
+                C.save_config(cfg)
+                return self._redirect(f"/admin?tab=contest&ok={quote('活動設定已更新')}")
+
+            if path == "/admin/contest-delete":
+                try:
+                    K.delete_entry(int(form.get("id")))
+                except (TypeError, ValueError):
+                    pass
+                return self._redirect(f"/admin?tab=contest&ok={quote('作品已刪除')}")
+
+            if path == "/admin/password":
+                current, new = form.get("current", ""), form.get("new", "")
+                if not C.verify_password(current, cfg.get("admin_pwhash", "")):
+                    return self._redirect(f"/admin?tab=account&ok={quote('目前密碼不正確')}")
+                if len(new) < 6:
+                    return self._redirect(f"/admin?tab=account&ok={quote('新密碼至少 6 位')}")
+                cfg["admin_pwhash"] = C.hash_password(new)
+                C.save_config(cfg)
+                return self._redirect(f"/admin?tab=account&ok={quote('密碼已更新')}")
+
+            if path == "/admin/user-delete":
+                try:
+                    uid = int(form.get("uid"))
+                except (TypeError, ValueError):
+                    uid = 0
+                if uid:
+                    K.delete_by_user(uid)
+                    U.delete(uid)
+                return self._redirect(f"/admin?tab=users&ok={quote('使用者已刪除')}")
+
+            return self._json(404, {"error": "unknown admin action"})
+
+        # 其他 POST 走 Humanaize 代理（需登入）
+        if self._chat_ok(cfg) and user:
+            upstream = "/" if path == "/chat" else path
+            if parsed.query:
+                upstream += "?" + parsed.query
+            return self._proxy(cfg["upstream"]["chat"], upstream)
+        return self._json(404, {"error": "Not found"})
+
+    # ---------- 反向代理 ----------
     def _proxy(self, base: str, path: str, cloud: bool = False):
         u = urlsplit(base)
         try:
@@ -572,10 +788,26 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     os.makedirs(os.path.join(C.ROOT, "logs"), exist_ok=True)
     os.makedirs(MUSIC_DIR, exist_ok=True)
-    C.load_config()
-    power.start()
+    cfg = C.load_config()
+    U.ensure_admin(cfg)
     if not os.path.exists(C.INTRO_PATH):
         C.save_intro("# 關於我\n\n你好，我是 A113N。\n\n- 這裡可以寫你的經歷\n- 你的技能\n- 你的聯絡方式\n")
+    if not os.path.exists(C.HUMANAIZE_PATH):
+        C.save_humanaize(
+            "# 關於 Humanaize\n\nHumanaize 是我打造的本機 AI 夥伴：\n\n"
+            "- 30B 模型直接跑在這台伺服器的 GPU 上\n"
+            "- 支援語音、閒時思考與長期記憶\n"
+            "- 資料留在自己手中，不經過雲端\n"
+        )
+    if not os.path.exists(C.RULES_PATH):
+        C.save_rules(
+            "# 鐵路攝影大賽規則\n\n"
+            "1. 上傳原創鐵路攝影作品，禁止盜用他人照片。\n"
+            "2. 每位使用者可投一票，截止前可改投。\n"
+            "3. 截止後票數最高者獲勝。\n"
+            "4. 主辦方保留最終解釋權。\n"
+        )
+    power.start()
     httpd = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)
     httpd.daemon_threads = True
     print(f"[portal] listening on {LISTEN_HOST}:{LISTEN_PORT}", flush=True)

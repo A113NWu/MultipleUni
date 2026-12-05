@@ -1,0 +1,202 @@
+# -*- coding: utf-8 -*-
+"""鐵路攝影大賽：作品、投票、AI 投票。"""
+
+import json
+import os
+import random
+import re
+import threading
+import time
+import urllib.request
+import uuid
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data", "contest")
+UPLOAD_DIR = os.path.join(DATA, "uploads")
+STORE = os.path.join(DATA, "contest.json")
+LLAMA_URL = "http://127.0.0.1:9931/completion"
+
+MAX_UPLOAD = 15 * 1024 * 1024
+IMG_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+_lock = threading.Lock()
+
+
+def _load():
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    if not os.path.exists(STORE):
+        return {"next_id": 1, "entries": [], "ai_voted": False}
+    try:
+        with open(STORE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return {"next_id": 1, "entries": [], "ai_voted": False}
+    d.setdefault("entries", [])
+    d.setdefault("next_id", 1)
+    d.setdefault("ai_voted", False)
+    return d
+
+
+def _save(d):
+    os.makedirs(DATA, exist_ok=True)
+    tmp = STORE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, STORE)
+
+
+def entries(voter=""):
+    with _lock:
+        d = _load()
+    out = []
+    for e in d["entries"]:
+        votes = e.get("votes", [])
+        out.append({
+            "id": e["id"], "uid": e.get("uid"), "username": e.get("username", ""),
+            "title": e.get("title", ""), "url": e.get("url", ""),
+            "created": e.get("created", 0), "count": len(votes),
+            "voted": bool(voter) and voter in votes,
+            "is_ai": str(e.get("username", "")).lower() == "aize",
+        })
+    out.sort(key=lambda x: (-x["count"], -x["created"]))
+    return out
+
+
+def my_vote_id(voter):
+    if not voter:
+        return None
+    with _lock:
+        d = _load()
+    for e in d["entries"]:
+        if voter in e.get("votes", []):
+            return e["id"]
+    return None
+
+
+def add_entry(uid, username, title, raw, filename):
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext not in IMG_EXT:
+        raise ValueError("僅支援 JPG / PNG / WEBP / GIF")
+    if len(raw) > MAX_UPLOAD:
+        raise ValueError("圖片超過 15MB")
+    stored = f"{int(time.time())}_{uuid.uuid4().hex[:8]}{ext}"
+    with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
+        f.write(raw)
+    with _lock:
+        d = _load()
+        eid = int(d.get("next_id", 1))
+        d["next_id"] = eid + 1
+        d["entries"].append({
+            "id": eid, "uid": uid, "username": username,
+            "title": (title or "").strip()[:80] or "無題",
+            "file": stored, "url": f"/contest-file/{stored}",
+            "created": int(time.time()), "votes": [],
+        })
+        _save(d)
+    return eid
+
+
+def file_path(stored):
+    if not stored or "/" in stored or "\\" in stored or stored.startswith("."):
+        return None
+    p = os.path.join(UPLOAD_DIR, stored)
+    return p if os.path.isfile(p) else None
+
+
+def vote(voter, entry_id):
+    """一人一票；改投時自動轉移。"""
+    if not voter:
+        return False
+    with _lock:
+        d = _load()
+        target = None
+        for e in d["entries"]:
+            votes = e.setdefault("votes", [])
+            if voter in votes:
+                votes.remove(voter)
+            if e["id"] == entry_id:
+                target = e
+        if not target:
+            _save(d)
+            return False
+        target.setdefault("votes", []).append(voter)
+        _save(d)
+    return True
+
+
+def delete_entry(entry_id):
+    with _lock:
+        d = _load()
+        before = len(d["entries"])
+        d["entries"] = [e for e in d["entries"] if e["id"] != entry_id]
+        if len(d["entries"]) != before:
+            _save(d)
+            return True
+    return False
+
+
+def delete_by_user(uid):
+    with _lock:
+        d = _load()
+        d["entries"] = [e for e in d["entries"] if e.get("uid") != uid]
+        _save(d)
+
+
+def winner(ended):
+    if not ended:
+        return None
+    with _lock:
+        d = _load()
+    if not d["entries"]:
+        return None
+    best = max(d["entries"], key=lambda e: len(e.get("votes", [])))
+    if not best.get("votes"):
+        return None
+    return {"id": best["id"], "username": best.get("username", ""),
+            "title": best.get("title", ""), "url": best.get("url", ""),
+            "count": len(best.get("votes", []))}
+
+
+def ai_vote_async(new_entry_id=None):
+    threading.Thread(target=_ai_worker, args=(new_entry_id,), daemon=True).start()
+
+
+def _ai_worker(new_entry_id):
+    try:
+        with _lock:
+            d = _load()
+        if d.get("ai_voted") or not d["entries"]:
+            return
+        listing = "\n".join(
+            f'{e["id"]}. 《{e.get("title") or "無題"}》 by {e.get("username")}'
+            for e in d["entries"]
+        )
+        prompt = (
+            "<|im_start|>system\n你是 Aize，一位懂攝影的 AI 評審。"
+            "只能回覆一個作品編號數字，不要解釋。<|im_end|>\n"
+            f"<|im_start|>user\n鐵路攝影大賽作品：\n{listing}\n\n"
+            "你最喜歡哪一張？只回覆編號。<|im_end|>\n<|im_start|>assistant\n"
+        )
+        payload = json.dumps({
+            "prompt": prompt, "n_predict": 16, "temperature": 0.9,
+            "stop": ["<|im_end|>", "<|im_start|>", "\n"],
+        }).encode()
+        req = urllib.request.Request(LLAMA_URL, data=payload,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            text = json.loads(resp.read().decode("utf-8", "replace")).get("content", "")
+        ids = [e["id"] for e in d["entries"]]
+        m = re.search(r"\d+", text or "")
+        choice = int(m.group()) if m else None
+        if choice not in ids:
+            choice = new_entry_id if new_entry_id in ids else random.choice(ids)
+        vote("ai", choice)
+        with _lock:
+            d2 = _load()
+            d2["ai_voted"] = True
+            _save(d2)
+    except Exception as exc:
+        try:
+            with open(os.path.join(DATA, "ai.log"), "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%F %T')} contest ai error: {exc}\n")
+        except Exception:
+            pass

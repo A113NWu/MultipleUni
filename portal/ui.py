@@ -196,20 +196,155 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .track .tm{font-size:11px;color:var(--muted)}
 @media(max-width:720px){.player{flex-direction:column}.disc{width:110px;height:110px;align-self:center}}
 """
+CSS += r"""
+.uchip{display:flex;align-items:center;gap:8px;padding:5px 10px 5px 5px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);font-size:13px}
+.uchip:hover{border-color:var(--border-strong);color:var(--text)}
+.uav{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:linear-gradient(145deg,var(--accent),var(--accent-deep));color:#141420;font-weight:700;font-size:12px}
+.uav img{width:100%;height:100%;object-fit:cover}
+.btn.sm{padding:7px 14px;font-size:12.5px;border-radius:9px}
+.auth-actions{display:flex;gap:8px;align-items:center}
+.chapter{margin-top:40px}
+.chapter .sec-head{margin-bottom:16px}
+.chapter-body{background:linear-gradient(180deg,var(--bg-elev),#131316);border:1px solid var(--border);border-radius:var(--radius);padding:28px 30px}
+.chapter-body.article h1:first-child,.chapter-body.article h2:first-child{margin-top:0}
+.hero-actions{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+.modal.wide{max-width:520px}
+.modal h2{margin:0 0 4px;font-size:19px}
+.modal .sub{color:var(--muted);font-size:12.5px;margin:0 0 16px}
+.modal .close{float:right;background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;line-height:1}
+.rules-box{max-height:190px;overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:12.5px;color:#cfcfd6;margin:6px 0 10px}
+.rules-box h1,.rules-box h2,.rules-box h3{font-size:14px;margin:8px 0 6px}
+.rules-box ul,.rules-box ol{padding-left:18px;margin:6px 0}
+.checkline{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.checkline input{width:auto;margin-top:2px}
+.split{display:grid;grid-template-columns:180px 1fr;gap:24px;align-items:start}
+.avatar-pick{width:120px;height:120px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--bg-input);border:1px solid var(--border);font-size:38px;color:var(--accent);cursor:pointer}
+.avatar-pick img{width:100%;height:100%;object-fit:cover}
+.contest-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-top:20px}
+.entry{background:var(--bg-elev);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.entry .ph{aspect-ratio:4/3;background:#0b0b0d;overflow:hidden}
+.entry .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s ease}
+.entry:hover .ph img{transform:scale(1.04)}
+.entry .info{padding:13px 15px 15px;display:flex;flex-direction:column;gap:8px}
+.entry .ti{font-weight:700;font-size:14.5px;line-height:1.4}
+.entry .au{font-size:12px;color:var(--muted)}
+.entry .bar{display:flex;align-items:center;gap:10px;margin-top:2px}
+.vote-btn{flex:1;padding:7px 10px;border-radius:9px;border:1px solid rgba(169,180,255,.35);background:rgba(169,180,255,.1);color:var(--accent);font-size:12.5px;cursor:pointer;font-weight:600}
+.vote-btn:hover{background:rgba(169,180,255,.18)}
+.vote-btn.on{background:linear-gradient(145deg,var(--accent),var(--accent-deep));color:#141420;border:0}
+.vote-btn:disabled{opacity:.5;cursor:not-allowed}
+.vcount{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted);min-width:52px;text-align:right}
+.rank{position:absolute;margin:10px;background:rgba(14,14,16,.8);border:1px solid var(--border-strong);border-radius:8px;padding:2px 8px;font-size:11px;color:var(--accent)}
+.entry .ph{position:relative}
+.winner{display:flex;gap:16px;align-items:center;background:linear-gradient(145deg,rgba(99,210,165,.12),rgba(22,22,25,.9));border:1px solid rgba(99,210,165,.35);border-radius:14px;padding:18px;margin-top:18px}
+.winner img{width:110px;height:82px;object-fit:cover;border-radius:10px}
+.countdown{font-family:ui-monospace,monospace;font-size:12.5px;color:var(--accent)}
+.upload-panel{display:flex;gap:12px;flex-wrap:wrap;align-items:center;background:var(--bg-elev);border:1px dashed var(--border-strong);border-radius:12px;padding:14px;margin-top:18px}
+.upload-panel input[type=file]{max-width:260px}
+.upload-panel input[type=text]{max-width:240px}
+.admin-list{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.admin-row{display:flex;align-items:center;gap:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:13px}
+.admin-row img{width:42px;height:42px;object-fit:cover;border-radius:8px}
+.admin-row .grow{flex:1;min-width:0}
+.admin-row .sub{color:var(--muted);font-size:11.5px}
+.danger-link{background:none;border:0;color:var(--danger);font-size:12px;cursor:pointer}
+"""
+
+AUTH_MODALS = r"""
+<div class="modal-bg" id="loginModal"><div class="modal">
+  <button class="close" type="button" data-close>&times;</button>
+  <h2>登入</h2><p class="sub">使用郵箱、手機號或使用者名稱登入</p>
+  <div class="notice err" id="loginErr"></div>
+  <label class="field">帳號<input id="li-id" autocomplete="username" placeholder="郵箱 / 手機號 / 使用者名稱"></label>
+  <label class="field">密碼<input id="li-pw" type="password" autocomplete="current-password"></label>
+  <div style="margin-top:20px"><button class="btn" type="button" id="li-go" style="width:100%">登入</button></div>
+</div></div>
+<div class="modal-bg" id="regModal"><div class="modal wide">
+  <button class="close" type="button" data-close>&times;</button>
+  <h2>註冊</h2><p class="sub">郵箱或手機號任選其一，用於登入</p>
+  <div class="notice err" id="regErr"></div>
+  <label class="field">使用者名稱<input id="rg-name" maxlength="16" placeholder="顯示名稱"></label>
+  <div class="row">
+    <label class="field">郵箱<input id="rg-mail" type="email" placeholder="you@example.com"></label>
+    <label class="field">手機號<input id="rg-phone" placeholder="13800138000"></label>
+  </div>
+  <label class="field">密碼<input id="rg-pw" type="password" placeholder="至少 6 位"></label>
+  <label class="field" style="margin-top:16px">活動規則</label>
+  <div class="rules-box" id="rulesBox">載入中…</div>
+  <label class="checkline"><input type="checkbox" id="rg-agree"> 我已閱讀並同意鐵路攝影大賽規則</label>
+  <div style="margin-top:18px"><button class="btn" type="button" id="rg-go" style="width:100%">建立帳號</button></div>
+</div></div>
+"""
+
+AUTH_JS = r"""<script>
+(function(){
+  function $(s){return document.querySelector(s);}
+  function open(id){ var m=$(id); if(m){ m.classList.add('on'); if(id==='#regModal') loadRules(); } }
+  function closeAll(){ document.querySelectorAll('.modal-bg').forEach(function(m){m.classList.remove('on')}); }
+  document.querySelectorAll('[data-modal]').forEach(function(b){ b.onclick=function(){ open('#'+b.dataset.modal+'Modal'); }; });
+  document.querySelectorAll('[data-close]').forEach(function(b){ b.onclick=closeAll; });
+  document.querySelectorAll('.modal-bg').forEach(function(bg){ bg.onclick=function(e){ if(e.target===bg) closeAll(); }; });
+  var loadedRules=false;
+  function loadRules(){
+    if(loadedRules) return; loadedRules=true;
+    fetch('/contest-rules-api',{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+      var box=$('#rulesBox'); if(box) box.innerHTML=d.html||'暫無規則';
+    }).catch(function(){ var box=$('#rulesBox'); if(box) box.textContent='規則載入失敗'; });
+  }
+  async function post(url, data){
+    var r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    var d={}; try{ d=await r.json(); }catch(e){}
+    return {ok:r.ok, data:d};
+  }
+  var li=$('#li-go');
+  if(li) li.onclick=async function(){
+    var err=$('#loginErr'); err.className='notice err'; err.textContent='';
+    var r=await post('/login',{identifier:$('#li-id').value.trim(),password:$('#li-pw').value});
+    if(r.ok){ location.reload(); } else { err.textContent=(r.data&&r.data.error)||'登入失敗'; }
+  };
+  var rg=$('#rg-go');
+  if(rg) rg.onclick=async function(){
+    var err=$('#regErr'); err.className='notice err'; err.textContent='';
+    if(!$('#rg-agree').checked){ err.textContent='請先閱讀並同意活動規則'; return; }
+    var r=await post('/register',{
+      username:$('#rg-name').value.trim(), email:$('#rg-mail').value.trim(),
+      phone:$('#rg-phone').value.trim(), password:$('#rg-pw').value, agree:true});
+    if(r.ok){ location.reload(); } else { err.textContent=(r.data&&r.data.error)||'註冊失敗'; }
+  };
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeAll(); });
+  if(location.hash==='#register') open('#regModal');
+  if(location.hash==='#login') open('#loginModal');
+})();
+</script>"""
 
 
-def layout(title: str, body: str, cfg: dict, user: str = "", active: str = "") -> str:
+def _avatar(user, size=26):
+    name = (user or {}).get("avatar") or ""
+    if name:
+        return f'<span class="uav" style="width:{size}px;height:{size}px"><img src="/avatar/{escape(name)}" alt=""></span>'
+    initial = escape((user or {}).get("username", "?")[:1].upper() or "?")
+    return f'<span class="uav" style="width:{size}px;height:{size}px">{initial}</span>'
+
+
+def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = "") -> str:
     site = escape(cfg.get("site_title", "個人空間"))
 
     def nav(href, label, key):
         cls = ' class="on"' if active == key else ""
         return f'<a href="{href}"{cls}>{label}</a>'
 
-    admin_link = (
-        f'<a href="/logout" class="pill">登出 {escape(user)}</a>'
-        if user
-        else '<a href="/admin" class="pill">管理員</a>'
-    )
+    if user:
+        right = (
+            f'<a class="uchip" href="/settings">{_avatar(user)}<span>{escape(user.get("username",""))}</span></a>'
+            + ('<a class="pill" href="/admin">管理</a>' if user.get("is_admin") else "")
+            + '<a class="pill" href="/logout">登出</a>'
+        )
+    else:
+        right = (
+            '<div class="auth-actions">'
+            '<button class="pill" type="button" data-modal="login">登入</button>'
+            '<button class="btn sm" type="button" data-modal="register">註冊</button></div>'
+        )
     return f"""<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -219,14 +354,16 @@ def layout(title: str, body: str, cfg: dict, user: str = "", active: str = "") -
   <a class="brand" href="/"><span class="mark">A</span><span>{site}</span></a>
   <nav class="nav">
     {nav("/", "首頁", "home")}
-    {nav("/chat", "聊天室", "chat")}
+    {nav("/chat-room", "聊天室", "chat")}
     {nav("/files", "雲盤", "cloud")}
-    {nav("/intro", "個人介紹", "intro")}
+    {nav("/contest", "鐵路攝影大賽", "contest")}
   </nav>
   <div class="spacer"></div>
-  {admin_link}
+  {right}
 </div>
 {body}
+{AUTH_MODALS}
+{AUTH_JS}
 </body></html>"""
 
 
@@ -313,44 +450,44 @@ MUSIC_JS = r"""<script>
 </script>"""
 
 
-def home_page(cfg: dict, user: str) -> str:
+def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> str:
     mods = cfg.get("modules", {})
     owner = escape(cfg.get("owner_name", "我"))
     tagline = escape(cfg.get("tagline", ""))
     email = (cfg.get("contact_email") or "").strip()
-
     cards = [
-        _module_card(
-            "chat", "✳", "聊天室", "群組聊天：文字、圖片、文件、表情，Aize 也會參與。",
-            mods.get("chat", {}).get("enabled", True),
-            mods.get("chat", {}).get("public", False),
-            "/chat-room", "群聊在線",
-        ),
-        _module_card(
-            "cloud", "☁", "雲盤", "私有文件管理，上傳、預覽、分享一鍵完成。",
-            mods.get("cloud", {}).get("enabled", True),
-            mods.get("cloud", {}).get("public", False),
-            "/files", "FileBrowser 在線",
-        ),
-        _module_card(
-            "intro", "◈", "個人介紹", "我的經歷、技能與聯絡方式。",
-            mods.get("intro", {}).get("enabled", True),
-            mods.get("intro", {}).get("public", True),
-            "/intro", "Markdown 頁面",
-        ),
+        _module_card("chat", "✳", "聊天室", "群組聊天：文字、圖片、文件、表情，Aize 也會參與。",
+                     mods.get("chat", {}).get("enabled", True), bool(user), "/chat-room", "群聊在線"),
+        _module_card("cloud", "☁", "雲盤", "私有文件管理，上傳、預覽、分享一鍵完成。",
+                     mods.get("cloud", {}).get("enabled", True), bool(user), "/files", "FileBrowser 在線"),
+        _module_card("contest", "🚉", "鐵路攝影大賽", "上傳你的鐵路攝影作品，讓大家投票。",
+                     mods.get("contest", {}).get("enabled", True), True, "/contest", "活動進行中"),
     ]
     mail_card = ""
     if mods.get("mail", {}).get("enabled", True) and email:
         mail_card = f"""<a class="card" href="mailto:{escape(email)}"><div class="icon">✉</div>
         <h3>寫信給我</h3><p>{escape(email)}</p>
         <div class="foot"><span class="dot"></span>個人郵箱</div></a>"""
-
     body = f"""<main class="wrap">
   <section class="hero">
     <h1>你好，我是 {owner}</h1>
     <p>{tagline}</p>
-    {f'<p class="small muted" style="margin-top:10px">聯絡郵箱：<a href="mailto:{escape(email)}">{escape(email)}</a></p>' if email and mods.get("mail", {}).get("enabled", True) else ""}
+    <div class="hero-actions">
+      <a class="btn" href="/contest">參加鐵路攝影大賽</a>
+      <a class="btn ghost" href="/chat-room">進入聊天室</a>
+    </div>
   </section>
+
+  <section class="chapter" id="about">
+    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 01</span><h2>關於我</h2></div><span class="sec-line"></span></div>
+    <article class="chapter-body article">{intro_html}</article>
+  </section>
+
+  <section class="chapter" id="humanaize">
+    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 02</span><h2>關於 Humanaize</h2></div><span class="sec-line"></span></div>
+    <article class="chapter-body article">{humanaize_html}</article>
+  </section>
+
   <section class="music-sec">
     <div class="sec-head"><div><span class="sec-kicker">LATEST RELEASE</span><h2>聆聽最新單曲</h2></div><span class="sec-line"></span></div>
     <div class="player">
@@ -370,32 +507,262 @@ def home_page(cfg: dict, user: str) -> str:
     </div>
     <audio id="audio" preload="metadata"></audio>
   </section>
-  <div class="grid">
-    {''.join(cards)}
-    {mail_card}
-  </div>
+
+  <div class="grid">{''.join(cards)}{mail_card}</div>
   <footer class="site">
     <span>私人伺服器 · 本地模型 · 數據留在自己手中</span>
-    <span><a href="/admin">管理員入口</a></span>
+    <span><a href="/contest">鐵路攝影大賽</a></span>
   </footer>
 </main>""" + MUSIC_JS
     return layout("首頁", body, cfg, user, "home")
 
 
-def intro_page(cfg: dict, user: str, html_content: str) -> str:
+def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "") -> str:
+    note = f'<div class="notice {"ok" if notice else "err"}">{escape(notice or error)}</div>'
+    admin_extra = '<a class="btn ghost" href="/admin">進入管理介面</a>' if user.get("is_admin") else ""
     body = f"""<main class="wrap">
-  <section class="hero"><h1>關於 {escape(cfg.get('owner_name', '我'))}</h1>
-  <p>以下內容由管理員維護的 Markdown 文件即時渲染。</p></section>
-  <article class="panel article">{html_content}</article>
-  <footer class="site"><span>最後更新以管理員頁面為準</span><span><a href="/">返回首頁</a></span></footer>
-</main>"""
-    return layout("個人介紹", body, cfg, user, "intro")
+  <section class="hero" style="padding-bottom:18px"><h1>個人設定</h1>
+  <p>設定顯示名稱、個人簽名與頭像。</p></section>
+  {note if (notice or error) else ""}
+  <div class="panel">
+    <div class="split">
+      <div>
+        <div class="avatar-pick" id="avPick">{_avatar(user, 120)}</div>
+        <input type="file" id="avFile" accept="image/*" hidden>
+        <p class="small muted" style="text-align:center;margin-top:10px">點擊更換頭像</p>
+      </div>
+      <form method="post" action="/settings">
+        <label class="field">使用者名稱<input name="username" maxlength="16" value="{escape(user.get('username',''))}" required></label>
+        <label class="field">個人簽名<textarea name="signature" maxlength="120" style="min-height:96px">{escape(user.get('signature',''))}</textarea></label>
+        <div class="kv" style="margin-top:14px"><span>帳號</span><span>{escape(user.get('email') or user.get('phone') or '管理員')}</span></div>
+        <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn" type="submit">儲存</button>{admin_extra}
+        </div>
+      </form>
+    </div>
+  </div>
+</main>
+<script>
+var pick=document.getElementById('avPick'), file=document.getElementById('avFile');
+if(pick) pick.onclick=function(){{ file.click(); }};
+if(file) file.onchange=function(){{
+  var f=file.files[0]; if(!f) return;
+  var img=new Image(); img.src=URL.createObjectURL(f);
+  var r=new FileReader(); r.onload=function(){{ pick.innerHTML='<img src="'+r.result+'" alt="">'; }}; r.readAsDataURL(f);
+  fetch('/settings/avatar',{{method:'POST',headers:{{'Content-Type':f.type||'image/png','X-Filename':encodeURIComponent(f.name)}},body:f}})
+    .then(function(x){{ if(x.ok) location.reload(); else alert('上傳失敗'); }});
+}};
+</script>"""
+    return layout("個人設定", body, cfg, user, "")
 
 
-def chatroom_page(cfg: dict, user: str) -> str:
-    owner = cfg.get("owner_name", "A113N")
-    me = {"name": owner, "role": "admin", "is_admin": True} if user == "admin" \
-        else {"name": "", "role": "member", "is_admin": False}
+def contest_page(cfg: dict, user: dict, entries, deadline: str, ended: bool, winner_info,
+                 rules_html: str, my_vote) -> str:
+    cards = []
+    for i, e in enumerate(entries, 1):
+        voted = " on" if e["voted"] else ""
+        label = "已投" if e["voted"] else "投票"
+        mine = user and e.get("uid") == user.get("id")
+        dis = " disabled" if (ended or mine) else ""
+        btn_text = "自己的作品" if mine else label
+        rank = f'<span class="rank">#{i}</span>' if i <= 3 else ""
+        cards.append(f"""<div class="entry">
+  <div class="ph">{rank}<a href="{escape(e['url'])}" target="_blank"><img src="{escape(e['url'])}" alt=""></a></div>
+  <div class="info">
+    <div class="ti">{escape(e['title'])}</div>
+    <div class="au">by {escape(e['username'])}{' · AI' if e.get('is_ai') else ''}</div>
+    <div class="bar"><button class="vote-btn{voted}" type="button" data-id="{e['id']}"{dis}>{btn_text}</button>
+      <span class="vcount">{e['count']} 票</span></div>
+  </div>
+</div>""")
+    if not cards:
+        cards.append('<div class="panel muted">還沒有人投稿，成為第一個吧。</div>')
+    upload = ""
+    if user:
+        upload = """<div class="upload-panel">
+  <input type="file" id="cFile" accept="image/*">
+  <input type="text" id="cTitle" maxlength="60" placeholder="作品標題（選填）">
+  <button class="btn" type="button" id="cGo">上傳作品</button>
+</div>"""
+    else:
+        upload = '<div class="upload-panel muted">登入後即可投稿；所有人（含未登入訪客）都可以投票。</div>'
+    winner_html = ""
+    if winner_info:
+        winner_html = f"""<div class="winner"><img src="{escape(winner_info['url'])}" alt="">
+        <div><div class="sec-kicker">WINNER</div>
+        <div style="font-size:18px;font-weight:700;margin:4px 0">{escape(winner_info['title'])}</div>
+        <div class="muted small">by {escape(winner_info['username'])} · {winner_info['count']} 票</div></div></div>"""
+    state = "已結束" if ended else "進行中"
+    my_note = ""
+    if my_vote:
+        for e in entries:
+            if e["id"] == my_vote:
+                my_note = f'<span class="pill ok">你已投票：{escape(e["title"])}</span>'
+    body = f"""<main class="wrap">
+  <section class="hero" style="padding-bottom:12px">
+    <div class="sec-kicker">RAILWAY PHOTO CONTEST</div>
+    <h1>鐵路攝影大賽</h1>
+    <p>上傳你拍下的鐵路瞬間，讓大家投票。截止前票數最高者獲勝。</p>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap">
+      <span class="pill {'ok' if not ended else 'off'}">{state}</span>
+      <span class="pill">截止：{escape(deadline.replace('T',' '))}</span>
+      <span class="countdown" id="cd" data-deadline="{escape(deadline)}"></span>
+      {my_note}
+      <button class="pill" type="button" id="rulesBtn">查看規則</button>
+    </div>
+    {winner_html}
+    {upload}
+  </section>
+  <div class="contest-grid">{''.join(cards)}</div>
+  <footer class="site"><span>每人一票，可改投 · 截止後公佈冠軍</span><span><a href="/">返回首頁</a></span></footer>
+</main>
+<div class="modal-bg" id="rulesModal"><div class="modal wide">
+  <button class="close" type="button" data-close>&times;</button>
+  <h2>活動規則</h2><div class="rules-box" style="max-height:60vh">{rules_html}</div>
+</div></div>
+<script>
+(function(){{
+  var ENDED={str(ended).lower()};
+  document.querySelectorAll('.vote-btn').forEach(function(b){{
+    b.onclick=async function(){{
+      if(ENDED) return;
+      var r=await fetch('/contest-api/vote',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id:parseInt(b.dataset.id)}})}});
+      if(r.ok) location.reload(); else alert('投票失敗');
+    }};
+  }});
+  var cg=document.getElementById('cGo');
+  if(cg) cg.onclick=async function(){{
+    var f=document.getElementById('cFile').files[0];
+    if(!f){{ alert('請選擇圖片'); return; }}
+    cg.disabled=true; cg.textContent='上傳中…';
+    var r=await fetch('/contest-api/upload?title='+encodeURIComponent(document.getElementById('cTitle').value||''),
+      {{method:'POST',headers:{{'Content-Type':f.type||'image/jpeg','X-Filename':encodeURIComponent(f.name)}},body:f}});
+    if(r.ok) location.reload(); else {{ alert('上傳失敗：'+(await r.text()).slice(0,120)); cg.disabled=false; cg.textContent='上傳作品'; }}
+  }};
+  var rb=document.getElementById('rulesBtn');
+  if(rb) rb.onclick=function(){{ document.getElementById('rulesModal').classList.add('on'); }};
+  document.querySelectorAll('[data-close]').forEach(function(b){{ b.onclick=function(){{ document.querySelectorAll('.modal-bg').forEach(function(m){{m.classList.remove('on')}}); }}; }});
+  document.querySelectorAll('.modal-bg').forEach(function(bg){{ bg.onclick=function(e){{ if(e.target===bg) bg.classList.remove('on'); }}; }});
+  var cd=document.getElementById('cd'), dl=cd&&cd.dataset.deadline;
+  if(cd&&dl){{
+    var end=new Date(dl).getTime();
+    function tick(){{
+      var d=end-Date.now();
+      if(d<=0){{ cd.textContent='已截止'; return; }}
+      var s=Math.floor(d/1000), days=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60);
+      cd.textContent='剩餘 '+days+'天 '+h+'時 '+m+'分';
+      setTimeout(tick,30000);
+    }} tick();
+  }}
+}})();
+</script>"""
+    return layout("鐵路攝影大賽", body, cfg, user, "contest")
+
+
+CHAT_JS = r"""<script>
+const ME = __ME__;
+let lastId = 0;
+const currentName = ME.name, isAdmin = ME.is_admin;
+const $ = s => document.querySelector(s);
+const msgs = $('#msgs'), input = $('#input');
+function fmtTime(ts){
+  const d = new Date(ts*1000), p = n => String(n).padStart(2,'0');
+  const today = new Date();
+  const same = d.toDateString() === today.toDateString();
+  return (same ? '' : (d.getMonth()+1)+'/'+d.getDate()+' ') + p(d.getHours())+':'+p(d.getMinutes());
+}
+function badge(role){
+  if(role==='admin') return '<span class="badge admin">管理員</span>';
+  if(role==='ai') return '<span class="badge ai">AI</span>';
+  return '';
+}
+function nearBottom(){ return msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 90; }
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+function addMsg(m){
+  if(document.getElementById('m'+m.id)) return;
+  const mine = m.name === currentName && m.role !== 'ai';
+  const div = document.createElement('div');
+  div.className = 'msg ' + m.role + (mine ? ' me' : '');
+  div.id = 'm'+m.id;
+  const initial = (m.name||'?').slice(0,1).toUpperCase();
+  const body = document.createElement('div'); body.className='msg-body';
+  const meta = document.createElement('div'); meta.className='meta';
+  meta.innerHTML = '<span>'+badge(m.role)+' '+escapeHtml(m.name)+'</span><span>'+fmtTime(m.ts)+'</span>';
+  if(isAdmin){
+    const b=document.createElement('button'); b.className='del'; b.textContent='刪除';
+    b.onclick=async()=>{ if(!confirm('刪除這條訊息？'))return;
+      await fetch('/chat-api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})});
+      div.remove(); };
+    meta.appendChild(b);
+  }
+  body.appendChild(meta);
+  const bubble = document.createElement('div'); bubble.className='bubble';
+  if(m.text){ const t=document.createElement('div'); t.textContent=m.text; bubble.appendChild(t); }
+  if(m.file){
+    if(m.type==='image'){
+      const a=document.createElement('a'); a.href=m.file.url; a.target='_blank';
+      const img=document.createElement('img'); img.src=m.file.url; img.alt=m.file.name; a.appendChild(img); bubble.appendChild(a);
+    } else {
+      const a=document.createElement('a'); a.className='file-card'; a.href=m.file.url; a.download=m.file.name;
+      a.textContent='📎 '+m.file.name+' · '+Math.round((m.file.size||0)/1024)+' KB'; bubble.appendChild(a);
+    }
+  }
+  body.appendChild(bubble); div.appendChild(body);
+  const av=document.createElement('div'); av.className='avatar'; av.textContent=initial;
+  div.insertBefore(av, body);
+  const stick = nearBottom();
+  msgs.appendChild(div);
+  if(stick) msgs.scrollTop = msgs.scrollHeight;
+}
+async function poll(){
+  try {
+    const r = await fetch('/chat-api/messages?since='+lastId, {cache:'no-store'});
+    if(!r.ok) return;
+    const data = await r.json();
+    (data.messages||[]).forEach(m=>{ addMsg(m); if(m.id>lastId) lastId=m.id; });
+    if(document.querySelector('.msg.ai')) $('#typing').classList.remove('on');
+  } catch(e) {}
+}
+async function sendText(){
+  const text = input.value.trim(); if(!text) return;
+  input.value=''; input.style.height='auto';
+  if(/aize|艾泽|艾澤|愛澤|@ai/i.test(text)) $('#typing').classList.add('on');
+  await fetch('/chat-api/send', {method:'POST',headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({text:text})});
+  poll();
+}
+async function upload(files){
+  for(const f of files){
+    const isImg = f.type.startsWith('image/');
+    try{
+      const r = await fetch('/chat-api/upload', {method:'POST',
+        headers:{'Content-Type':f.type||'application/octet-stream','X-Filename':encodeURIComponent(f.name)},
+        body:f});
+      if(!r.ok){ alert('上傳失敗：'+(await r.text()).slice(0,120)); continue; }
+      const meta = await r.json();
+      await fetch('/chat-api/send', {method:'POST',headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({text:'', type: isImg?'image':'file', file:meta})});
+    }catch(e){ alert('上傳失敗'); }
+  }
+  poll();
+}
+$('#btnSend').onclick = sendText;
+input.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendText(); } });
+input.addEventListener('input', ()=>{ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; });
+$('#btnEmoji').onclick = ()=> $('#emojiBar').classList.toggle('on');
+$('#emojiBar').onclick = e=>{ if(e.target.dataset.e){ input.value += e.target.dataset.e; input.focus(); } };
+$('#btnImg').onclick = ()=> $('#imgInput').click();
+$('#btnFile').onclick = ()=> $('#fileInput').click();
+$('#imgInput').onchange = e=>{ upload(e.target.files); e.target.value=''; };
+$('#fileInput').onchange = e=>{ upload(e.target.files); e.target.value=''; };
+$('#who').textContent = '你是 ' + currentName + (isAdmin ? '（管理員）' : '（成員）');
+poll(); setInterval(poll, 2000);
+msgs.scrollTop = msgs.scrollHeight;
+</script>"""
+
+
+def chatroom_page(cfg: dict, user: dict) -> str:
+    me = {"name": user.get("username", "成員"), "is_admin": bool(user.get("is_admin"))}
     me_json = json.dumps(me, ensure_ascii=False).replace("</", "<\\/")
     emojis = ["😀", "😁", "😂", "🤣", "😊", "😍", "😘", "😎", "🤔", "😴",
               "😭", "😡", "🥺", "👍", "👎", "👏", "🙏", "💪", "🎉", "❤️",
@@ -403,10 +770,10 @@ def chatroom_page(cfg: dict, user: str) -> str:
     emoji_html = "".join(f"<button type='button' data-e='{e}'>{e}</button>" for e in emojis)
     body = f"""<main class="wrap" style="padding-top:20px">
   <section class="hero" style="padding:4px 0 16px"><h1>群聊</h1>
-  <p>管理員與成員都在這裡；輸入 @Aize 或提到 Aize 可讓 AI 加入對話。</p></section>
+  <p>登入成員都在這裡；輸入 @Aize 或提到 Aize 可讓 AI 加入對話。</p></section>
   <div class="room">
     <div class="room-head"><span class="t"># 大廳</span><span class="s" id="who"></span>
-      <div class="spacer"></div><a class="pill" href="/chat" target="_blank">Humanaize 面板</a></div>
+      <div class="spacer"></div><a class="pill" href="/settings">個人設定</a></div>
     <div class="msgs" id="msgs"></div>
     <div class="typing" id="typing">Aize 正在輸入…</div>
     <div class="emoji-bar" id="emojiBar">{emoji_html}</div>
@@ -420,157 +787,32 @@ def chatroom_page(cfg: dict, user: str) -> str:
     <input type="file" id="imgInput" accept="image/*" multiple hidden>
     <input type="file" id="fileInput" multiple hidden>
   </div>
-</main>
-<div class="modal-bg" id="nickModal"><div class="modal">
-  <h2 style="margin:0 0 6px">取個暱稱</h2>
-  <p class="small muted" style="margin:0 0 14px">以群成員身份加入聊天。</p>
-  <input id="nickInput" maxlength="16" placeholder="例如：小明">
-  <div style="margin-top:16px"><button class="btn" type="button" id="nickSave" style="width:100%">進入群聊</button></div>
-</div></div>
-<script>
-const ME = {me_json};
-let lastId = 0, currentName = ME.name, isAdmin = ME.is_admin;
-const $ = s => document.querySelector(s);
-const msgs = $('#msgs'), input = $('#input');
-
-function fmtTime(ts){{
-  const d = new Date(ts*1000), p = n => String(n).padStart(2,'0');
-  const today = new Date();
-  const same = d.toDateString() === today.toDateString();
-  return (same ? '' : (d.getMonth()+1)+'/'+d.getDate()+' ') + p(d.getHours())+':'+p(d.getMinutes());
-}}
-function badge(role){{
-  if(role==='admin') return '<span class="badge admin">管理員</span>';
-  if(role==='ai') return '<span class="badge ai">AI</span>';
-  return '';
-}}
-function nearBottom(){{ return msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 90; }}
-function addMsg(m){{
-  if(document.getElementById('m'+m.id)) return;
-  const mine = m.name === currentName && m.role !== 'ai';
-  const div = document.createElement('div');
-  div.className = 'msg ' + m.role + (mine ? ' me' : '');
-  div.id = 'm'+m.id;
-  const initial = (m.name||'?').slice(0,1).toUpperCase();
-  const body = document.createElement('div'); body.className='msg-body';
-  const meta = document.createElement('div'); meta.className='meta';
-  meta.innerHTML = '<span>'+badge(m.role)+' '+escapeHtml(m.name)+'</span><span>'+fmtTime(m.ts)+'</span>';
-  if(isAdmin){{
-    const b=document.createElement('button'); b.className='del'; b.textContent='刪除';
-    b.onclick=async()=>{{ if(!confirm('刪除這條訊息？'))return;
-      await fetch('/chat-api/delete',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id:m.id}})}});
-      div.remove(); }};
-    meta.appendChild(b);
-  }}
-  body.appendChild(meta);
-  const bubble = document.createElement('div'); bubble.className='bubble';
-  if(m.text){{ const t=document.createElement('div'); t.textContent=m.text; bubble.appendChild(t); }}
-  if(m.file){{
-    if(m.type==='image'){{
-      const a=document.createElement('a'); a.href=m.file.url; a.target='_blank';
-      const img=document.createElement('img'); img.src=m.file.url; img.alt=m.file.name; a.appendChild(img); bubble.appendChild(a);
-    }} else {{
-      const a=document.createElement('a'); a.className='file-card'; a.href=m.file.url; a.download=m.file.name;
-      a.textContent='📎 '+m.file.name+' · '+Math.round((m.file.size||0)/1024)+' KB'; bubble.appendChild(a);
-    }}
-  }}
-  body.appendChild(bubble); div.appendChild(body);
-  const av=document.createElement('div'); av.className='avatar'; av.textContent=initial;
-  div.insertBefore(av, body);
-  const stick = nearBottom();
-  msgs.appendChild(div);
-  if(stick) msgs.scrollTop = msgs.scrollHeight;
-}}
-function escapeHtml(s){{ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }}
-
-async function poll(){{
-  try {{
-    const r = await fetch('/chat-api/messages?since='+lastId, {{cache:'no-store'}});
-    if(!r.ok) return;
-    const data = await r.json();
-    (data.messages||[]).forEach(m=>{{ addMsg(m); if(m.id>lastId) lastId=m.id; }});
-    if(document.querySelector('.msg.ai')) $('#typing').classList.remove('on');
-  }} catch(e) {{}}
-}}
-async function sendText(){{
-  const text = input.value.trim(); if(!text) return;
-  input.value=''; input.style.height='auto';
-  if(/aize|艾泽|艾澤|愛澤|@ai/i.test(text)) $('#typing').classList.add('on');
-  await fetch('/chat-api/send', {{method:'POST',headers:{{'Content-Type':'application/json'}},
-    body: JSON.stringify({{text:text, name:currentName}})}});
-  poll();
-}}
-async function upload(files, forceImage){{
-  for(const f of files){{
-    const isImg = f.type.startsWith('image/');
-    try{{
-      const r = await fetch('/chat-api/upload', {{method:'POST',
-        headers:{{'Content-Type':f.type||'application/octet-stream','X-Filename':encodeURIComponent(f.name)}},
-        body:f}});
-      if(!r.ok){{ alert('上傳失敗：'+(await r.text()).slice(0,120)); continue; }}
-      const meta = await r.json();
-      await fetch('/chat-api/send', {{method:'POST',headers:{{'Content-Type':'application/json'}},
-        body: JSON.stringify({{text:'', type: isImg?'image':'file', file:meta, name:currentName}})}});
-    }}catch(e){{ alert('上傳失敗'); }}
-  }}
-  poll();
-}}
-$('#btnSend').onclick = sendText;
-input.addEventListener('keydown', e=>{{ if(e.key==='Enter' && !e.shiftKey){{ e.preventDefault(); sendText(); }} }});
-input.addEventListener('input', ()=>{{ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; }});
-$('#btnEmoji').onclick = ()=> $('#emojiBar').classList.toggle('on');
-$('#emojiBar').onclick = e=>{{ if(e.target.dataset.e){{ input.value += e.target.dataset.e; input.focus(); }} }};
-$('#btnImg').onclick = ()=> $('#imgInput').click();
-$('#btnFile').onclick = ()=> $('#fileInput').click();
-$('#imgInput').onchange = e=>{{ upload(e.target.files, true); e.target.value=''; }};
-$('#fileInput').onchange = e=>{{ upload(e.target.files, false); e.target.value=''; }};
-
-function boot(){{
-  if(!isAdmin){{
-    const n = localStorage.getItem('room_nick');
-    if(!n){{ $('#nickModal').classList.add('on'); return; }}
-    currentName = n;
-  }}
-  start();
-}}
-$('#nickSave').onclick = ()=>{{
-  const v = $('#nickInput').value.trim(); if(!v) return;
-  localStorage.setItem('room_nick', v); currentName = v;
-  $('#nickModal').classList.remove('on'); start();
-}};
-function start(){{
-  $('#who').textContent = '你是 ' + currentName + (isAdmin ? '（管理員）' : '（成員）');
-  poll(); setInterval(poll, 2000);
-  msgs.scrollTop = msgs.scrollHeight;
-}}
-boot();
-</script>"""
+</main>""" + CHAT_JS.replace("__ME__", me_json)
     return layout("群聊", body, cfg, user, "chat")
 
 
 def login_page(cfg: dict, error: str = "", next_url: str = "/") -> str:
     err = f'<div class="notice err">{escape(error)}</div>' if error else ""
     body = f"""<div class="login-wrap"><form class="login-card" method="post" action="/login">
-  <h1>登入</h1><div class="sub">聊天室與雲盤需要登入後訪問</div>
+  <h1>登入</h1><div class="sub">聊天室、雲盤與攝影大賽需要登入後使用</div>
   {err}
   <input type="hidden" name="next" value="{escape(next_url)}">
-  <label class="field">帳號<input name="username" autocomplete="username" placeholder="管理員或訪客帳號" required></label>
+  <label class="field">帳號<input name="identifier" autocomplete="username" placeholder="郵箱 / 手機號 / 使用者名稱" required></label>
   <label class="field">密碼<input name="password" type="password" autocomplete="current-password" required></label>
   <div style="margin-top:22px"><button class="btn" type="submit" style="width:100%">登入</button></div>
-  <p class="small muted" style="margin:16px 0 0">訪客帳號：<b>guest</b>，密碼由管理員設定。</p>
+  <p class="small muted" style="margin:16px 0 0"><a href="/">返回首頁</a> · 還沒有帳號？回首頁點「註冊」。</p>
 </form></div>"""
-    # 登入頁不套 topbar，但仍需樣式
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>登入 · {escape(cfg.get('site_title',''))}</title>
 <link rel="stylesheet" href="/portal.css"></head><body>{body}</body></html>"""
 
 
-def admin_page(cfg: dict, user: str, notice: str = "", error: str = "", tab: str = "modules",
-               mail_status: dict = None) -> str:
+def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: str = "modules",
+               mail_status: dict = None, users_list=None, entries_list=None) -> str:
     mods = cfg.get("modules", {})
     mail_status = mail_status or {}
-    ok_cls = "notice ok" if notice else "notice"
-    err_cls = "notice err" if error else "notice"
+    users_list = users_list or []
+    entries_list = entries_list or []
 
     def chk(name, label, checked):
         return (f'<label class="switch"><input type="checkbox" name="{name}" '
@@ -578,9 +820,10 @@ def admin_page(cfg: dict, user: str, notice: str = "", error: str = "", tab: str
 
     module_rows = ""
     for key, label, desc in [
-        ("chat", "聊天室", "Humanaize 對話介面"),
+        ("chat", "聊天室", "群聊（需登入）"),
         ("cloud", "雲盤", "FileBrowser 文件管理"),
-        ("intro", "個人介紹", "Markdown 頁面"),
+        ("contest", "鐵路攝影大賽", "攝影投稿與投票"),
+        ("intro", "個人介紹", "首頁第一章內容"),
         ("mail", "聯絡郵箱", "首頁顯示個人郵箱"),
     ]:
         m = mods.get(key, {})
@@ -591,21 +834,50 @@ def admin_page(cfg: dict, user: str, notice: str = "", error: str = "", tab: str
 </div>"""
 
     mail_rows = ""
-    for k, v in (mail_status or {}).items():
-        cls = "ok" if v in (True, "ok") else ("off" if v in (False, "off") else "")
-        mail_rows += f'<div class="kv"><span>{escape(k)}</span><span class="pill {cls}">{escape(str(v))}</span></div>'
+    for k, v in mail_status.items():
+        mail_rows += f'<div class="kv"><span>{escape(k)}</span><span class="pill">{escape(str(v))}</span></div>'
+
+    user_rows = ""
+    csrf = escape(cfg.get("_csrf", ""))
+    for u in users_list:
+        who = escape(u.get("username", ""))
+        sub = escape(u.get("email") or u.get("phone") or "")
+        role = "管理員" if u.get("is_admin") else "成員"
+        del_form = ""
+        if not u.get("is_admin"):
+            del_form = (
+                '<form method="post" action="/admin/user-delete" '
+                'onsubmit="return confirm(&quot;刪除該使用者及其作品？&quot;)">'
+                f'<input type="hidden" name="csrf" value="{csrf}">'
+                f'<input type="hidden" name="uid" value="{u.get("id")}">'
+                '<button class="danger-link">刪除</button></form>'
+            )
+        user_rows += f"""<div class="admin-row"><div class="grow"><b>{who}</b>
+        <div class="sub">{sub} · {role} · #{u.get('id')}</div></div>
+        {del_form}
+        </div>"""
+
+    entry_rows = ""
+    for e in entries_list:
+        entry_rows += f"""<div class="admin-row"><img src="{escape(e['url'])}" alt="">
+        <div class="grow"><b>{escape(e['title'])}</b>
+        <div class="sub">{escape(e['username'])} · {e['count']} 票</div></div>
+        <form method="post" action="/admin/contest-delete"><input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}"><input type="hidden" name="id" value="{e['id']}"><button class="danger-link">刪除</button></form></div>"""
+    if not entry_rows:
+        entry_rows = '<p class="small muted">暫無投稿。</p>'
 
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:16px"><h1>管理員</h1>
-  <p>已登入：{escape(user)} · 修改立即生效</p></section>
-  <div class="notice {notice and 'ok' or ''}" id="notice">{escape(notice)}</div>
-  <div class="notice {error and 'err' or ''}" id="error">{escape(error)}</div>
-
+  <p>已登入：{escape(user.get('username',''))} · 修改立即生效</p></section>
+  <div class="notice {'ok' if notice else ''}">{escape(notice)}</div>
+  <div class="notice {'err' if error else ''}">{escape(error)}</div>
   <div class="tabs">
     <button class="{'on' if tab=='modules' else ''}" data-tab="modules">功能與權限</button>
-    <button class="{'on' if tab=='intro' else ''}" data-tab="intro">個人介紹</button>
-    <button class="{'on' if tab=='mail' else ''}" data-tab="mail">郵箱與郵件服務</button>
-    <button class="{'on' if tab=='account' else ''}" data-tab="account">帳號與安全</button>
+    <button class="{'on' if tab=='content' else ''}" data-tab="content">首頁內容</button>
+    <button class="{'on' if tab=='contest' else ''}" data-tab="contest">攝影大賽</button>
+    <button class="{'on' if tab=='mail' else ''}" data-tab="mail">郵箱與郵件</button>
+    <button class="{'on' if tab=='account' else ''}" data-tab="account">帳號安全</button>
+    <button class="{'on' if tab=='users' else ''}" data-tab="users">使用者</button>
   </div>
 
   <section class="tabpane {'on' if tab=='modules' else ''}" id="pane-modules">
@@ -622,57 +894,66 @@ def admin_page(cfg: dict, user: str, notice: str = "", error: str = "", tab: str
     </form>
   </section>
 
-  <section class="tabpane {'on' if tab=='intro' else ''}" id="pane-intro">
-    <form method="post" action="/admin/intro">
+  <section class="tabpane {'on' if tab=='content' else ''}" id="pane-content">
+    <form method="post" action="/admin/content">
       <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
-      <input type="hidden" name="tab" value="intro">
-      <p class="small muted">可直接編輯，或選擇本地 Markdown 文件載入到編輯框（不會自動保存）。</p>
-      <input type="file" id="md-file" accept=".md,.markdown,text/markdown,text/plain" style="margin-bottom:12px">
-      <textarea name="content" id="md-content" style="min-height:340px">{escape(cfg.get('_intro',''))}</textarea>
-      <div style="margin-top:16px"><button class="btn" type="submit">保存個人介紹</button>
-      <a class="btn ghost" href="/intro" target="_blank" style="margin-left:10px">預覽</a></div>
+      <input type="hidden" name="tab" value="content">
+      <label class="field">第一章 · 關於我（Markdown）<textarea name="intro" style="min-height:240px">{escape(cfg.get('_intro',''))}</textarea></label>
+      <label class="field">第二章 · 關於 Humanaize（Markdown）<textarea name="humanaize" style="min-height:240px">{escape(cfg.get('_humanaize',''))}</textarea></label>
+      <div style="margin-top:16px"><button class="btn" type="submit">保存首頁內容</button></div>
     </form>
+  </section>
+
+  <section class="tabpane {'on' if tab=='contest' else ''}" id="pane-contest">
+    <form method="post" action="/admin/contest">
+      <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
+      <input type="hidden" name="tab" value="contest">
+      <div class="row">
+        <label class="field">截止時間<input type="datetime-local" name="deadline" value="{escape(cfg.get('contest_deadline',''))}"></label>
+        <label class="field">狀態<input value="{'已結束' if cfg.get('contest_ended') else '進行中'}" disabled></label>
+      </div>
+      <label class="field">活動規則（Markdown，註冊時彈出）<textarea name="rules" style="min-height:220px">{escape(cfg.get('_rules',''))}</textarea></label>
+      <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn" type="submit" name="action" value="save">保存設定</button>
+        <button class="btn ghost" type="submit" name="action" value="end" onclick="return confirm('確定結束活動？結束後不可再投票。')">結束活動</button>
+        <button class="btn ghost" type="submit" name="action" value="reopen" onclick="return confirm('重新開啟活動？')">重新開啟</button>
+      </div>
+    </form>
+    <div class="panel" style="margin-top:18px"><h2>投稿作品</h2><div class="admin-list">{entry_rows}</div></div>
   </section>
 
   <section class="tabpane {'on' if tab=='mail' else ''}" id="pane-mail">
     <div class="admin-grid">
       <form class="panel" method="post" action="/admin/save">
-        <h2>聯絡郵箱</h2><p class="small muted">顯示在首頁與個人介紹頁。</p>
+        <h2>聯絡郵箱</h2><p class="small muted">顯示在首頁。</p>
         <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
         <input type="hidden" name="tab" value="mail">
         <label class="field">郵箱地址<input name="contact_email" value="{escape(cfg.get('contact_email',''))}" placeholder="you@example.com"></label>
-        <label class="field">郵件域名<input name="mail_domain" value="{escape(cfg.get('mail_domain',''))}" placeholder="example.com"></label>
-        <div style="margin-top:18px"><button class="btn" type="submit">保存郵箱</button></div>
+        <label class="field">郵件域名<input name="mail_domain" value="{escape(cfg.get('mail_domain',''))}" placeholder="a113ntechnology.us.ci"></label>
+        <div style="margin-top:18px"><button class="btn" type="submit">保存</button></div>
       </form>
       <div class="panel">
-        <h2>郵件服務狀態</h2>
-        <p class="small muted">自建郵件服務需要 root 權限、域名 MX 記錄與公網 25 端口。</p>
-        {mail_rows or '<div class="kv"><span>狀態</span><span class="pill off">未安裝</span></div>'}
+        <h2>郵件服務</h2><p class="small muted">Arch 上使用 maddy；需要 root、DNS MX 與公網 25 端口。</p>
+        {mail_rows}
         <p class="small muted" style="margin-top:14px">在伺服器上以 root 執行：<br>
-        <code>sudo bash /home/allenwu/homeserver/scripts/setup-mail.sh</code></p>
+        <code>sudo DOMAIN=a113ntechnology.us.ci MAILBOX=a113n bash /home/allenwu/homeserver/scripts/setup-mail.sh</code></p>
       </div>
     </div>
   </section>
 
   <section class="tabpane {'on' if tab=='account' else ''}" id="pane-account">
-    <div class="admin-grid">
-      <form class="panel" method="post" action="/admin/password">
-        <h2>修改管理員密碼</h2>
-        <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
-        <input type="hidden" name="tab" value="account">
-        <label class="field">目前密碼<input name="current" type="password" required></label>
-        <label class="field">新密碼<input name="new" type="password" required minlength="6"></label>
-        <div style="margin-top:18px"><button class="btn" type="submit">更新密碼</button></div>
-      </form>
-      <form class="panel" method="post" action="/admin/guest">
-        <h2>訪客密碼</h2>
-        <p class="small muted">設定後，訪客可用帳號 <b>guest</b> 登入受保護的功能。留空表示關閉訪客登入。</p>
-        <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
-        <input type="hidden" name="tab" value="account">
-        <label class="field">新訪客密碼<input name="guest_password" type="password" placeholder="留空則停用訪客登入"></label>
-        <div style="margin-top:18px"><button class="btn" type="submit">保存訪客設定</button></div>
-      </form>
-    </div>
+    <form class="panel" method="post" action="/admin/password">
+      <h2>修改管理員密碼</h2>
+      <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
+      <input type="hidden" name="tab" value="account">
+      <label class="field">目前密碼<input name="current" type="password" required></label>
+      <label class="field">新密碼<input name="new" type="password" required minlength="6"></label>
+      <div style="margin-top:18px"><button class="btn" type="submit">更新密碼</button></div>
+    </form>
+  </section>
+
+  <section class="tabpane {'on' if tab=='users' else ''}" id="pane-users">
+    <div class="panel"><h2>已註冊使用者</h2><div class="admin-list">{user_rows or '<p class="small muted">暫無使用者。</p>'}</div></div>
   </section>
 </main>
 <script>
@@ -684,11 +965,5 @@ document.querySelectorAll('.tabs button').forEach(function(b){{
     var p=document.getElementById('pane-'+b.dataset.tab); if(p)p.classList.add('on');
   }};
 }});
-var f=document.getElementById('md-file');
-if(f) f.onchange=function(){{
-  var file=f.files[0]; if(!file)return;
-  var r=new FileReader(); r.onload=function(){{document.getElementById('md-content').value=r.result}};
-  r.readAsText(file,'utf-8');
-}};
 </script>"""
     return layout("管理員", body, cfg, user, "")

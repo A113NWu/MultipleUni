@@ -14,6 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 CONFIG_PATH = os.path.join(DATA, "portal.json")
 INTRO_PATH = os.path.join(DATA, "intro.md")
+HUMANAIZE_PATH = os.path.join(DATA, "humanaize.md")
+RULES_PATH = os.path.join(DATA, "contest_rules.md")
 
 DEFAULT_ADMIN = "A113N"
 DEFAULT_PASSWORD = "110624wu"
@@ -28,10 +30,13 @@ DEFAULTS = {
     "admin_pwhash": "",
     "guest_pwhash": "",
     "secret": "",
+    "contest_deadline": "2026-12-31T23:59",
+    "contest_ended": False,
     "modules": {
-        "chat": {"enabled": True, "public": True},
+        "chat": {"enabled": True, "public": False},
         "cloud": {"enabled": True, "public": False},
         "intro": {"enabled": True, "public": True},
+        "contest": {"enabled": True, "public": True},
         "mail": {"enabled": True, "public": True},
     },
     "upstream": {
@@ -113,6 +118,37 @@ def save_intro(text: str) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(tmp, INTRO_PATH)
+
+
+def _load_text(path, fallback):
+    if not os.path.exists(path):
+        return fallback
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def _save_text(path, text):
+    os.makedirs(DATA, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def load_humanaize():
+    return _load_text(HUMANAIZE_PATH, "# 關於 Humanaize\n\nHumanaize 是我打造的本機 AI 夥伴。\n")
+
+
+def save_humanaize(text):
+    _save_text(HUMANAIZE_PATH, text)
+
+
+def load_rules():
+    return _load_text(RULES_PATH, "# 鐵路攝影大賽規則\n\n1. 上傳原創鐵路攝影作品。\n2. 每位使用者可投票一次。\n3. 截止前票數最高者獲勝。\n")
+
+
+def save_rules(text):
+    _save_text(RULES_PATH, text)
 
 
 # ---------------- 會話 ----------------
