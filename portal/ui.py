@@ -12,6 +12,7 @@ CSS = r"""
   --text:#ececef;--muted:#98989f;--accent:#a9b4ff;--accent-deep:#7d8cf0;
   --danger:#f2685e;--ok:#63d2a5;--radius:12px;
   --shadow:0 18px 50px rgba(0,0,0,.45);
+  --ease:cubic-bezier(.2,.8,.2,1);
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -345,13 +346,172 @@ a.avatar{text-decoration:none}
   .contest-grid{grid-template-columns:1fr;gap:14px}
   .contest-grid.list .entry .ph{max-height:56vh}
 }
+/* ---------- 动效 / 开关 / 统一弹窗 ---------- */
+html{scroll-behavior:smooth}
+body{transition:opacity .18s ease}
+body.page-leaving{opacity:.5;pointer-events:none}
+.wrap,.chat-shell{animation:pageIn .45s var(--ease) both}
+@keyframes pageIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.card,.entry,.work,.panel,.btn,.pill,.tool,.play,.vote-btn,.mention-item,.track{transition:transform .22s var(--ease),box-shadow .22s var(--ease),border-color .22s var(--ease),background .22s var(--ease),color .22s var(--ease),opacity .22s var(--ease)}
+.btn:active,.tool:active,.vote-btn:active,.play:active,.mention-item:active{transform:scale(.96)}
+input,textarea,select{transition:border-color .2s var(--ease),box-shadow .2s var(--ease),background .2s var(--ease)}
+input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(125,140,240,.14)}
+.modal-bg{display:grid;opacity:0;visibility:hidden;pointer-events:none;backdrop-filter:blur(6px);transition:opacity .22s var(--ease),visibility .22s var(--ease)}
+.modal-bg.on{opacity:1;visibility:visible;pointer-events:auto}
+.modal{transform:translateY(14px) scale(.97);opacity:0;transition:transform .3s var(--ease),opacity .3s var(--ease)}
+.modal-bg.on .modal{transform:none;opacity:1}
+.toast-stack{position:fixed;top:18px;right:18px;z-index:90;display:flex;flex-direction:column;gap:10px;max-width:min(380px,calc(100vw - 36px));pointer-events:none}
+.toast{pointer-events:auto;background:rgba(22,22,25,.97);border:1px solid var(--border-strong);border-left:3px solid var(--accent);border-radius:12px;padding:11px 14px;font-size:13px;color:var(--text);box-shadow:var(--shadow);transform:translateX(24px);opacity:0;animation:toastIn .32s var(--ease) forwards;cursor:pointer;word-break:break-word}
+.toast.ok{border-left-color:var(--ok)}
+.toast.err{border-left-color:var(--danger)}
+.toast.out{animation:toastOut .24s var(--ease) forwards}
+@keyframes toastIn{to{transform:none;opacity:1}}
+@keyframes toastOut{to{transform:translateX(24px);opacity:0}}
+.switch{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:14px;cursor:pointer;user-select:none}
+.switch input[type=checkbox],.checkline input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;width:42px;height:24px;flex:none;margin:0;border-radius:999px;background:var(--bg-input);border:1px solid var(--border-strong);cursor:pointer;transition:background .24s var(--ease),border-color .24s var(--ease)}
+.switch input[type=checkbox]{order:2;margin-left:auto}
+.switch input[type=checkbox]::after,.checkline input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#8e8e98;transition:transform .24s var(--ease),background .24s var(--ease)}
+.switch input[type=checkbox]:checked,.checkline input[type=checkbox]:checked{background:linear-gradient(145deg,var(--accent),var(--accent-deep));border-color:transparent}
+.switch input[type=checkbox]:checked::after,.checkline input[type=checkbox]:checked::after{transform:translateX(18px);background:#141420}
+.checkline{display:flex;align-items:center;gap:10px}
+.checkline input[type=checkbox]{order:2;margin-left:auto;width:38px;height:22px}
+.checkline input[type=checkbox]::after{width:16px;height:16px}
+.checkline input[type=checkbox]:checked::after{transform:translateX(16px)}
+.linklike{background:none;border:0;color:var(--accent);cursor:pointer;font:inherit;padding:0}
+.linklike:hover{color:#c3caff}
+.notice-modal{max-height:calc(100vh - 40px);overflow:auto}
+.notice-modal h2{margin:6px 0 10px}
+.notice-modal p{color:#d7d7dd;font-size:14px;max-width:640px}
+.notice-modal b{color:var(--accent)}
+.ui-modal-card{max-width:420px}
+.ui-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}
+@keyframes cardIn{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:none}}
+.login-card{animation:cardIn .5s var(--ease) both}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.tabpane.on{animation:fadeIn .25s var(--ease)}
+.grid > *,.contest-grid > .entry,.works-grid > .work{animation:cardIn .45s var(--ease) both}
+.grid > *:nth-child(2),.contest-grid > .entry:nth-child(2),.works-grid > .work:nth-child(2){animation-delay:.05s}
+.grid > *:nth-child(3),.contest-grid > .entry:nth-child(3),.works-grid > .work:nth-child(3){animation-delay:.1s}
+.grid > *:nth-child(4),.contest-grid > .entry:nth-child(4),.works-grid > .work:nth-child(4){animation-delay:.15s}
+.grid > *:nth-child(5),.contest-grid > .entry:nth-child(5),.works-grid > .work:nth-child(5){animation-delay:.2s}
+.grid > *:nth-child(6),.contest-grid > .entry:nth-child(6),.works-grid > .work:nth-child(6){animation-delay:.25s}
+.entry:hover,.work:hover{transform:translateY(-3px);box-shadow:var(--shadow);border-color:var(--border-strong)}
+.msg{animation:msgIn .26s var(--ease) both}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 """
+
+UI_MODALS = r"""
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+<div class="modal-bg ui-modal-bg" id="uiModal"><div class="modal ui-modal-card" role="dialog" aria-modal="true">
+  <button class="close" type="button" id="uiModalClose">&times;</button>
+  <h2 id="uiModalTitle">提示</h2>
+  <p class="sub" id="uiModalText"></p>
+  <div class="ui-modal-actions">
+    <button class="btn ghost" type="button" id="uiModalCancel">取消</button>
+    <button class="btn" type="button" id="uiModalOk">确定</button>
+  </div>
+</div></div>
+"""
+
+UI_JS = r"""<script>
+(function(){
+  var stack=document.getElementById('toastStack');
+  var modal=document.getElementById('uiModal');
+  var titleEl=document.getElementById('uiModalTitle');
+  var textEl=document.getElementById('uiModalText');
+  var okBtn=document.getElementById('uiModalOk');
+  var cancelBtn=document.getElementById('uiModalCancel');
+  var closeBtn=document.getElementById('uiModalClose');
+  var queue=[], showing=false;
+  function pump(){
+    if(showing||!queue.length||!modal)return;
+    showing=true;
+    var job=queue.shift(), opts=job.opts||{};
+    titleEl.textContent=opts.title||'提示';
+    textEl.textContent=opts.text||'';
+    cancelBtn.style.display=opts.cancel?'':'none';
+    okBtn.textContent=opts.okText||'确定';
+    okBtn.className='btn'+(opts.danger?' danger':'');
+    modal.classList.add('on');
+    function done(v){
+      modal.classList.remove('on');
+      okBtn.onclick=null; cancelBtn.onclick=null; closeBtn.onclick=null; modal.onclick=null;
+      showing=false; job.resolve(v);
+      setTimeout(pump,220);
+    }
+    okBtn.onclick=function(){done(true)};
+    cancelBtn.onclick=function(){done(false)};
+    closeBtn.onclick=function(){done(!opts.cancel)};
+    modal.onclick=function(e){if(e.target===modal)done(!opts.cancel)};
+  }
+  function ask(opts){
+    return new Promise(function(resolve){ queue.push({opts:opts,resolve:resolve}); pump(); });
+  }
+  window.PortalUI={
+    alert:function(msg,opts){opts=opts||{};return ask({title:opts.title||'提示',text:String(msg==null?'':msg),cancel:false,danger:opts.type==='err',okText:opts.okText||'知道了'});},
+    confirm:function(msg,opts){opts=opts||{};return ask({title:opts.title||'确认',text:String(msg==null?'':msg),cancel:true,danger:!!opts.danger,okText:opts.okText||'确定'});},
+    toast:function(msg,type,ms){
+      if(!stack)return;
+      var el=document.createElement('div'); el.className='toast '+(type||'info'); el.textContent=String(msg==null?'':msg);
+      stack.appendChild(el);
+      var timer=setTimeout(close, ms||3400);
+      function close(){ clearTimeout(timer); el.classList.add('out'); setTimeout(function(){ if(el.parentNode)el.parentNode.removeChild(el); },260); }
+      el.addEventListener('click',close);
+    }
+  };
+  document.addEventListener('click',function(e){
+    var el=e.target.closest('[data-confirm]');
+    if(!el)return;
+    e.preventDefault(); e.stopPropagation();
+    PortalUI.confirm(el.getAttribute('data-confirm'),{danger:el.hasAttribute('data-danger')}).then(function(ok){
+      if(!ok)return;
+      if(el.tagName==='A'){ location.href=el.href; return; }
+      if(el.form){ el.form.requestSubmit(el); }
+      else if(el.tagName==='BUTTON'&&el.onclick){ el.onclick(); }
+    });
+  },true);
+  document.addEventListener('submit',function(e){
+    var f=e.target;
+    if(!f||!f.matches('form[data-confirm]')||f.dataset.confirmed)return;
+    e.preventDefault();
+    PortalUI.confirm(f.getAttribute('data-confirm'),{danger:f.hasAttribute('data-danger')}).then(function(ok){
+      if(!ok)return;
+      f.dataset.confirmed='1';
+      try{ if(f.requestSubmit)f.requestSubmit(e.submitter||undefined); else f.submit(); }
+      finally{ setTimeout(function(){ delete f.dataset.confirmed; },1200); }
+    });
+  });
+  document.addEventListener('submit',function(e){
+    var f=e.target;
+    if(!f)return;
+    if(f.matches('form[data-confirm]')&&f.dataset.confirmed!=='1')return;
+    var btn=e.submitter;
+    if(btn&&!btn.disabled){
+      btn.dataset.label=btn.textContent;
+      btn.textContent='处理中…';
+      btn.disabled=true;
+      setTimeout(function(){ if(btn.isConnected){ btn.disabled=false; btn.textContent=btn.dataset.label||btn.textContent; } },10000);
+    }
+  });
+  function pageNotice(){
+    var n=document.getElementById('pageNotice');
+    if(n&&n.dataset.msg){ PortalUI.toast(n.dataset.msg, n.dataset.type||'info', 4600); }
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',pageNotice); else pageNotice();
+  document.addEventListener('keydown',function(e){
+    if(e.key!=='Escape'||!modal||!modal.classList.contains('on'))return;
+    e.preventDefault(); e.stopPropagation();
+    (cancelBtn.style.display==='none'?okBtn:cancelBtn).click();
+  },true);
+  window.addEventListener('beforeunload',function(){ document.body.classList.add('page-leaving'); });
+})();
+</script>"""
 
 AUTH_MODALS = r"""
 <div class="modal-bg" id="loginModal"><div class="modal">
   <button class="close" type="button" data-close>&times;</button>
   <h2>登录</h2><p class="sub">使用邮箱、手机号或用户名称登录</p>
-  <div class="notice err" id="loginErr"></div>
   <label class="field">账号<input id="li-id" autocomplete="username" placeholder="邮箱 / 手机号 / 用户名称"></label>
   <label class="field">密码<input id="li-pw" type="password" autocomplete="current-password"></label>
   <div style="margin-top:20px"><button class="btn" type="button" id="li-go" style="width:100%">登录</button></div>
@@ -359,7 +519,6 @@ AUTH_MODALS = r"""
 <div class="modal-bg" id="regModal"><div class="modal wide">
   <button class="close" type="button" data-close>&times;</button>
   <h2>注册</h2><p class="sub">邮箱或手机号任选其一，用于登录</p>
-  <div class="notice err" id="regErr"></div>
   <label class="field">用户名称<input id="rg-name" maxlength="16" placeholder="显示名称"></label>
   <div class="row">
     <label class="field">邮箱<input id="rg-mail" type="email" placeholder="you@example.com"></label>
@@ -377,10 +536,10 @@ AUTH_JS = r"""<script>
 (function(){
   function $(s){return document.querySelector(s);}
   function open(id){ var m=$(id); if(m){ m.classList.add('on'); if(id==='#regModal') loadRules(); } }
-  function closeAll(){ document.querySelectorAll('.modal-bg').forEach(function(m){m.classList.remove('on')}); }
+  function closeAll(){ document.querySelectorAll('.modal-bg').forEach(function(m){ if(m.id!=='uiModal') m.classList.remove('on'); }); }
   document.querySelectorAll('[data-modal]').forEach(function(b){ b.onclick=function(){ open('#'+b.dataset.modal+'Modal'); }; });
   document.querySelectorAll('[data-close]').forEach(function(b){ b.onclick=closeAll; });
-  document.querySelectorAll('.modal-bg').forEach(function(bg){ bg.onclick=function(e){ if(e.target===bg) closeAll(); }; });
+  document.querySelectorAll('.modal-bg').forEach(function(bg){ if(bg.id==='uiModal')return; bg.onclick=function(e){ if(e.target===bg) closeAll(); }; });
   var loadedRules=false;
   function loadRules(){
     if(loadedRules) return; loadedRules=true;
@@ -395,18 +554,16 @@ AUTH_JS = r"""<script>
   }
   var li=$('#li-go');
   if(li) li.onclick=async function(){
-    var err=$('#loginErr'); err.className='notice err'; err.textContent='';
     var r=await post('/login',{identifier:$('#li-id').value.trim(),password:$('#li-pw').value});
-    if(r.ok){ location.reload(); } else { err.textContent=(r.data&&r.data.error)||'登录失败'; }
+    if(r.ok){ location.reload(); } else { PortalUI.toast((r.data&&r.data.error)||'登录失败','err'); }
   };
   var rg=$('#rg-go');
   if(rg) rg.onclick=async function(){
-    var err=$('#regErr'); err.className='notice err'; err.textContent='';
-    if(!$('#rg-agree').checked){ err.textContent='请先阅读并同意活动规则'; return; }
+    if(!$('#rg-agree').checked){ PortalUI.toast('请先阅读并同意活动规则','err'); return; }
     var r=await post('/register',{
       username:$('#rg-name').value.trim(), email:$('#rg-mail').value.trim(),
       phone:$('#rg-phone').value.trim(), password:$('#rg-pw').value, agree:true});
-    if(r.ok){ location.reload(); } else { err.textContent=(r.data&&r.data.error)||'注册失败'; }
+    if(r.ok){ location.reload(); } else { PortalUI.toast((r.data&&r.data.error)||'注册失败','err'); }
   };
   document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeAll(); });
   if(location.hash==='#register') open('#regModal');
@@ -459,6 +616,8 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
   {right}
 </div>
 {body}
+{UI_MODALS}
+{UI_JS}
 {AUTH_MODALS}
 {AUTH_JS}
 </body></html>"""
@@ -560,18 +719,6 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
                      mods.get("contest", {}).get("enabled", True), True, "/contest", "活动进行中"),
     ]
     body = f"""<main class="wrap">
-  <section class="announce">
-    <div class="k">SERVER NOTICE</div>
-    <h2>关于服务器运行时间与电费</h2>
-    <p>朋友您好：由于我们的经济实力不足以支持服务器 24 小时运行的电费，真的非常抱歉，希望您能够理解。</p>
-    <p>从即日起，工作日服务器仅在 <b>08:00–12:00</b>、<b>14:00–18:00</b> 在线，其余时间休眠省电；<b>周末（周六、周日）连续 48 小时运行</b>。给您带来的不便，敬请谅解。</p>
-    <p>如果你愿意支持服务器的电费，欢迎赞助我们；哪怕一点点，也会非常感谢。</p>
-    <div class="announce-actions">
-      <button class="btn" type="button" data-modal="donate">Donate · 赞助服务器</button>
-      <a class="btn ghost" href="/chat-room">去聊天室</a>
-    </div>
-  </section>
-
   <section class="hero">
     <h1>你好，我是 {owner}</h1>
     <p>{tagline}</p>
@@ -614,9 +761,22 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
   <div class="grid">{''.join(cards)}</div>
   <footer class="site">
     <span>私人服务器 · 本地模型 · 数据留在自己手中</span>
-    <span><a href="/contest">铁路摄影大赛</a></span>
+    <span><button class="linklike" type="button" data-modal="serverNotice">服务器公告</button> · <a href="/contest">铁路摄影大赛</a></span>
   </footer>
 </main>
+<div class="modal-bg" id="serverNoticeModal"><div class="modal wide notice-modal">
+  <button class="close" type="button" data-close>&times;</button>
+  <div class="sec-kicker">SERVER NOTICE</div>
+  <h2>关于服务器运行时间与电费</h2>
+  <p>朋友您好：由于我们的经济实力不足以支持服务器 24 小时运行的电费，真的非常抱歉，希望您能够理解。</p>
+  <p>从即日起，工作日服务器仅在 <b>08:00–12:00</b>、<b>14:00–18:00</b> 在线，其余时间休眠省电；<b>周末（周六、周日）连续 48 小时运行</b>。给您带来的不便，敬请谅解。</p>
+  <p>如果你愿意支持服务器的电费，欢迎赞助我们；哪怕一点点，也会非常感谢。</p>
+  <div class="announce-actions">
+    <button class="btn" type="button" data-modal="donate" id="noticeDonate">Donate · 赞助服务器</button>
+    <button class="btn ghost" type="button" data-close>我知道了</button>
+  </div>
+  <p class="small muted" style="margin-top:10px">此公告只自动显示一次；之后可以在页脚「服务器公告」重新查看。</p>
+</div></div>
 <div class="modal-bg" id="donateModal"><div class="modal">
   <button class="close" type="button" data-close>&times;</button>
   <h2>支持服务器</h2><p class="sub">感谢你愿意帮我们分担电费。</p>
@@ -625,12 +785,27 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
     <a class="btn" href="https://space.bilibili.com/3494375092914218" target="_blank" rel="noopener">B 站私信</a>
     <a class="btn ghost" href="/chat-room">去聊天室</a>
   </div>
-</div></div>""" + MUSIC_JS
+</div></div>
+<script>
+(function(){{
+  var nm=document.getElementById('serverNoticeModal');
+  if(!nm)return;
+  var key='portal_notice_v1';
+  function seen(){{ try{{localStorage.setItem(key,'1')}}catch(e){{}} }}
+  nm.querySelectorAll('[data-close]').forEach(function(b){{ b.addEventListener('click',seen); }});
+  nm.addEventListener('click',function(e){{ if(e.target===nm)seen(); }});
+  var d=document.getElementById('noticeDonate');
+  if(d)d.addEventListener('click',function(){{ seen(); nm.classList.remove('on'); }});
+  try{{ if(!localStorage.getItem(key)) setTimeout(function(){{ nm.classList.add('on'); }},650); }}catch(e){{}}
+}})();
+</script>""" + MUSIC_JS
     return layout("首页", body, cfg, user, "home")
 
 
 def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "") -> str:
-    note = f'<div class="notice {"ok" if notice else "err"}">{escape(notice or error)}</div>'
+    notice_msg = notice or error
+    note = (f'<div id="pageNotice" data-type="{"ok" if notice else "err"}" '
+            f'data-msg="{escape(notice_msg)}" hidden></div>' if notice_msg else "")
     admin_extra = '<a class="btn ghost" href="/admin">进入管理界面</a>' if user.get("is_admin") else ""
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:18px"><h1>个人设置</h1>
@@ -662,7 +837,7 @@ if(file) file.onchange=function(){{
   var img=new Image(); img.src=URL.createObjectURL(f);
   var r=new FileReader(); r.onload=function(){{ pick.innerHTML='<img src="'+r.result+'" alt="">'; }}; r.readAsDataURL(f);
   fetch('/settings/avatar',{{method:'POST',headers:{{'Content-Type':f.type||'image/png','X-Filename':encodeURIComponent(f.name)}},body:f}})
-    .then(function(x){{ if(x.ok) location.reload(); else alert('上传失败'); }});
+    .then(function(x){{ if(x.ok) location.reload(); else PortalUI.alert('上传失败',{{type:'err'}}); }});
 }};
 </script>"""
     return layout("个人设置", body, cfg, user, "")
@@ -810,24 +985,24 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
       if(ENDED||!STARTED) return;
       var r=await fetch('/contest-api/vote',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id:parseInt(b.dataset.id)}})}});
       if(r.ok) location.reload();
-      else {{ var t=await r.text(); alert('投票失败：'+t.slice(0,120)); }}
+      else {{ var t=await r.text(); PortalUI.alert('投票失败：'+t.slice(0,120),{{type:'err'}}); }}
     }};
   }});
   document.querySelectorAll('[data-del]').forEach(function(b){{
     b.onclick=async function(){{
-      if(!confirm('确定删除这张作品？')) return;
+      if(!(await PortalUI.confirm('确定删除这张作品？',{{danger:true}}))) return;
       var r=await fetch('/contest-api/delete',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id:parseInt(b.dataset.del)}})}});
-      if(r.ok) location.reload(); else alert('删除失败');
+      if(r.ok) location.reload(); else PortalUI.alert('删除失败',{{type:'err'}});
     }};
   }});
   var cg=document.getElementById('cGo');
   if(cg) cg.onclick=async function(){{
     var f=document.getElementById('cFile').files[0];
-    if(!f){{ alert('请选择图片'); return; }}
+    if(!f){{ PortalUI.alert('请选择图片'); return; }}
     cg.disabled=true; cg.textContent='上传中…';
     var r=await fetch('/contest-api/upload?title='+encodeURIComponent(document.getElementById('cTitle').value||''),
       {{method:'POST',headers:{{'Content-Type':f.type||'image/jpeg','X-Filename':encodeURIComponent(f.name)}},body:f}});
-    if(r.ok) location.reload(); else {{ alert('上传失败：'+(await r.text()).slice(0,120)); cg.disabled=false; cg.textContent='上传作品'; }}
+    if(r.ok) location.reload(); else {{ PortalUI.alert('上传失败：'+(await r.text()).slice(0,120),{{type:'err'}}); cg.disabled=false; cg.textContent='上传作品'; }}
   }};
   var rb=document.getElementById('rulesBtn');
   if(rb) rb.onclick=function(){{ document.getElementById('rulesModal').classList.add('on'); }};
@@ -958,7 +1133,7 @@ function addMsg(m){
   meta.innerHTML = '<span>'+badge(m.role)+' '+escapeHtml(m.name)+'</span><span>'+fmtTime(m.ts)+'</span>';
   if(isAdmin){
     const b=document.createElement('button'); b.className='del'; b.textContent='删除';
-    b.onclick=async()=>{ if(!confirm('删除这条消息？'))return;
+    b.onclick=async()=>{ if(!(await PortalUI.confirm('删除这条消息？',{danger:true})))return;
       await fetch('/chat-api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})});
       div.remove(); };
     meta.appendChild(b);
@@ -1014,11 +1189,11 @@ async function upload(files){
       const r = await fetch('/chat-api/upload', {method:'POST',
         headers:{'Content-Type':f.type||'application/octet-stream','X-Filename':encodeURIComponent(f.name)},
         body:f});
-      if(!r.ok){ alert('上传失败：'+(await r.text()).slice(0,120)); continue; }
+      if(!r.ok){ PortalUI.alert('上传失败：'+(await r.text()).slice(0,120),{type:'err'}); continue; }
       const meta = await r.json();
       await fetch('/chat-api/send', {method:'POST',headers:{'Content-Type':'application/json'},
         body: JSON.stringify({text:'', type: isImg?'image':'file', file:meta})});
-    }catch(e){ alert('上传失败'); }
+    }catch(e){ PortalUI.alert('上传失败',{type:'err'}); }
   }
   poll();
 }
@@ -1084,7 +1259,8 @@ def chatroom_page(cfg: dict, user: dict) -> str:
 
 
 def login_page(cfg: dict, error: str = "", next_url: str = "/") -> str:
-    err = f'<div class="notice err">{escape(error)}</div>' if error else ""
+    err = (f'<div id="pageNotice" data-type="err" data-msg="{escape(error)}" hidden></div>'
+           if error else "")
     body = f"""<div class="login-wrap"><form class="login-card" method="post" action="/login">
   <h1>登录</h1><div class="sub">聊天室、云盘与摄影大赛需要登录后使用</div>
   {err}
@@ -1096,7 +1272,7 @@ def login_page(cfg: dict, error: str = "", next_url: str = "/") -> str:
 </form></div>"""
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>登录 · {escape(cfg.get('site_title',''))}</title>
-<link rel="stylesheet" href="/portal.css"></head><body>{body}</body></html>"""
+<link rel="stylesheet" href="/portal.css"></head><body>{body}{UI_MODALS}{UI_JS}</body></html>"""
 
 
 def _contest_status(cfg):
@@ -1123,6 +1299,9 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     mods = cfg.get("modules", {})
     users_list = users_list or []
     entries_list = entries_list or []
+    notice_msg = notice or error
+    notice_html = (f'<div id="pageNotice" data-type="{"ok" if notice else "err"}" '
+                   f'data-msg="{escape(notice_msg)}" hidden></div>' if notice_msg else "")
 
     def chk(name, label, checked):
         return (f'<label class="switch"><input type="checkbox" name="{name}" '
@@ -1152,7 +1331,7 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
         if not u.get("is_admin"):
             del_form = (
                 '<form method="post" action="/admin/user-delete" '
-                'onsubmit="return confirm(&quot;删除该用户及其作品？&quot;)">'
+                'data-confirm="删除该用户及其作品？" data-danger>'
                 f'<input type="hidden" name="csrf" value="{csrf}">'
                 f'<input type="hidden" name="uid" value="{u.get("id")}">'
                 '<button class="danger-link">删除</button></form>'
@@ -1174,8 +1353,7 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:16px"><h1>管理员</h1>
   <p>已登录：{escape(user.get('username',''))} · 修改立即生效</p></section>
-  <div class="notice {'ok' if notice else ''}">{escape(notice)}</div>
-  <div class="notice {'err' if error else ''}">{escape(error)}</div>
+  {notice_html}
   <div class="tabs">
     <button class="{'on' if tab=='modules' else ''}" data-tab="modules">功能与权限</button>
     <button class="{'on' if tab=='content' else ''}" data-tab="content">首页内容</button>
@@ -1220,8 +1398,8 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       <label class="field">活动规则（Markdown，注册时弹出）<textarea name="rules" style="min-height:220px">{escape(cfg.get('_rules',''))}</textarea></label>
       <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn" type="submit" name="action" value="save">保存设置</button>
-        <button class="btn ghost" type="submit" name="action" value="end" onclick="return confirm('确定结束活动？结束后不可再投票。')">结束活动</button>
-        <button class="btn ghost" type="submit" name="action" value="reopen" onclick="return confirm('重新开启活动？')">重新开启</button>
+        <button class="btn ghost" type="submit" name="action" value="end" data-confirm="确定结束活动？结束后不可再投票。" data-danger>结束活动</button>
+        <button class="btn ghost" type="submit" name="action" value="reopen" data-confirm="重新开启活动？">重新开启</button>
       </div>
     </form>
     <div class="panel" style="margin-top:18px"><h2>投稿作品</h2><div class="admin-list">{entry_rows}</div></div>
