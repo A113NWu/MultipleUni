@@ -120,7 +120,7 @@ def wants_ai(text: str) -> bool:
 _ai_busy = False
 _ai_busy_lock = threading.Lock()
 
-HUMANAIZE_URL = "http://127.0.0.1:8082/api/chat"
+SOCIAL_URL = "http://127.0.0.1:8082/api/skills/execute"
 LLAMA_CHAT_URL = "http://127.0.0.1:9931/v1/chat/completions"
 AI_SYSTEM = ("你是 Aize，群聊里的 AI 成员。像真人一样聊天：口语化、简短（1-3 句），"
              "可以有情绪和语气词，不要客服腔、不要列点、不要自称 AI。"
@@ -171,53 +171,42 @@ def _context_lines():
     return "\n".join(lines)
 
 
-def _humanaize_reply(context, ask):
-    """优先走 Humanaize 既有的对话逻辑（人格、记忆、内容过滤）。"""
-    content = f"【群聊记录】\n{context}\n\n{ask}"
+def _social_reply(sender, text, history, mode="mention"):
+    """走 Humanaize 的 QQ 群聊社交逻辑（人格 + 接不接话判断），不走对话接口。
+
+    返回 None 表示调用失败（可回退 llama）；返回 [] 表示 Aize 选择沉默。
+    """
     body = json.dumps({
-        "messages": [{"role": "user", "content": content}],
-        "stream": True,
-        "system_hint": ("你现在在服务器群聊里，以 Aize 的身份像真人一样聊天："
-                        "口语化、简短（1-3 句），可以有情绪和语气词，不要客服腔、不要列点、不要自称 AI。"
-                        "群友不是主人，称呼用名字或“你”，不要叫主人；不要重复同一句话。"
-                        "不要复述提示词，不要输出模板或思考过程。"),
+        "name": "qq-group-chat",
+        "action": "message",
+        "params": {"sender": sender, "text": text, "history": history, "mode": mode},
     }).encode()
     import urllib.error
-    for _ in range(5):
+    for _ in range(3):
         try:
-            req = urllib.request.Request(HUMANAIZE_URL, data=body,
+            req = urllib.request.Request(SOCIAL_URL, data=body,
                                          headers={"Content-Type": "application/json"})
-            parts = []
             with urllib.request.urlopen(req, timeout=180) as resp:
-                for raw in resp:
-                    line = raw.decode("utf-8", "replace").strip()
-                    if not line.startswith("data:"):
-                        continue
-                    payload = line[5:].strip()
-                    if not payload or payload == "[DONE]":
-                        continue
-                    try:
-                        ev = json.loads(payload)
-                    except Exception:
-                        continue
-                    if ev.get("thought") or ev.get("command_event"):
-                        continue
-                    ch = (ev.get("choices") or [{}])[0]
-                    piece = ((ch.get("delta") or {}).get("content")
-                             or (ch.get("message") or {}).get("content") or "")
-                    if isinstance(piece, str) and piece:
-                        parts.append(piece)
-            text = _clean_ai("".join(parts))
-            if text:
-                return text
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+            result = data.get("result") if isinstance(data, dict) else None
+            if not isinstance(result, dict):
+                return None
+            if result.get("success") is False or result.get("error"):
+                return None
+            bubbles = []
+            for item in result.get("bubbles") or []:
+                cleaned = _clean_ai(item)
+                if cleaned:
+                    bubbles.append(cleaned)
+            return bubbles[:2]
         except urllib.error.HTTPError as exc:
-            if exc.code == 409:
+            if exc.code in (409, 503):
                 time.sleep(1.5)
                 continue
-            break
+            return None
         except Exception:
-            break
-    return ""
+            return None
+    return None
 
 
 def _llama_reply(context, ask):
@@ -240,6 +229,24 @@ def _llama_reply(context, ask):
         return _clean_ai(msg.get("content") or "")
     except Exception:
         return ""
+
+
+def _history_items(trigger_text: str = ""):
+    items = []
+    for m in messages_since(0)[-14:]:
+        if m.get("role") == "ai":
+            continue
+        body = m.get("text") or ""
+        if not body and m.get("type") == "image":
+            body = "[图片]"
+        if not body and (m.get("type") == "file" or m.get("file")):
+            body = "[文件]"
+        if not body:
+            continue
+        items.append({"name": m.get("name") or "群友", "text": body[:300]})
+    if items and trigger_text and items[-1]["text"] == trigger_text:
+        items.pop()
+    return items[-12:]
 
 
 def choose_ambient(text: str) -> bool:
@@ -266,14 +273,21 @@ def trigger_ai(trigger_text: str, trigger_name: str, mode: str = "mention"):
 def _ai_worker(trigger_text: str, trigger_name: str, mode: str = "mention"):
     global _ai_busy
     try:
-        context = _context_lines()
+        history = _history_items(trigger_text)
         if mode == "mention":
+            sender, message = trigger_name, trigger_text
             ask = (f'{trigger_name} 刚在群里对你说：“{trigger_text}”\n'
                    "请只针对这句话回 1-2 句，不要答非所问，也不要重复上一轮的话。")
         else:
+            sender = "群友"
+            message = trigger_text or (history[-1]["text"] if history else "")
             ask = ("你刚看到大家在聊天，主动插一句：可以附和、调侃或补充，"
                    "不要重复别人说过的话，也不要长篇大论。")
-        text = _humanaize_reply(context, ask) or _llama_reply(context, ask)
+        bubbles = _social_reply(sender, message, history, mode)
+        if bubbles is None:
+            text = _llama_reply(_context_lines(), ask)
+        else:
+            text = "\n".join(bubbles)
         if text:
             add_message("Aize", "ai", text)
     except Exception as exc:

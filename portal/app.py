@@ -383,6 +383,16 @@ class Handler(BaseHTTPRequestHandler):
             if not self._chat_ok(cfg) or not user:
                 return self._redirect("/login?next=/chat-room")
             return self._send(200, ui.chatroom_page(cfg, user))
+        if path == "/chat-api/members":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            members = [{"id": None, "name": "Aize", "avatar": "", "ai": True}]
+            for u in U.all_users():
+                name = str(u.get("username") or "").strip()
+                if name:
+                    members.append({"id": u.get("id"), "name": name,
+                                    "avatar": u.get("avatar") or ""})
+            return self._json(200, {"members": members})
         if path == "/chat-api/messages":
             if not user:
                 return self._json(401, {"error": "auth"})

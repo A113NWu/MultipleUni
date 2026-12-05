@@ -116,7 +116,8 @@ textarea{min-height:160px;resize:vertical;line-height:1.6}
 .kv:last-child{border-bottom:0}
 .kv span:first-child{color:var(--muted)}
 footer.site{margin-top:46px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.room{display:flex;flex-direction:column;height:calc(100vh - 190px);min-height:420px;background:var(--bg-elev);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.chat-shell{max-width:none;margin:0;padding:14px 18px 18px}
+.room{display:flex;flex-direction:column;height:calc(100vh - 96px);height:calc(100dvh - 96px);min-height:320px;background:var(--bg-elev);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
 .room-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border)}
 .room-head .t{font-weight:700}
 .room-head .s{color:var(--muted);font-size:12px}
@@ -139,7 +140,12 @@ footer.site{margin-top:46px;padding-top:18px;border-top:1px solid var(--border);
 .file-card:hover{border-color:var(--border-strong);color:var(--text)}
 .del{background:none;border:0;color:var(--muted);cursor:pointer;font-size:11px;padding:0 0 0 4px}
 .del:hover{color:var(--danger)}
-.composer{border-top:1px solid var(--border);padding:12px 14px;display:flex;gap:10px;align-items:flex-end}
+.composer{position:relative;border-top:1px solid var(--border);padding:12px 14px;display:flex;gap:10px;align-items:flex-end}
+.mention-pop{display:none;position:absolute;left:12px;right:12px;bottom:100%;margin-bottom:6px;padding:4px;max-height:220px;overflow:auto;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:10px;box-shadow:var(--shadow);z-index:15}
+.mention-pop.on{display:block}
+.mention-item{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:var(--text);padding:8px 10px;border-radius:8px;font-size:13px;cursor:pointer;text-align:left}
+.mention-item:hover,.mention-item.on{background:var(--bg-hover)}
+.mention-item img,.mention-av{width:22px;height:22px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--bg-input);color:var(--accent);font-size:11px;flex:none}
 .composer textarea{min-height:44px;max-height:120px;resize:none;padding:11px 13px}
 .tools{display:flex;gap:6px}
 .tool{width:40px;height:40px;flex:none;border-radius:10px;background:var(--bg-input);border:1px solid var(--border);color:var(--muted);cursor:pointer;font-size:16px}
@@ -305,7 +311,8 @@ a.avatar{text-decoration:none}
   .admin-grid{grid-template-columns:1fr}
   .split{grid-template-columns:1fr;gap:16px}
   .avatar-pick{margin:0 auto}
-  .room{height:calc(100vh - 200px);height:calc(100dvh - 200px);min-height:340px}
+  .chat-shell{padding:8px 8px 10px}
+  .room{height:calc(100vh - 120px);height:calc(100dvh - 120px);min-height:320px}
   .room-head{flex-wrap:wrap;padding:10px 12px;gap:6px}
   .room-head .s{order:4;width:100%;font-size:11.5px}
   .msgs{padding:12px;gap:10px}
@@ -841,6 +848,64 @@ let lastId = 0;
 const currentName = ME.name, isAdmin = ME.is_admin;
 const $ = s => document.querySelector(s);
 const msgs = $('#msgs'), input = $('#input');
+/* @ 提及：成员列表来自服务器，输入 @ 弹出候选 */
+const mentionPop = $('#mentionPop');
+let members = [{name:'Aize'}];
+const mention = {open:false, items:[], idx:0};
+fetch('/chat-api/members',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+  if(!d || !Array.isArray(d.members)) return;
+  const seen = new Set(['aize']);
+  d.members.forEach(m=>{
+    const n = m && m.name ? String(m.name) : '';
+    if(!n || seen.has(n.toLowerCase())) return;
+    seen.add(n.toLowerCase()); members.push(m);
+  });
+}).catch(()=>{});
+function mentionQuery(){
+  const pos = input.selectionStart || 0;
+  const m = input.value.slice(0,pos).match(/(^|[\s\n])@([^\s@]*)$/);
+  return m ? {q:m[2], start:pos-m[2].length-1} : null;
+}
+function closeMention(){ mention.open=false; mentionPop.classList.remove('on'); mentionPop.innerHTML=''; }
+function renderMention(){
+  const q = mentionQuery();
+  if(!q){ closeMention(); return; }
+  const ql = q.q.toLowerCase();
+  const list = members.filter(m=>m.name && (!ql || String(m.name).toLowerCase().includes(ql))).slice(0,8);
+  if(!list.length){ closeMention(); return; }
+  mention.open = true; mention.items = list; mention.idx = 0;
+  mentionPop.innerHTML = '';
+  list.forEach((m,i)=>{
+    const b = document.createElement('button'); b.type='button';
+    b.className = 'mention-item' + (i===0 ? ' on' : '');
+    if(m.avatar){ const im=document.createElement('img'); im.src='/avatar/'+m.avatar; im.alt=''; b.appendChild(im); }
+    else { const s=document.createElement('span'); s.className='mention-av'; s.textContent=String(m.name||'?').slice(0,1).toUpperCase(); b.appendChild(s); }
+    const t = document.createElement('span'); t.textContent='@'+m.name; b.appendChild(t);
+    b.onmousedown = ev=>{ ev.preventDefault(); pickMention(m); };
+    mentionPop.appendChild(b);
+  });
+  mentionPop.classList.add('on');
+}
+function moveMention(d){
+  if(!mention.open || !mention.items.length) return;
+  mention.idx = (mention.idx + d + mention.items.length) % mention.items.length;
+  mentionPop.querySelectorAll('.mention-item').forEach((el,i)=>el.classList.toggle('on', i===mention.idx));
+  const cur = mentionPop.querySelectorAll('.mention-item')[mention.idx];
+  if(cur) cur.scrollIntoView({block:'nearest'});
+}
+function pickMention(m){
+  if(!mention.open || !m) return;
+  const pos = input.selectionStart || input.value.length;
+  const q = input.value.slice(0,pos).match(/(^|[\s\n])@([^\s@]*)$/);
+  if(!q){ closeMention(); return; }
+  const start = pos - q[2].length - 1;
+  const insert = '@' + m.name + ' ';
+  input.value = input.value.slice(0,start) + insert + input.value.slice(pos);
+  const caret = start + insert.length;
+  input.focus(); input.setSelectionRange(caret,caret);
+  input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px';
+  closeMention();
+}
 function fmtTime(ts){
   const d = new Date(ts*1000), p = n => String(n).padStart(2,'0');
   const today = new Date();
@@ -908,6 +973,7 @@ async function poll(){
 }
 async function sendText(){
   const text = input.value.trim(); if(!text) return;
+  closeMention();
   input.value=''; input.style.height='auto';
   if(/aize|艾泽|爱泽|@ai/i.test(text)) waitAI();
   await fetch('/chat-api/send', {method:'POST',headers:{'Content-Type':'application/json'},
@@ -937,8 +1003,17 @@ if(ba) ba.onclick = async ()=>{
   let d = {}; try{ d = await r.json(); }catch(e){}
   if(!r.ok || d.ok === false){ $('#typing').classList.remove('on'); aiWaitFrom = null; }
 };
-input.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendText(); } });
-input.addEventListener('input', ()=>{ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; });
+input.addEventListener('keydown', e=>{
+  if(mention.open){
+    if(e.key==='ArrowDown'){ e.preventDefault(); moveMention(1); return; }
+    if(e.key==='ArrowUp'){ e.preventDefault(); moveMention(-1); return; }
+    if(e.key==='Enter' || e.key==='Tab'){ e.preventDefault(); pickMention(mention.items[mention.idx]); return; }
+    if(e.key==='Escape'){ e.preventDefault(); closeMention(); return; }
+  }
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
+});
+input.addEventListener('input', ()=>{ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; renderMention(); });
+document.addEventListener('click', e=>{ if(mention.open && !mentionPop.contains(e.target) && e.target!==input) closeMention(); });
 $('#btnEmoji').onclick = ()=> $('#emojiBar').classList.toggle('on');
 $('#emojiBar').onclick = e=>{ if(e.target.dataset.e){ input.value += e.target.dataset.e; input.focus(); } };
 $('#btnImg').onclick = ()=> $('#imgInput').click();
@@ -958,9 +1033,7 @@ def chatroom_page(cfg: dict, user: dict) -> str:
               "😭", "😡", "🥺", "👍", "👎", "👏", "🙏", "💪", "🎉", "❤️",
               "💔", "🔥", "✨", "🌸", "🍀", "☕", "🐱", "🐶", "🌙", "⭐"]
     emoji_html = "".join(f"<button type='button' data-e='{e}'>{e}</button>" for e in emojis)
-    body = f"""<main class="wrap" style="padding-top:20px">
-  <section class="hero" style="padding:4px 0 16px"><h1>群聊</h1>
-  <p>登录成员都在这里；输入 @Aize 或提到 Aize 可让 AI 加入对话。</p></section>
+    body = f"""<main class="chat-shell">
   <div class="room">
     <div class="room-head"><span class="t"># 大厅</span><span class="s" id="who"></span>
       <div class="spacer"></div><button class="pill" type="button" id="btnAize">让 Aize 发言</button>
@@ -969,6 +1042,7 @@ def chatroom_page(cfg: dict, user: dict) -> str:
     <div class="typing" id="typing">Aize 正在输入…</div>
     <div class="emoji-bar" id="emojiBar">{emoji_html}</div>
     <div class="composer">
+      <div class="mention-pop" id="mentionPop"></div>
       <button class="tool" type="button" id="btnEmoji" title="表情">🙂</button>
       <button class="tool" type="button" id="btnImg" title="图片">🖼</button>
       <button class="tool" type="button" id="btnFile" title="文件">📎</button>
