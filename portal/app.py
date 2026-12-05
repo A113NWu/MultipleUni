@@ -7,6 +7,7 @@ import json
 import os
 import socket
 import shutil
+import subprocess
 import sys
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,13 +39,17 @@ def _mail_status(cfg):
         finally:
             s.close()
 
-    postfix = bool(shutil.which("postfix") or os.path.exists("/usr/sbin/postfix"))
-    dovecot = bool(shutil.which("dovecot") or os.path.exists("/usr/sbin/dovecot"))
+    maddy = bool(shutil.which("maddy") or os.path.exists("/usr/bin/maddy"))
+    try:
+        active = subprocess.run(["systemctl", "is-active", "maddy"], capture_output=True,
+                                text=True, timeout=3).stdout.strip()
+    except Exception:
+        active = "unknown"
     return {
-        "Postfix（SMTP）": "已安裝" if postfix else "未安裝",
-        "Dovecot（IMAP）": "已安裝" if dovecot else "未安裝",
+        "maddy（郵件服務）": ("已安裝" if maddy else "未安裝") + f" / {active}",
         "25 端口": "監聽中" if listening(25) else "未監聽",
         "587 端口": "監聽中" if listening(587) else "未監聽",
+        "465 端口": "監聽中" if listening(465) else "未監聽",
         "993 端口": "監聽中" if listening(993) else "未監聽",
         "域名": cfg.get("mail_domain") or "未設定",
     }
