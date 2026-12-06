@@ -11,6 +11,7 @@ import urllib.request
 import uuid
 
 import users as U
+import power
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHAT_DIR = os.path.join(ROOT, "data", "chat")
@@ -274,6 +275,7 @@ def trigger_ai(trigger_text: str, trigger_name: str, mode: str = "mention"):
 
 def _ai_worker(trigger_text: str, trigger_name: str, mode: str = "mention"):
     global _ai_busy
+    power.ensure_ready()
     try:
         history = _history_items(trigger_text)
         if mode == "mention":

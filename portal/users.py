@@ -17,6 +17,12 @@ _lock = threading.Lock()
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 PHONE_RE = re.compile(r"^\+?\d{6,20}$")
 
+# 爱发电赞助权益
+QUOTA_DEFAULT = 1024 ** 3          # 1 GB
+QUOTA_SPONSOR = 2 * 1024 ** 3      # 2 GB
+SPONSOR_TITLES = {5: "咖啡赞助者", 10: "星夜赞助者"}
+_usage_cache = {}
+
 
 def valid_email(v):
     return bool(v and EMAIL_RE.match(v))
@@ -221,3 +227,124 @@ def set_admin(uid, flag):
                 _save(d)
                 return True
     return False
+
+
+# ---------------- 赞助与云盘配额 ----------------
+
+def sponsor_state(user):
+    """返回用户当前有效的赞助状态（过期自动失效）。"""
+    rec = user or {}
+    try:
+        tier = int(rec.get("sponsor_tier") or 0)
+        until = int(rec.get("sponsor_until") or 0)
+    except (TypeError, ValueError):
+        tier, until = 0, 0
+    if tier not in SPONSOR_TITLES:
+        tier = 0
+    if tier and until and until < time.time():
+        tier = 0
+    title = ""
+    if tier:
+        title = str(rec.get("sponsor_title") or SPONSOR_TITLES.get(tier, "")).strip()[:16]
+        title = title or SPONSOR_TITLES.get(tier, "")
+    return {
+        "tier": tier,
+        "title": title,
+        "until": until,
+        "active": bool(tier),
+        "permanent": bool(tier and until == 0),
+        "source": rec.get("sponsor_source") or "",
+    }
+
+
+def set_sponsor(uid, tier, days=30, title="", source="manual", extend=False):
+    """设置/取消赞助。tier 取 0/5/10；days<=0 表示永久。"""
+    try:
+        uid = int(uid)
+        tier = int(tier)
+        days = int(days)
+    except (TypeError, ValueError):
+        return False
+    if tier not in (0, 5, 10):
+        return False
+    if uid <= 0:
+        return False
+    with _lock:
+        d = _load()
+        for u in d["users"]:
+            if u.get("id") != uid:
+                continue
+            if tier == 0:
+                u.pop("sponsor_tier", None)
+                u.pop("sponsor_title", None)
+                u.pop("sponsor_until", None)
+                u.pop("sponsor_source", None)
+            else:
+                now = int(time.time())
+                if days <= 0:
+                    until = 0
+                else:
+                    base = now
+                    if extend:
+                        try:
+                            old = int(u.get("sponsor_until") or 0)
+                        except (TypeError, ValueError):
+                            old = 0
+                        base = max(now, old)
+                    until = base + days * 86400
+                u["sponsor_tier"] = tier
+                u["sponsor_title"] = (str(title or "").strip() or SPONSOR_TITLES[tier])[:16]
+                u["sponsor_until"] = until
+                u["sponsor_source"] = source or "manual"
+            _save(d)
+            _usage_cache.pop(uid, None)
+            return dict(u)
+    return False
+
+
+def quota_for(user):
+    """字节数上限；0 表示不限（管理员）。"""
+    if not user:
+        return 0
+    if user.get("is_admin"):
+        return 0
+    return QUOTA_SPONSOR if sponsor_state(user)["tier"] >= 10 else QUOTA_DEFAULT
+
+
+def usage_bytes(uid, ttl=30):
+    """统计用户云盘目录用量，带短缓存避免每次请求都遍历。"""
+    try:
+        uid = int(uid)
+    except (TypeError, ValueError):
+        return 0
+    now = time.time()
+    hit = _usage_cache.get(uid)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    path = os.path.join(DATA, "files", "users", f"u{uid}")
+    total = 0
+    if os.path.isdir(path):
+        for root, _dirs, files in os.walk(path):
+            for name in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, name))
+                except OSError:
+                    pass
+    _usage_cache[uid] = (now, total)
+    return total
+
+
+def invalidate_usage(uid):
+    try:
+        _usage_cache.pop(int(uid), None)
+    except (TypeError, ValueError):
+        pass
+
+
+def quota_allow(user, extra=0):
+    """返回 (是否允许, 已用字节, 配额字节)。管理员不限。"""
+    quota = quota_for(user)
+    if not quota:
+        return True, usage_bytes((user or {}).get("id") or 0), 0
+    used = usage_bytes(user.get("id"))
+    return used + max(0, int(extra or 0)) <= quota, used, quota

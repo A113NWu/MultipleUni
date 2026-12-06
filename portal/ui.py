@@ -140,6 +140,11 @@ footer.site{margin-top:46px;padding-top:18px;border-top:1px solid var(--border);
 .badge{font-size:10.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--border-strong);color:var(--muted)}
 .badge.admin{color:var(--accent);border-color:rgba(169,180,255,.4)}
 .badge.ai{color:var(--ok);border-color:rgba(99,210,165,.35)}
+.badge.sponsor{color:#ffd479;border-color:rgba(255,212,121,.5);background:rgba(255,212,121,.08)}
+.quota-bar{height:8px;border-radius:99px;background:var(--bg-input);border:1px solid var(--border);overflow:hidden;margin-top:10px}
+.quota-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#c79bff)}
+.sponsor-form{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.sponsor-form select,.sponsor-form input{background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:5px 7px;font-size:12px}
 .bubble{background:var(--bg-input);border:1px solid var(--border);border-radius:12px;padding:9px 13px;font-size:14px;white-space:pre-wrap;word-break:break-word}
 .msg.me .bubble{background:rgba(169,180,255,.12);border-color:rgba(169,180,255,.25)}
 .bubble img{max-width:260px;max-height:260px;border-radius:8px;display:block;margin-top:4px;cursor:zoom-in}
@@ -572,6 +577,31 @@ AUTH_JS = r"""<script>
 </script>"""
 
 
+def _fmt_size(n):
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} GB"
+
+
+def _sponsor_brief(u):
+    """与 users.sponsor_state 一致的前端展示信息（避免 ui 依赖 users）。"""
+    try:
+        tier = int(u.get("sponsor_tier") or 0)
+        until = int(u.get("sponsor_until") or 0)
+    except (TypeError, ValueError):
+        tier, until = 0, 0
+    if tier not in (5, 10) or (until and until < time.time()):
+        tier = 0
+    title = ""
+    if tier:
+        title = str(u.get("sponsor_title") or ("咖啡赞助者" if tier == 5 else "星夜赞助者"))
+    return {"tier": tier, "title": title, "until": until,
+            "permanent": bool(tier and until == 0)}
+
+
 def _avatar(user, size=26):
     name = (user or {}).get("avatar") or ""
     if name:
@@ -780,9 +810,17 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
 <div class="modal-bg" id="donateModal"><div class="modal">
   <button class="close" type="button" data-close>&times;</button>
   <h2>支持服务器</h2><p class="sub">感谢你愿意帮我们分担电费。</p>
-  <p class="small muted">目前还没有固定的赞助通道。你可以通过 B 站私信联系站长，或到聊天室留言，我会手动回复赞助方式。</p>
+  <div class="panel" style="margin-top:14px;background:var(--bg-input)">
+    <div class="kv"><span>Buy me a coffee</span><b>￥5.00 / 月</b></div>
+    <div class="small muted">聊天室专属头衔「咖啡赞助者」</div>
+  </div>
+  <div class="panel" style="margin-top:10px;background:var(--bg-input)">
+    <div class="kv"><span>Buy me a Deepseek Api</span><b>￥10.00 / 月</b></div>
+    <div class="small muted">聊天室头衔「星夜赞助者」+ 云盘扩容到 2GB（默认 1GB）</div>
+  </div>
+  <p class="small muted" style="margin-top:12px">赞助时请在订单备注里填写你的门户用户名；已配置爱发电 API 时会自动发放，也可以联系管理员手动发放。</p>
   <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
-    <a class="btn" href="https://space.bilibili.com/3494375092914218" target="_blank" rel="noopener">B 站私信</a>
+    <a class="btn" href="https://afdian.com/a/a113nwu" target="_blank" rel="noopener">爱发电赞助</a>
     <a class="btn ghost" href="/chat-room">去聊天室</a>
   </div>
 </div></div>
@@ -802,11 +840,37 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
     return layout("首页", body, cfg, user, "home")
 
 
-def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "") -> str:
+def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "",
+                  sponsor=None, used: int = 0, quota: int = 0) -> str:
     notice_msg = notice or error
     note = (f'<div id="pageNotice" data-type="{"ok" if notice else "err"}" '
             f'data-msg="{escape(notice_msg)}" hidden></div>' if notice_msg else "")
     admin_extra = '<a class="btn ghost" href="/admin">进入管理界面</a>' if user.get("is_admin") else ""
+    sp = sponsor or _sponsor_brief(user)
+    sp_title = sp.get("title") or ("管理员" if user.get("is_admin") else "普通成员")
+    if sp.get("permanent"):
+        sp_until = "永久"
+    elif sp.get("until"):
+        try:
+            sp_until = time.strftime("%Y-%m-%d", time.localtime(int(sp["until"])))
+        except Exception:
+            sp_until = "—"
+    else:
+        sp_until = "—"
+    quota_txt = _fmt_size(quota) if quota else "不限"
+    pct = min(100, int(used * 100 / quota)) if quota else 0
+    quota_panel = f"""<div class="panel" style="margin-top:18px">
+    <h2>赞助与云盘</h2>
+    <div class="kv"><span>当前身份</span><b>{escape(sp_title)}</b></div>
+    <div class="kv"><span>有效期</span><b>{sp_until}</b></div>
+    <div class="kv"><span>云盘空间</span><b>{_fmt_size(used)} / {quota_txt}</b></div>
+    {f'<div class="quota-bar"><i style="width:{pct}%"></i></div>' if quota else ''}
+    <p class="small muted" style="margin-top:14px">赞助 ￥5/月：聊天室头衔「咖啡赞助者」；赞助 ￥10/月：头衔「星夜赞助者」并把云盘扩容到 2GB。</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+      <a class="btn" href="https://afdian.com/a/a113nwu" target="_blank" rel="noopener">去爱发电赞助</a>
+      <a class="btn ghost" href="/chat-room">去聊天室</a>
+    </div>
+  </div>"""
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:18px"><h1>个人设置</h1>
   <p>设置显示名称、个人签名与头像。</p></section>
@@ -828,6 +892,7 @@ def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "") -> s
       </form>
     </div>
   </div>
+  {quota_panel}
 </main>
 <script>
 var pick=document.getElementById('avPick'), file=document.getElementById('avFile');
@@ -847,6 +912,9 @@ def profile_page(cfg: dict, viewer: dict, rec: dict, works) -> str:
     name = escape(rec.get("username", "用户"))
     sig = escape(rec.get("signature") or "这个人很神秘，还没有留下签名。")
     role = "管理员" if rec.get("is_admin") else "成员"
+    sp = _sponsor_brief(rec)
+    if sp.get("title"):
+        role += " · " + sp["title"]
     joined = ""
     try:
         joined = time.strftime("%Y-%m-%d", time.localtime(int(rec.get("created", 0))))
@@ -1117,13 +1185,14 @@ function fmtTime(ts){
   return (same ? '' : (d.getMonth()+1)+'/'+d.getDate()+' ') + p(d.getHours())+':'+p(d.getMinutes());
 }
 function badge(m){
-  if(m.role==='admin') return '<span class="badge admin">管理员</span>';
-  if(m.role==='ai'){
-    var h='<span class="badge ai">AI</span>';
-    if(m.admin) h='<span class="badge admin">管理员</span>'+h;
-    return h;
+  var h='';
+  if(m.role==='admin') h+='<span class="badge admin">管理员</span>';
+  else if(m.role==='ai'){
+    if(m.admin) h+='<span class="badge admin">管理员</span>';
+    h+='<span class="badge ai">AI</span>';
   }
-  return '';
+  if(m.title) h+='<span class="badge sponsor">'+escapeHtml(m.title)+'</span>';
+  return h;
 }
 function nearBottom(){ return msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 90; }
 function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
@@ -1335,6 +1404,9 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
         role = "管理员" if u.get("is_admin") else "成员"
         if u.get("system"):
             role += " · 系统账号"
+        sp = _sponsor_brief(u)
+        if sp.get("title"):
+            role += " · " + sp["title"]
         del_form = ""
         if not u.get("is_admin"):
             del_form = (
@@ -1355,9 +1427,32 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
                 f'<input type="hidden" name="admin" value="{0 if is_adm else 1}">'
                 f'<button class="pill">{"取消管理员" if is_adm else "设为管理员"}</button></form>'
             )
-        user_rows += f"""<div class="admin-row"><div class="grow"><b>{who}</b>
+        sponsor_form = ""
+        if u.get("id") and not u.get("system"):
+            tier_now = sp.get("tier") or 0
+            opts = "".join(
+                f'<option value="{v}"{" selected" if tier_now == v else ""}>{label}</option>'
+                for v, label in ((0, "无赞助"), (5, "￥5 咖啡"), (10, "￥10 星夜")))
+            if sp.get("permanent"):
+                until_txt = "永久"
+            elif sp.get("until"):
+                try:
+                    until_txt = time.strftime("%Y-%m-%d", time.localtime(int(sp["until"])))
+                except Exception:
+                    until_txt = "—"
+            else:
+                until_txt = "—"
+            sponsor_form = f"""<form class="sponsor-form" method="post" action="/admin/user-sponsor">
+        <input type="hidden" name="csrf" value="{csrf}">
+        <input type="hidden" name="uid" value="{u.get("id")}">
+        <select name="tier">{opts}</select>
+        <input name="days" type="number" min="0" value="30" title="天数，0=永久" style="width:62px">
+        <input name="title" maxlength="16" placeholder="头衔（可空）" style="width:110px">
+        <button class="pill">发放</button></form>
+        <div class="sub">赞助到期：{until_txt}</div>"""
+        user_rows += f"""<div class="admin-row" style="flex-wrap:wrap"><div class="grow"><b>{who}</b>
         <div class="sub">{sub} · {role} · #{u.get('id')}</div></div>
-        {role_form}{del_form}
+        {role_form}{del_form}{sponsor_form}
         </div>"""
 
     entry_rows = ""
@@ -1379,6 +1474,7 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     <button class="{'on' if tab=='contest' else ''}" data-tab="contest">摄影大赛</button>
     <button class="{'on' if tab=='account' else ''}" data-tab="account">账号安全</button>
     <button class="{'on' if tab=='users' else ''}" data-tab="users">用户</button>
+    <button class="{'on' if tab=='sponsor' else ''}" data-tab="sponsor">赞助</button>
   </div>
 
   <section class="tabpane {'on' if tab=='modules' else ''}" id="pane-modules">
@@ -1437,6 +1533,26 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
 
   <section class="tabpane {'on' if tab=='users' else ''}" id="pane-users">
     <div class="panel"><h2>已注册用户</h2><div class="admin-list">{user_rows or '<p class="small muted">暂无用户。</p>'}</div></div>
+  </section>
+
+  <section class="tabpane {'on' if tab=='sponsor' else ''}" id="pane-sponsor">
+    <form class="panel" method="post" action="/admin/sponsor-config">
+      <h2>爱发电自动发放</h2>
+      <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
+      <input type="hidden" name="tab" value="sponsor">
+      <div class="kv"><span>当前状态</span><b>{'已配置，自动轮询中' if (cfg.get('afdian_user_id') and cfg.get('afdian_token')) else '未配置（仅手动发放生效）'}</b></div>
+      <label class="field">爱发电 user_id<input name="afdian_user_id" value="{escape(cfg.get('afdian_user_id',''))}" placeholder="在爱发电后台开发者页面获取"></label>
+      <label class="field">API Token<input name="afdian_token" type="password" placeholder="已配置时留空保持不变"></label>
+      <label class="switch"><input type="checkbox" name="clear_token" value="1"> 清除已保存的 Token</label>
+      <p class="small muted">赞助者下单时在订单备注里填写本门户用户名，系统每 10 分钟查询一次已支付订单，按金额发放 30 天权益（≥￥10 为星夜赞助者）。</p>
+      <div style="margin-top:16px"><button class="btn" type="submit">保存爱发电配置</button></div>
+    </form>
+    <div class="panel" style="margin-top:14px">
+      <h2>手动发放</h2>
+      <p class="small muted">到「用户」页，在目标用户下方选择套餐与天数后点「发放」；天数填 0 表示永久。手动发放会立即生效，并覆盖自动发放的到期时间。</p>
+      <div class="kv"><span>￥5 / 月</span><b>聊天室头衔「咖啡赞助者」</b></div>
+      <div class="kv"><span>￥10 / 月</span><b>头衔「星夜赞助者」+ 云盘 2GB</b></div>
+    </div>
   </section>
 </main>
 <script>

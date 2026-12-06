@@ -1,5 +1,8 @@
 # 執行期資料（不入庫）
-data/
+data/*
+!data/intro.md
+!data/humanaize.md
+!data/contest_rules.md
 backups/
 logs/
 certs/
@@ -7,6 +10,8 @@ bin/
 node_modules/
 *.log
 .admin-password
+.aize-password
 .env
 __pycache__/
 *.pyc
+Minecraft/

@@ -10,6 +10,8 @@ import time
 import urllib.request
 import uuid
 
+import power
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data", "contest")
 UPLOAD_DIR = os.path.join(DATA, "uploads")
@@ -189,6 +191,7 @@ def ai_vote_async(new_entry_id=None):
 
 
 def _ai_worker(new_entry_id):
+    power.ensure_ready()
     try:
         with _lock:
             d = _load()

@@ -31,6 +31,9 @@ DEFAULTS = {
     "contest_start": "",
     "contest_deadline": "2026-12-31T23:59",
     "contest_ended": False,
+    # 爱发电自动发放（留空则不启用）
+    "afdian_user_id": "",
+    "afdian_token": "",
     "modules": {
         "chat": {"enabled": True, "public": False},
         "cloud": {"enabled": True, "public": False},

@@ -1,0 +1,24 @@
+{
+  "site_title": "A113N · 个人空间",
+  "owner_name": "A113N",
+  "tagline": "本地模型 · 私有云 · 属于我自己的服务器",
+  "admin_user": "A113N",
+  "admin_pwhash": "CHANGE_ME_generate_with: python3 -c \"import sys; sys.path.insert(0,'portal'); import config as C; print(C.hash_password('yourpw'))\"",
+  "guest_pwhash": "",
+  "secret": "CHANGE_ME_random_secret_string",
+  "contest_start": "",
+  "contest_deadline": "2026-12-31T23:59",
+  "contest_ended": false,
+  "afdian_user_id": "",
+  "afdian_token": "",
+  "modules": {
+    "chat": {"enabled": true, "public": false},
+    "cloud": {"enabled": true, "public": false},
+    "intro": {"enabled": true, "public": true},
+    "contest": {"enabled": true, "public": true}
+  },
+  "upstream": {
+    "chat": "http://127.0.0.1:8082",
+    "cloud": "http://127.0.0.1:8090"
+  }
+}

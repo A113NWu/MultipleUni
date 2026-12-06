@@ -14,12 +14,14 @@ import secrets
 import sys
 import threading
 import time
+from html import escape as _escape
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as C  # noqa: E402
+import afdian  # noqa: E402
 import chatroom as R  # noqa: E402
 import contest as K  # noqa: E402
 import power  # noqa: E402
@@ -33,6 +35,17 @@ VOTER_COOKIE = "portal_voter"
 MUSIC_DIR = os.path.join(C.ROOT, "data", "files", "New Music")
 AUDIO_EXT = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma"}
 CLOUD_PREFIX = "/files"
+
+
+def _fmt_bytes(n):
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return (f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}")
+        n /= 1024
+    return f"{n:.1f} GB"
+
+
 _fb_token = {"v": "", "t": 0.0}
 _fb_lock = threading.Lock()
 _fb_user_tokens = {}
@@ -509,9 +522,13 @@ class Handler(BaseHTTPRequestHandler):
             if not user:
                 return self._redirect("/login?next=/settings")
             q = parse_qs(parsed.query)
-            return self._send(200, ui.settings_page(cfg, user,
-                                                    notice=q.get("ok", [""])[0],
-                                                    error=q.get("err", [""])[0]))
+            return self._send(200, ui.settings_page(
+                cfg, user,
+                notice=q.get("ok", [""])[0],
+                error=q.get("err", [""])[0],
+                sponsor=U.sponsor_state(user),
+                used=U.usage_bytes(user.get("id")),
+                quota=U.quota_for(user)))
 
         if path.startswith("/avatar/"):
             fp = U.avatar_path(unquote(path[len("/avatar/"):]))
@@ -578,7 +595,8 @@ class Handler(BaseHTTPRequestHandler):
             if ai:
                 members.append({"id": ai.get("id"), "name": ai.get("username", "Aize"),
                                 "avatar": ai.get("avatar") or "", "ai": True,
-                                "admin": bool(ai.get("is_admin"))})
+                                "admin": bool(ai.get("is_admin")),
+                                "title": U.sponsor_state(ai)["title"]})
             else:
                 members.append({"id": None, "name": "Aize", "avatar": "", "ai": True})
             for u in U.all_users():
@@ -587,7 +605,8 @@ class Handler(BaseHTTPRequestHandler):
                 name = str(u.get("username") or "").strip()
                 if name:
                     members.append({"id": u.get("id"), "name": name,
-                                    "avatar": u.get("avatar") or ""})
+                                    "avatar": u.get("avatar") or "",
+                                    "title": U.sponsor_state(u)["title"]})
             return self._json(200, {"members": members})
         if path == "/chat-api/messages":
             if not user:
@@ -599,13 +618,20 @@ class Handler(BaseHTTPRequestHandler):
             msgs = R.messages_since(since)
             ai = U.find("Aize")
             for m in msgs:
+                rec = None
                 if m.get("uid") is None:
                     rec = ai if m.get("role") == "ai" else U.find(m.get("name", ""))
                     if rec:
                         m["uid"] = rec.get("id")
                         m["avatar"] = rec.get("avatar", "")
+                elif m.get("role") != "ai":
+                    rec = U.get(m.get("uid"))
                 if m.get("role") == "ai" and ai:
                     m["admin"] = bool(ai.get("is_admin"))
+                    rec = ai
+                title = U.sponsor_state(rec)["title"] if rec else ""
+                if title:
+                    m["title"] = title
             return self._json(200, {"messages": msgs})
         if path.startswith("/chat-file/"):
             if not user:
@@ -662,7 +688,9 @@ class Handler(BaseHTTPRequestHandler):
             upstream = "/" if path in ("/chat", "/chat/") else path
             if parsed.query:
                 upstream += "?" + parsed.query
-            return self._proxy(cfg["upstream"]["chat"], upstream)
+            if not power.ensure_ready():
+                return self._send(503, "服务正在唤醒，请稍后重试", "text/plain; charset=utf-8")
+            return self._proxy(power.humanaize_url() or cfg["upstream"]["chat"], upstream)
 
         return self._send(404, "Not found", "text/plain; charset=utf-8")
 
@@ -852,6 +880,9 @@ class Handler(BaseHTTPRequestHandler):
                 R.trigger_ai(text, user.get("username", "成员"), mode="mention")
             elif R.choose_ambient(text):
                 R.trigger_ai(text, user.get("username", "成员"), mode="ambient")
+            title = U.sponsor_state(user)["title"]
+            if title:
+                msg["title"] = title
             return self._json(200, {"message": msg})
 
         if path == "/chat-api/ai":
@@ -952,6 +983,34 @@ class Handler(BaseHTTPRequestHandler):
                 C.save_config(cfg)
                 return self._redirect(f"/admin?tab=account&ok={quote('密码已更新')}")
 
+            if path == "/admin/user-sponsor":
+                try:
+                    uid = int(form.get("uid"))
+                    tier = int(form.get("tier", "0"))
+                except (TypeError, ValueError):
+                    uid, tier = 0, 0
+                try:
+                    days = int(form.get("days", "30"))
+                except (TypeError, ValueError):
+                    days = 30
+                if tier not in (0, 5, 10) or not U.get(uid):
+                    msg = "赞助设置无效"
+                else:
+                    U.set_sponsor(uid, tier, days=days,
+                                  title=form.get("title", ""), source="manual")
+                    msg = {0: "已取消赞助", 5: "已设为咖啡赞助者", 10: "已设为星夜赞助者"}[tier]
+                return self._redirect(f"/admin?tab=users&ok={quote(msg)}")
+
+            if path == "/admin/sponsor-config":
+                cfg["afdian_user_id"] = form.get("afdian_user_id", "").strip()
+                new_token = form.get("afdian_token", "").strip()
+                if new_token:
+                    cfg["afdian_token"] = new_token
+                if form.get("clear_token") == "1":
+                    cfg["afdian_token"] = ""
+                C.save_config(cfg)
+                return self._redirect(f"/admin?tab=sponsor&ok={quote('爱发电配置已保存')}")
+
             if path == "/admin/user-role":
                 try:
                     uid = int(form.get("uid"))
@@ -999,7 +1058,9 @@ class Handler(BaseHTTPRequestHandler):
             upstream = "/" if path == "/chat" else path
             if parsed.query:
                 upstream += "?" + parsed.query
-            return self._proxy(cfg["upstream"]["chat"], upstream)
+            if not power.ensure_ready():
+                return self._json(503, {"error": "服务正在唤醒，请稍后重试"})
+            return self._proxy(power.humanaize_url() or cfg["upstream"]["chat"], upstream)
         return self._json(404, {"error": "Not found"})
 
     # ---------- DELETE / PUT / PATCH（云盘与 Humanaize 都需要） ----------
@@ -1034,18 +1095,52 @@ class Handler(BaseHTTPRequestHandler):
             upstream = path
             if parsed.query:
                 upstream += "?" + parsed.query
-            return self._proxy(cfg["upstream"]["chat"], upstream)
+            if not power.ensure_ready():
+                return self._json(503, {"error": "服务正在唤醒，请稍后重试"})
+            return self._proxy(power.humanaize_url() or cfg["upstream"]["chat"], upstream)
         return self._json(404, {"error": "Not found"})
 
     def _proxy_cloud(self, cfg, user, path):
         base = cfg["upstream"]["cloud"]
+        uid = (user or {}).get("id")
+        if user and not user.get("is_admin") and self.command in ("POST", "PUT", "PATCH"):
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            allowed, used, quota = U.quota_allow(user, length)
+            if not allowed:
+                msg = (f"云盘空间不足：已用 {_fmt_bytes(used)} / 上限 {_fmt_bytes(quota)}。"
+                       f"在爱发电赞助 ￥10/月 可扩容到 2GB。")
+                return self._json(507, {"error": msg, "used": used, "quota": quota})
         tok = fb_token_for(base, user, cfg)
-        return self._proxy(base, path, cloud=True, token=tok,
-                           token_factory=lambda force: fb_token_for(base, user, cfg, force))
+        banner = ""
+        if user and not user.get("is_admin"):
+            used = U.usage_bytes(uid)
+            quota = U.quota_for(user)
+            state = U.sponsor_state(user)
+            tier = f" · {_escape(state['title'])}" if state.get("title") else ""
+            pct = min(100, int(used * 100 / quota)) if quota else 0
+            banner = (
+                '<div id="hzQuota" style="position:fixed;right:16px;bottom:16px;z-index:2147483000;'
+                'background:rgba(14,17,28,.92);color:#dfe3ff;border:1px solid rgba(167,178,255,.28);'
+                'border-radius:12px;padding:9px 13px;font:12px/1.6 -apple-system,BlinkMacSystemFont,'
+                "'Segoe UI',sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(10px)\">"
+                f'云盘 <b style="color:#fff">{_fmt_bytes(used)}</b> / {_fmt_bytes(quota)}{tier}'
+                f'<div style="height:5px;border-radius:9px;background:rgba(255,255,255,.13);margin:6px 0 4px;'
+                f'overflow:hidden"><div style="height:100%;width:{pct}%;background:linear-gradient(90deg,#7c8bff,#b78bff)"></div></div>'
+                '<a href="/settings" style="color:#a9b4ff;text-decoration:none">查看赞助与扩容 &gt;</a></div>'
+            )
+        resp = self._proxy(base, path, cloud=True, token=tok,
+                           token_factory=lambda force: fb_token_for(base, user, cfg, force),
+                           extra_html=banner)
+        if self.command in ("POST", "PUT", "PATCH", "DELETE"):
+            U.invalidate_usage(uid)
+        return resp
 
     # ---------- 反向代理 ----------
     def _proxy(self, base: str, path: str, cloud: bool = False,
-               token: str = "", token_factory=None):
+               token: str = "", token_factory=None, extra_html: str = ""):
         u = urlsplit(base)
         try:
             headers = {}
@@ -1098,16 +1193,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
             self.end_headers()
 
-            # 云盘页面：把服务端签发的 JWT 写入 localStorage，跳过 FileBrowser 二次登录
-            if cloud and is_html and tok:
+            # 云盘页面：注入 JWT（跳过二次登录）与配额浮层
+            if cloud and is_html and (tok or extra_html):
                 raw = resp.read()
                 html = raw.decode("utf-8", "replace")
-                snippet = ('<script>try{localStorage.setItem("jwt",%s)}catch(e){}</script>'
-                           % json.dumps(tok))
-                if "<head>" in html:
-                    html = html.replace("<head>", "<head>" + snippet, 1)
-                else:
-                    html = snippet + html
+                if tok:
+                    snippet = ('<script>try{localStorage.setItem("jwt",%s)}catch(e){}</script>'
+                               % json.dumps(tok))
+                    if "<head>" in html:
+                        html = html.replace("<head>", "<head>" + snippet, 1)
+                    else:
+                        html = snippet + html
+                if extra_html:
+                    if "</body>" in html:
+                        html = html.replace("</body>", extra_html + "</body>", 1)
+                    else:
+                        html += extra_html
                 self.wfile.write(html.encode("utf-8"))
                 self.wfile.flush()
                 conn.close()
@@ -1182,6 +1283,7 @@ def main():
             "4. 主办方保留最终解释权。\n"
         )
     power.start()
+    afdian.start()
     httpd = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)
     httpd.daemon_threads = True
     print(f"[portal] listening on {LISTEN_HOST}:{LISTEN_PORT}", flush=True)

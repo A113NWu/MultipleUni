@@ -7,6 +7,7 @@ Wants=network-online.target homeserver-files.service homeserver-humanaize.servic
 Type=simple
 WorkingDirectory=/home/allenwu/homeserver
 Environment=PORTAL_PORT=8081
+Environment=IDLE_SUSPEND_SECONDS=300
 ExecStart=/usr/bin/python3 /home/allenwu/homeserver/portal/app.py
 Restart=always
 RestartSec=4
