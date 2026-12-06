@@ -784,7 +784,15 @@ class Handler(BaseHTTPRequestHandler):
             if not rec:
                 return self._send(404, "用户不存在", "text/plain; charset=utf-8")
             works = [e for e in K.entries() if e.get("uid") == uid]
-            return self._send(200, ui.profile_page(cfg, user, rec, works))
+            viewer_uid = user.get("id") if user else None
+            is_following = (viewer_uid is not None
+                            and rec.get("id") in S.following(viewer_uid))
+            return self._send(200, ui.profile_page(
+                cfg, user, rec, works,
+                is_following=is_following,
+                followers=S.followers_count(rec.get("id")),
+                following_n=len(S.following(rec.get("id"))),
+                social_counts=S.counts(rec.get("id"))))
 
         # 云盘
         if path in ("/files/login", "/files/login/"):

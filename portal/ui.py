@@ -417,6 +417,9 @@ CSS += r"""
 .post.followed{border-color:rgba(169,180,255,.36);box-shadow:0 0 0 1px rgba(169,180,255,.08)}
 .post-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .post-head .who{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.who-name:hover,.comment .cname:hover{text-decoration:underline;color:#c3caff}
+.post-head a.uav,.comment a.uav{text-decoration:none}
+.post-head a.uav:hover{box-shadow:0 0 0 2px rgba(169,180,255,.35)}
 .post-head .time{color:var(--muted);font-size:11.5px;margin-left:auto;white-space:nowrap}
 .post-head .uav{width:34px;height:34px;font-size:14px;border-radius:11px;flex:none}
 .post-body{font-size:14.5px;color:#dcdce3;margin:2px 0 4px;word-break:break-word}
@@ -1019,10 +1022,14 @@ if(file) file.onchange=function(){{
     return layout("个人设置", body, cfg, user, "")
 
 
-def profile_page(cfg: dict, viewer: dict, rec: dict, works) -> str:
+def profile_page(cfg: dict, viewer: dict, rec: dict, works,
+                 is_following: bool = False, followers: int = 0,
+                 following_n: int = 0, social_counts=None) -> str:
     name = escape(rec.get("username", "用户"))
     sig = escape(rec.get("signature") or "这个人很神秘，还没有留下签名。")
     role = "管理员" if rec.get("is_admin") else "成员"
+    if rec.get("system"):
+        role = "AI 成员 · 管理员"
     sp = _sponsor_brief(rec)
     if sp.get("title"):
         role += " · " + sp["title"]
@@ -1041,6 +1048,16 @@ def profile_page(cfg: dict, viewer: dict, rec: dict, works) -> str:
         cards.append('<div class="panel muted">还没有上传作品。</div>')
     self_link = ('<a class="btn ghost" href="/settings">编辑我的资料</a>' if viewer and viewer.get("id") == rec.get("id")
                  else "")
+    follow_btn = ""
+    if rec.get("id") is not None and (not viewer or viewer.get("id") != rec.get("id")):
+        if viewer:
+            on = " on" if is_following else ""
+            follow_btn = (f'<button class="follow-btn{on}" type="button" data-follow="{rec.get("id")}" '
+                          f'data-on="{1 if is_following else 0}">'
+                          f'{"已关注" if is_following else "关注"}</button>')
+        else:
+            follow_btn = f'<a class="follow-btn" href="/login?next=/user/{rec.get("id")}">登录后关注</a>'
+    social_counts = social_counts or {}
     body = f"""<main class="wrap">
   <section class="panel" style="margin-top:20px">
     <div class="profile-head">
@@ -1050,19 +1067,24 @@ def profile_page(cfg: dict, viewer: dict, rec: dict, works) -> str:
         <div class="profile-sig">{sig}</div>
         <div class="profile-meta">
           <div class="kv"><span>加入时间</span><b>{joined or '—'}</b></div>
+          <div class="kv"><span>动态</span><b>{social_counts.get('posts', 0)}</b></div>
+          <div class="kv"><span>关注</span><b>{following_n}</b></div>
+          <div class="kv"><span>粉丝</span><b>{followers}</b></div>
+          <div class="kv"><span>获赞</span><b>{social_counts.get('likes', 0)}</b></div>
           <div class="kv"><span>上传作品</span><b>{len(works)}</b></div>
           <div class="kv"><span>获得票数</span><b>{total_votes}</b></div>
         </div>
       </div>
-      <div class="spacer"></div>{self_link}
+      <div class="spacer"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">{follow_btn}{self_link}</div>
     </div>
   </section>
   <section class="chapter">
     <div class="sec-head"><div><span class="sec-kicker">WORKS</span><h2>TA 的作品</h2></div><span class="sec-line"></span></div>
     <div class="works-grid">{''.join(cards)}</div>
   </section>
-  <footer class="site"><span>个人主页</span><span><a href="/contest">铁路摄影大赛</a> · <a href="/chat-room">返回聊天室</a></span></footer>
-</main>"""
+  <footer class="site"><span>个人主页</span><span><a href="/social">社交动态</a> · <a href="/activities">活动中心</a> · <a href="/chat-room">聊天室</a></span></footer>
+</main>{SOCIAL_JS}"""
     return layout(f"{rec.get('username', '用户')} 的主页", body, cfg, viewer, "")
 
 
@@ -1816,9 +1838,15 @@ def _media_html(media):
 def _post_html(post, viewer, mobile=False):
     who = escape(post.get("username", "成员"))
     uid = post.get("uid")
-    av = (f'<span class="uav"><img src="/avatar/{escape(post.get("avatar", ""))}" alt=""></span>'
-          if post.get("avatar") else
-          f'<span class="uav">{escape((post.get("username") or "?")[:1].upper())}</span>')
+
+    def _av(avatar, name, user_id):
+        inner = (f'<img src="/avatar/{escape(avatar)}" alt="">' if avatar
+                 else escape((name or "?")[:1].upper()))
+        if user_id is not None:
+            return f'<a class="uav" href="/user/{user_id}">{inner}</a>'
+        return f'<span class="uav">{inner}</span>'
+
+    av = _av(post.get("avatar", ""), post.get("username", ""), uid)
     name = (f'<a class="who-name" href="/user/{uid}">{who}</a>' if uid is not None else f'<span>{who}</span>')
     if post.get("is_ai"):
         name += '<span class="badge ai">AI</span><span class="badge admin">管理员</span>'
@@ -1836,13 +1864,13 @@ def _post_html(post, viewer, mobile=False):
         del_btn = f'<button class="act-btn" type="button" data-delpost="{post["id"]}">删除</button>'
     comments = ""
     for c in post.get("comments", []):
-        cav = (f'<span class="uav"><img src="/avatar/{escape(c.get("avatar", ""))}" alt=""></span>'
-               if c.get("avatar") else
-               f'<span class="uav">{escape((c.get("username") or "?")[:1].upper())}</span>')
+        cav = _av(c.get("avatar", ""), c.get("username", ""), c.get("uid"))
         cdel = ""
         if viewer and (c.get("mine") or viewer.get("is_admin")):
             cdel = (f'<button class="cdel" type="button" data-delc="{post["id"]}:{c["id"]}">删除</button>')
-        comments += (f'<div class="comment">{cav}<div><span class="cname">{escape(c.get("username", ""))}</span>'
+        cname = (f'<a class="cname" href="/user/{c["uid"]}">{escape(c.get("username", ""))}</a>'
+                 if c.get("uid") is not None else f'<span class="cname">{escape(c.get("username", ""))}</span>')
+        comments += (f'<div class="comment">{cav}<div>{cname}'
                      f'<span class="cbody">{C.render_markdown(c.get("md", ""))}</span>'
                      f'<span class="ctime">{_rel_time(c.get("created"))}</span>{cdel}</div></div>')
     comment_form = ""
