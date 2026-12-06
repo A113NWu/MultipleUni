@@ -24,7 +24,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      # ubuntu-latest 已预装 Android SDK；setup-android v3 的 tools 包在新镜像上会失败
+      - name: Check Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms"
+          ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools"
 
       - uses: gradle/actions/setup-gradle@v3
         with:
