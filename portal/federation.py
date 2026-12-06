@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """MultipleUni 去中心化联邦。
 
-每台服务器是一个独立节点：网盘和聊天室留在本地，只有“联邦大厅”的消息
-通过邀请建立的双向连接在节点之间转发。没有中心服务器，也不依赖公网域名。
+每台服务器是一个独立节点：网盘和聊天室数据留在本地。聊天室里的消息会通过
+联邦转发给其他节点；节点之间用邀请建立双向连接，并根据实测延迟选择最快的
+服务器作为下一跳转发节点，没有中心服务器。
 """
 
 import base64
@@ -17,18 +18,21 @@ import urllib.error
 import urllib.request
 import uuid
 
+import chatroom as R
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FED_DIR = os.path.join(ROOT, "data", "federation")
 IDENTITY_PATH = os.path.join(FED_DIR, "identity.json")
 PEERS_PATH = os.path.join(FED_DIR, "peers.json")
 INVITES_PATH = os.path.join(FED_DIR, "invites.json")
-MESSAGES_PATH = os.path.join(FED_DIR, "messages.json")
 
-MAX_MESSAGES = 2000
 MAX_TEXT = 2000
 INVITE_TTL = 7 * 86400
 ONLINE_SECONDS = 120
+DEFAULT_LATENCY = 9999
 _lock = threading.RLock()
+_forwarded = set()
+_forwarded_lock = threading.Lock()
 
 
 def _load(path, default):
@@ -97,6 +101,14 @@ def _save_peers(data):
     _save(PEERS_PATH, data)
 
 
+def _online(peer, now=None):
+    now = int(now or time.time())
+    try:
+        return bool(peer.get("last_seen") and now - int(peer["last_seen"]) < ONLINE_SECONDS)
+    except (TypeError, ValueError):
+        return False
+
+
 def public_peers():
     now = int(time.time())
     out = []
@@ -107,9 +119,11 @@ def public_peers():
             "url": p.get("url"),
             "added": p.get("added"),
             "last_seen": p.get("last_seen", 0),
-            "online": bool(p.get("last_seen") and now - int(p["last_seen"]) < ONLINE_SECONDS),
+            "online": _online(p, now),
+            "latency_ms": p.get("latency_ms"),
         })
-    out.sort(key=lambda x: (not x["online"], x["name"].lower()))
+    out.sort(key=lambda x: (not x["online"], x.get("latency_ms") or DEFAULT_LATENCY,
+                            (x["name"] or "").lower()))
     return out
 
 
@@ -137,6 +151,40 @@ def touch_peer(node_id):
                 p["last_seen"] = int(time.time())
                 _save_peers(data)
                 return
+
+
+def _update_latency(node_id, latency_ms):
+    """指数移动平均，避免单次抖动影响转发节点选择。"""
+    with _lock:
+        data = _peers()
+        for p in data.get("peers", []):
+            if p.get("id") != node_id:
+                continue
+            try:
+                old = int(p.get("latency_ms"))
+            except (TypeError, ValueError):
+                old = None
+            p["latency_ms"] = int(latency_ms if old is None else old * 0.6 + latency_ms * 0.4)
+            p["last_seen"] = int(time.time())
+            _save_peers(data)
+            return
+
+
+def _ordered_peers(exclude=None, path=None):
+    """按在线状态与实测延迟排序，最快的节点排前面。"""
+    blocked = set(path or [])
+    now = int(time.time())
+    peers = []
+    for p in _peers().get("peers", []):
+        if p.get("id") in blocked or p.get("id") == exclude:
+            continue
+        peers.append(dict(p))
+    peers.sort(key=lambda p: (
+        0 if _online(p, now) else 1,
+        int(p.get("latency_ms") or DEFAULT_LATENCY),
+        -int(p.get("last_seen") or 0),
+    ))
+    return peers
 
 
 def delete_peer(node_id):
@@ -229,6 +277,7 @@ def accept_join(cfg, token, payload, base_url):
         "secret": secret,
         "added": now,
         "last_seen": now,
+        "latency_ms": None,
     }
     with _lock:
         peers = _peers()
@@ -277,6 +326,7 @@ def join(cfg, token, my_url):
         "secret": secret,
         "added": now,
         "last_seen": now,
+        "latency_ms": None,
     }
     with _lock:
         peers = _peers()
@@ -286,147 +336,172 @@ def join(cfg, token, my_url):
     return {"peer": {k: v for k, v in peer.items() if k != "secret"}}
 
 
-# ---------------- 联邦聊天消息 ----------------
-
-def _load_messages():
-    return _load(MESSAGES_PATH, {"messages": []})
-
-
-def messages_since(since_id=0):
-    try:
-        since_id = int(since_id or 0)
-    except (TypeError, ValueError):
-        since_id = 0
-    with _lock:
-        msgs = _load_messages().get("messages", [])
-    return [m for m in msgs if int(m.get("id") or 0) > since_id]
-
-
-def _append(messages):
-    """按 origin_id 去重追加，返回真正新增的消息。"""
-    with _lock:
-        data = _load_messages()
-        existing = {m.get("origin_id") for m in data.get("messages", [])}
-        next_id = max([int(m.get("id") or 0) for m in data.get("messages", [])] + [0]) + 1
-        added = []
-        for raw in messages:
-            oid = str(raw.get("origin_id") or "")
-            text = str(raw.get("text") or "")[:MAX_TEXT]
-            if not oid or oid in existing or not text:
-                continue
-            msg = {
-                "id": next_id,
-                "origin_id": oid,
-                "origin_node": str(raw.get("origin_node") or "")[:32],
-                "origin_name": str(raw.get("origin_name") or "")[:64],
-                "name": str(raw.get("name") or "成员")[:64],
-                "text": text,
-                "ts": int(raw.get("ts") or time.time()),
-            }
-            data.setdefault("messages", []).append(msg)
-            existing.add(oid)
-            added.append(msg)
-            next_id += 1
-        if added:
-            data["messages"] = data["messages"][-MAX_MESSAGES:]
-            _save(MESSAGES_PATH, data)
-        return added
-
-
-def add_local(cfg, user, text):
-    text = str(text or "").strip()[:MAX_TEXT]
-    if not text:
-        raise ValueError("消息为空")
-    ident = identity(cfg)
-    msg = {
-        "origin_id": f"{ident['id']}:{uuid.uuid4().hex}",
-        "origin_node": ident["id"],
-        "origin_name": ident.get("name") or "MultipleUni",
-        "name": str((user or {}).get("username") or "成员")[:64],
-        "text": text,
-        "ts": int(time.time()),
-    }
-    added = _append([msg])
-    if added:
-        broadcast(added)
-        return added[0]
-    raise ValueError("消息未写入")
-
-
-def ingest(peer, messages):
-    """接收并去重；返回新增消息，供继续转发。"""
-    if not isinstance(messages, list):
-        return []
-    safe = []
-    for m in messages[:200]:
-        if isinstance(m, dict):
-            safe.append(m)
-    added = _append(safe)
-    if added:
-        touch_peer((peer or {}).get("id"))
-    return added
-
-
-def _push_peer(peer, messages):
-    try:
-        _post(peer["url"], "/federation/v1/push", {"messages": messages}, headers={
-            "X-Node-Id": _identity_id(),
-            "X-Node-Secret": peer.get("secret", ""),
-        }, timeout=12)
-        touch_peer(peer.get("id"))
-    except Exception:
-        pass
-
+# ---------------- 聊天室与低延迟转发 ----------------
 
 def _identity_id():
     return _load(IDENTITY_PATH, {}).get("id") or ""
 
 
-def broadcast(messages, exclude=None):
-    """异步把消息推给所有直连节点，实现多跳转发。"""
-    if not messages:
+def _envelope(msg, relay="", path=None):
+    return {
+        "origin_id": str(msg.get("origin_id") or ""),
+        "origin_node": str(msg.get("origin_node") or "")[:32],
+        "origin_name": str(msg.get("origin_name") or "")[:64],
+        "name": str(msg.get("name") or "成员")[:64],
+        "text": str(msg.get("text") or "")[:MAX_TEXT],
+        "ts": int(msg.get("ts") or time.time()),
+        "relay": str(relay or ""),
+        "path": list(path or []),
+    }
+
+
+def federated_messages(since_id=0):
+    """聊天室中带联邦来源的消息（含本机用户发出的消息）。"""
+    return [m for m in R.messages_since(since_id) if m.get("origin_id")]
+
+
+def messages_since(since_id=0):
+    return federated_messages(since_id)
+
+
+def send_chat(cfg, user, text):
+    """把聊天室消息写入本地，并交给最快的联邦节点转发。"""
+    text = str(text or "").strip()[:MAX_TEXT]
+    if not text:
+        raise ValueError("消息为空")
+    ident = identity(cfg)
+    oid = f"{ident['id']}:{uuid.uuid4().hex}"
+    role = "admin" if (user or {}).get("is_admin") else "member"
+    msg = R.add_message(
+        (user or {}).get("username") or "成员", role, text,
+        uid=(user or {}).get("id"), avatar=(user or {}).get("avatar") or "",
+        scope="federation", origin_id=oid,
+        origin_node=ident["id"], origin_name=ident.get("name") or "MultipleUni",
+    )
+    threading.Thread(target=broadcast, args=(cfg, msg), daemon=True).start()
+    return msg
+
+
+def _push_peer(peer, messages):
+    t0 = time.monotonic()
+    try:
+        _post(peer["url"], "/federation/v1/push", {"messages": messages}, headers={
+            "X-Node-Id": _identity_id(),
+            "X-Node-Secret": peer.get("secret", ""),
+        }, timeout=12)
+        _update_latency(peer.get("id"), max(1, int((time.monotonic() - t0) * 1000)))
+        return True
+    except Exception:
+        return False
+
+
+def broadcast(cfg, msg, exclude=None, path=None):
+    """选最快节点作为主转发节点；其余直连节点只收不发，避免重复风暴。
+
+    如果最快的节点不可达，自动尝试下一快的节点。
+    """
+    if not (cfg.get("federation") or {}).get("enabled", True):
         return
-    peers = [p for p in _peers().get("peers", []) if p.get("id") != exclude]
+    me = identity(cfg)["id"]
+    path = list(path or [])
+    peers = _ordered_peers(exclude=exclude, path=path)
+    if not peers:
+        return
+
+    relay = None
     for peer in peers:
-        threading.Thread(target=_push_peer, args=(peer, messages), daemon=True).start()
+        if _push_peer(peer, [_envelope(msg, relay=peer["id"], path=path)]):
+            relay = peer
+            break
+    if not relay:
+        return
+
+    for peer in peers:
+        if peer["id"] == relay["id"]:
+            continue
+        threading.Thread(
+            target=_push_peer,
+            args=(peer, [_envelope(msg, relay=relay["id"], path=path)]),
+            daemon=True,
+        ).start()
 
 
-def sync_peer(peer):
+def ingest(cfg, peer, messages):
+    """接收联邦消息；只有被指定为 relay 的节点才继续向下一跳转发。"""
+    me = identity(cfg)["id"]
+    added = []
+    for raw in (messages or [])[:200]:
+        if not isinstance(raw, dict):
+            continue
+        origin_id = str(raw.get("origin_id") or "")
+        msg, created = R.add_federated(
+            origin_id, raw.get("name"), raw.get("text"), raw.get("ts"),
+            raw.get("origin_node"), raw.get("origin_name"),
+        )
+        if created and msg:
+            added.append((msg, raw))
+        if not msg or str(raw.get("relay") or "") != me:
+            continue
+        # 即使消息已从其他路径到达，只要本次被指定为 relay，仍然继续转发一次。
+        key = (origin_id, me)
+        with _forwarded_lock:
+            if key in _forwarded:
+                continue
+            if len(_forwarded) > 5000:
+                _forwarded.clear()
+            _forwarded.add(key)
+        next_path = list(raw.get("path") or []) + [(peer or {}).get("id")]
+        threading.Thread(
+            target=broadcast,
+            args=(cfg, msg),
+            kwargs={"exclude": (peer or {}).get("id"), "path": next_path},
+            daemon=True,
+        ).start()
+    if added:
+        touch_peer((peer or {}).get("id"))
+    return [m for m, _ in added]
+
+
+def sync_payload():
+    return [_envelope(m) for m in federated_messages(0)[-300:]]
+
+
+def sync_peer(cfg, peer):
     try:
         result = _post(peer["url"], "/federation/v1/sync", {}, headers={
             "X-Node-Id": _identity_id(),
             "X-Node-Secret": peer.get("secret", ""),
         }, timeout=20)
-        added = ingest(peer, result.get("messages") or [])
+        added = ingest(cfg, peer, result.get("messages") or [])
         if added:
-            # 同步来的历史消息不再广播，避免全网红包风暴
             touch_peer(peer.get("id"))
         return len(added)
     except Exception:
         return 0
 
 
-def sync_all():
+def sync_all(cfg):
     total = 0
     for peer in _peers().get("peers", []):
-        total += sync_peer(peer)
+        total += sync_peer(cfg, peer)
     return total
 
 
 def ping_peer(peer):
+    t0 = time.monotonic()
     try:
         _post(peer["url"], "/federation/v1/ping", {}, headers={
             "X-Node-Id": _identity_id(),
             "X-Node-Secret": peer.get("secret", ""),
         }, timeout=8)
-        touch_peer(peer.get("id"))
+        _update_latency(peer.get("id"), max(1, int((time.monotonic() - t0) * 1000)))
         return True
     except Exception:
         return False
 
 
-def heartbeat_loop(cfg_loader, interval=60):
-    """周期性探活，让联邦页面能区分在线/离线节点。"""
+def heartbeat_loop(cfg_loader, interval=30):
+    """周期性探活并更新到各节点的延迟，用于选择最快转发节点。"""
     while True:
         try:
             cfg = cfg_loader() or {}
@@ -441,6 +516,16 @@ def heartbeat_loop(cfg_loader, interval=60):
 def status(cfg, base_url=""):
     ident = identity(cfg)
     peers = public_peers()
+    ordered = _ordered_peers()
+    relay = None
+    if ordered:
+        best = ordered[0]
+        relay = {
+            "id": best.get("id"),
+            "name": best.get("name") or best.get("id"),
+            "url": best.get("url"),
+            "latency_ms": best.get("latency_ms"),
+        }
     return {
         "enabled": bool((cfg.get("federation") or {}).get("enabled", True)),
         "node": {
@@ -450,5 +535,6 @@ def status(cfg, base_url=""):
         },
         "peers": peers,
         "peer_count": len(peers),
-        "message_count": len(_load_messages().get("messages", [])),
+        "relay": relay,
+        "message_count": len(federated_messages(0)),
     }

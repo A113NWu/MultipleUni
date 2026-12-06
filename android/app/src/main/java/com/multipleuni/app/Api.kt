@@ -169,11 +169,6 @@ class ApiClient(private val prefs: SharedPreferences) {
 
     fun fedStatus(): JSONObject = get("/federation-api/status")
 
-    fun fedMessages(since: Long): JSONObject = get("/federation-api/messages?since=$since")
-
-    fun fedSend(text: String): JSONObject =
-        post("/federation-api/chat", JSONObject().put("text", text))
-
     fun fedInvite(): JSONObject = post("/federation-api/invite", JSONObject())
 
     fun fedJoin(token: String): JSONObject =

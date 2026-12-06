@@ -19,7 +19,7 @@ UPLOAD_DIR = os.path.join(CHAT_DIR, "uploads")
 STORE = os.path.join(CHAT_DIR, "room.json")
 LLAMA_URL = "http://127.0.0.1:9931/completion"
 
-MAX_MESSAGES = 800
+MAX_MESSAGES = 1200
 MAX_UPLOAD = 25 * 1024 * 1024
 _lock = threading.Lock()
 
@@ -56,7 +56,8 @@ def messages_since(since_id: int = 0):
 
 
 def add_message(name: str, role: str, text: str, mtype: str = "text", file: dict = None,
-                uid=None, avatar: str = ""):
+                uid=None, avatar: str = "", scope: str = "local", origin_id: str = "",
+                origin_node: str = "", origin_name: str = ""):
     with _lock:
         data = _load()
         mid = int(data.get("next_id", 1))
@@ -70,14 +71,61 @@ def add_message(name: str, role: str, text: str, mtype: str = "text", file: dict
             "text": text or "",
             "uid": uid,
             "avatar": avatar or "",
+            "scope": scope,         # local / federation
         }
         if file:
             msg["file"] = file
+        if origin_id:
+            msg["origin_id"] = origin_id
+        if origin_node:
+            msg["origin_node"] = origin_node
+        if origin_name:
+            msg["origin_name"] = origin_name
         data.setdefault("messages", []).append(msg)
         if len(data["messages"]) > MAX_MESSAGES:
             data["messages"] = data["messages"][-MAX_MESSAGES:]
         _save(data)
     return msg
+
+
+def add_federated(origin_id: str, name: str, text: str, ts=None,
+                  origin_node: str = "", origin_name: str = ""):
+    """写入一条联邦消息；按 origin_id 去重。返回 (消息, 是否新增)。"""
+    origin_id = str(origin_id or "")[:80]
+    text = str(text or "").strip()[:4000]
+    if not origin_id or not text:
+        return None, False
+    with _lock:
+        data = _load()
+        for m in data.get("messages", []):
+            if m.get("origin_id") == origin_id:
+                return dict(m), False
+        mid = int(data.get("next_id", 1))
+        data["next_id"] = mid + 1
+        try:
+            stamp = int(ts or time.time())
+        except (TypeError, ValueError):
+            stamp = int(time.time())
+        msg = {
+            "id": mid,
+            "ts": stamp,
+            "name": str(name or "成员")[:64],
+            "role": "member",
+            "type": "text",
+            "text": text,
+            "uid": None,
+            "avatar": "",
+            "scope": "federation",
+            "remote": True,
+            "origin_id": origin_id,
+            "origin_node": str(origin_node or "")[:32],
+            "origin_name": str(origin_name or "")[:64],
+        }
+        data.setdefault("messages", []).append(msg)
+        if len(data["messages"]) > MAX_MESSAGES:
+            data["messages"] = data["messages"][-MAX_MESSAGES:]
+        _save(data)
+        return msg, True
 
 
 def delete_message(mid: int):

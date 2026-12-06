@@ -846,7 +846,9 @@ class Handler(BaseHTTPRequestHandler):
             for m in msgs:
                 rec = None
                 if m.get("uid") is None:
-                    rec = ai if m.get("role") == "ai" else U.find(m.get("name", ""))
+                    # 联邦消息不套用本机同名用户，保留来源节点信息
+                    if m.get("scope") != "federation":
+                        rec = ai if m.get("role") == "ai" else U.find(m.get("name", ""))
                     if rec:
                         m["uid"] = rec.get("id")
                         m["avatar"] = rec.get("avatar", "")
@@ -966,12 +968,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True, "node_id": FED.identity(cfg)["id"]})
             if path == "/federation/v1/push":
                 payload = _json_body(self)
-                added = FED.ingest(peer, payload.get("messages") or [])
-                if added:
-                    FED.broadcast(added, exclude=peer.get("id"))
+                added = FED.ingest(cfg, peer, payload.get("messages") or [])
                 return self._json(200, {"ok": True, "added": len(added)})
             if path == "/federation/v1/sync":
-                return self._json(200, {"messages": FED.messages_since(0)[-300:]})
+                return self._json(200, {"messages": FED.sync_payload()})
             return self._json(404, {"error": "Not found"})
 
         # 登录
@@ -1245,9 +1245,14 @@ class Handler(BaseHTTPRequestHandler):
                         "mime": str(file.get("mime") or "application/octet-stream")}
             if not text and not file:
                 return self._json(400, {"error": "empty"})
-            role = "admin" if user.get("is_admin") else "member"
-            msg = R.add_message(user.get("username", "成员"), role, text, mtype, file,
-                                uid=user.get("id"), avatar=user.get("avatar", ""))
+            fed = bool((cfg.get("federation") or {}).get("enabled", True))
+            if fed and text and not file:
+                # 联邦聊天已并入聊天室：文字消息写入本地并交给最快节点转发
+                msg = FED.send_chat(cfg, user, text)
+            else:
+                role = "admin" if user.get("is_admin") else "member"
+                msg = R.add_message(user.get("username", "成员"), role, text, mtype, file,
+                                    uid=user.get("id"), avatar=user.get("avatar", ""))
             if R.wants_ai(text):
                 R.trigger_ai(text, user.get("username", "成员"), mode="mention")
             elif R.choose_ambient(text):
@@ -1339,7 +1344,7 @@ class Handler(BaseHTTPRequestHandler):
             payload = _json_body(self)
             if path == "/federation-api/chat":
                 try:
-                    msg = FED.add_local(cfg, user, payload.get("text") or "")
+                    msg = FED.send_chat(cfg, user, payload.get("text") or "")
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
                 return self._json(200, {"message": msg})
@@ -1357,10 +1362,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(400, {"error": str(exc)})
                 except Exception as exc:
                     return self._json(502, {"error": f"无法连接对方节点: {exc}"})
-                FED.sync_all()
+                FED.sync_all(cfg)
                 return self._json(200, result)
             if path == "/federation-api/sync":
-                return self._json(200, {"added": FED.sync_all()})
+                return self._json(200, {"added": FED.sync_all(cfg)})
             if path == "/federation-api/peer-delete":
                 if not user.get("is_admin"):
                     return self._json(403, {"error": "forbidden"})

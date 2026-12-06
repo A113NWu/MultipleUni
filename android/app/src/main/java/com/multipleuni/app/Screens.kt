@@ -89,7 +89,7 @@ fun MainScreen(
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                0 -> FederationScreen(api, me)
+                0 -> FederationScreen(api, me) { tab = 1 }
                 1 -> ChatScreen(api)
                 2 -> CloudScreen(api)
                 else -> ProfileScreen(api, me, onLogout, onChangeServer)
@@ -109,16 +109,12 @@ fun MainScreen(
 }
 
 @Composable
-fun FederationScreen(api: ApiClient, me: JSONObject) {
+fun FederationScreen(api: ApiClient, me: JSONObject, onOpenChat: () -> Unit) {
     val isAdmin = me.optBoolean("is_admin")
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val listState = rememberLazyListState()
 
     var status by remember { mutableStateOf<JSONObject?>(null) }
-    var messages by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var lastId by remember { mutableStateOf(0L) }
-    var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var showInvite by remember { mutableStateOf(false) }
@@ -126,70 +122,42 @@ fun FederationScreen(api: ApiClient, me: JSONObject) {
     var showJoin by remember { mutableStateOf(false) }
     var joinToken by remember { mutableStateOf("") }
 
-    fun merge(res: JSONObject) {
-        val arr = res.optJSONArray("messages") ?: return
-        if (arr.length() == 0) return
-        val added = ArrayList<JSONObject>()
-        for (i in 0 until arr.length()) {
-            val item = arr.optJSONObject(i) ?: continue
-            added.add(item)
-            val id = item.optLong("id", 0L)
-            if (id > lastId) lastId = id
-        }
-        if (added.isNotEmpty()) messages = (messages + added).takeLast(300)
-    }
-
     LaunchedEffect(Unit) {
         while (true) {
             try {
                 status = withContext(Dispatchers.IO) { api.fedStatus() }
-                merge(withContext(Dispatchers.IO) { api.fedMessages(lastId) })
                 error = ""
             } catch (e: java.util.concurrent.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 error = e.message ?: "联邦连接失败"
             }
-            delay(3500)
+            delay(8000)
         }
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
-    }
-
-    fun send() {
-        val text = input.trim()
-        if (text.isEmpty() || busy) return
-        busy = true
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) { api.fedSend(text) }
-                input = ""
-                merge(withContext(Dispatchers.IO) { api.fedMessages(lastId) })
-            } catch (e: Exception) {
-                error = e.message ?: "发送失败"
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
         val node = status?.optJSONObject("node")
         val peerCount = status?.optInt("peer_count", 0) ?: 0
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
                 .padding(14.dp)
         ) {
-            Text("联邦大厅", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text("联邦节点", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text(
                 "节点 ${node?.optString("name") ?: "读取中"} · ${node?.optString("id") ?: ""}",
                 color = TextMuted, fontSize = 11.sp
             )
+            val relay = status?.optJSONObject("relay")
             Text(
-                "已连接 $peerCount 台服务器",
+                "已连接 $peerCount 台服务器" +
+                    if (relay != null) " · 最快转发 ${relay.optString("name")}" +
+                        (relay.optLong("latency_ms", 0L).takeIf { it > 0 }?.let { "（${it}ms）" } ?: "")
+                    else "",
                 color = if (peerCount > 0) Ok else TextMuted, fontSize = 12.sp
             )
             val peers = status?.optJSONArray("peers") ?: JSONArray()
@@ -211,8 +179,10 @@ fun FederationScreen(api: ApiClient, me: JSONObject) {
                                     .background(if (p.optBoolean("online")) Ok else TextMuted)
                             )
                             Spacer(Modifier.width(6.dp))
+                            val latency = p.optLong("latency_ms", 0L)
                             Text(
-                                p.optString("name") + " · " + shortServer(p.optString("url")),
+                                p.optString("name") + " · " + shortServer(p.optString("url")) +
+                                    if (latency > 0) " · ${latency}ms" else "",
                                 color = TextMuted, fontSize = 11.sp
                             )
                         }
@@ -251,35 +221,32 @@ fun FederationScreen(api: ApiClient, me: JSONObject) {
                     scope.launch {
                         try {
                             withContext(Dispatchers.IO) { api.fedSync() }
-                            merge(withContext(Dispatchers.IO) { api.fedMessages(lastId) })
+                            status = withContext(Dispatchers.IO) { api.fedStatus() }
                         } catch (e: Exception) {
                             error = e.message ?: "同步失败"
                         }
                     }
                 }
             ) { Text("同步", fontSize = 12.sp) }
+            Button(onClick = onOpenChat) { Text("聊天室", fontSize = 12.sp) }
         }
 
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            items(messages) { msg -> MessageRow(msg, showOrigin = true) }
-        }
-
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Spacer(Modifier.height(14.dp))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
+                .padding(14.dp)
         ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text("对联邦里的所有人说点什么…", fontSize = 13.sp) },
-                modifier = Modifier.weight(1f),
-                maxLines = 3
+            Text("联邦聊天已合并", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "聊天室里的消息会自动发给联邦节点，远端消息也会显示在同一个聊天室，并标注来源服务器。",
+                color = TextMuted, fontSize = 12.sp
             )
-            Button(onClick = { send() }, enabled = !busy) {
-                Text("发送", fontSize = 13.sp)
-            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "转发规则：优先选择实测延迟最低的在线节点；如果不可达，自动换下一快的节点。",
+                color = TextMuted, fontSize = 12.sp
+            )
         }
     }
 
@@ -337,7 +304,6 @@ fun FederationScreen(api: ApiClient, me: JSONObject) {
                             showJoin = false
                             joinToken = ""
                             status = withContext(Dispatchers.IO) { api.fedStatus() }
-                            merge(withContext(Dispatchers.IO) { api.fedMessages(lastId) })
                         } catch (e: Exception) {
                             error = e.message ?: "加入失败"
                         } finally {
@@ -412,15 +378,15 @@ fun ChatScreen(api: ApiClient) {
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Text("本服务器聊天室", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text("只属于这台服务器，不会进入联邦大厅。", color = TextMuted, fontSize = 11.sp)
+        Text("聊天室", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text("本机与联邦消息都在这里；远端消息会标注来源服务器。", color = TextMuted, fontSize = 11.sp)
         if (error.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(error, color = Color(0xFFFF8A8A), fontSize = 11.sp)
         }
         Spacer(Modifier.height(8.dp))
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            items(messages) { msg -> MessageRow(msg, showOrigin = false) }
+            items(messages) { msg -> MessageRow(msg, showOrigin = true) }
         }
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -454,10 +420,10 @@ private fun MessageRow(msg: JSONObject, showOrigin: Boolean) {
                 msg.optString("name", "成员"),
                 color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
             )
-            if (showOrigin) {
+            if (showOrigin && msg.optBoolean("remote")) {
                 Text(
-                    " · " + msg.optString("origin_name", "本机"),
-                    color = TextMuted, fontSize = 10.sp
+                    " · 联邦 " + msg.optString("origin_name", "远端"),
+                    color = Color(0xFF9FC7FF), fontSize = 10.sp
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -704,6 +670,14 @@ fun ProfileScreen(
                 "已连接 ${federation?.optInt("peer_count", 0) ?: 0} 台服务器",
                 color = TextMuted, fontSize = 12.sp
             )
+            val relay = federation?.optJSONObject("relay")
+            if (relay != null) {
+                val ms = relay.optLong("latency_ms", 0L)
+                Text(
+                    "最快转发：${relay.optString("name")}" + if (ms > 0) "（${ms}ms）" else "",
+                    color = TextMuted, fontSize = 12.sp
+                )
+            }
         }
 
         Spacer(Modifier.height(24.dp))

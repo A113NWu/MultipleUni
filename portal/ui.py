@@ -143,6 +143,7 @@ footer.site{margin-top:46px;padding-top:18px;border-top:1px solid var(--border);
 .badge.admin{color:var(--accent);border-color:rgba(169,180,255,.4)}
 .badge.ai{color:var(--ok);border-color:rgba(99,210,165,.35)}
 .badge.sponsor{color:#ffd479;border-color:rgba(255,212,121,.5);background:rgba(255,212,121,.08)}
+.badge.fed{color:#9fc7ff;border-color:rgba(120,170,255,.45);background:rgba(120,170,255,.08)}
 .quota-bar{height:8px;border-radius:99px;background:var(--bg-input);border:1px solid var(--border);overflow:hidden;margin-top:10px}
 .quota-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#c79bff)}
 .sponsor-form{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
@@ -848,7 +849,7 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str, activ
                      mods.get("chat", {}).get("enabled", True), bool(user), "/chat-room", "群聊在线"),
         _module_card("cloud", "☁", "云盘", "私有文件管理，上传、预览、分享一键完成。",
                      mods.get("cloud", {}).get("enabled", True), bool(user), "/files", "FileBrowser 在线"),
-        _module_card("federation", "⇄", "联邦大厅", "和接入 MultipleUni 的其他服务器一起聊天；网盘与聊天室仍各归各的。",
+        _module_card("federation", "⇄", "联邦节点", "邀请其他 MultipleUni 服务器入网；聊天消息会并入聊天室，按最快节点转发。",
                      (cfg.get("federation") or {}).get("enabled", True), bool(user),
                      "/federation", "联邦在线"),
     ]
@@ -1334,6 +1335,7 @@ function badge(m){
     h+='<span class="badge ai">AI</span>';
   }
   if(m.title) h+='<span class="badge sponsor">'+escapeHtml(m.title)+'</span>';
+  if(m.remote) h+='<span class="badge fed">联邦 · '+escapeHtml(m.origin_name||'远端')+'</span>';
   return h;
 }
 function nearBottom(){ return msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 90; }
@@ -1454,7 +1456,7 @@ def chatroom_page(cfg: dict, user: dict) -> str:
     emoji_html = "".join(f"<button type='button' data-e='{e}'>{e}</button>" for e in emojis)
     body = f"""<main class="chat-shell">
   <div class="room">
-    <div class="room-head"><span class="t"># 大厅</span><span class="s" id="who"></span>
+    <div class="room-head"><span class="t"># 大厅 · 本机 + 联邦</span><span class="s" id="who"></span>
       <div class="spacer"></div><button class="pill" type="button" id="btnAize">让 Aize 发言</button>
       <a class="pill" href="/settings">个人设置</a></div>
     <div class="msgs" id="msgs"></div>
@@ -1478,13 +1480,7 @@ def chatroom_page(cfg: dict, user: dict) -> str:
 FEDERATION_JS = r"""<script>
 (function(){
   var me = __ME__;
-  var last = 0;
   function $(id){ return document.getElementById(id); }
-  function esc(s){ return String(s == null ? '' : s); }
-  function timeText(ts){
-    var d = new Date((ts || 0) * 1000);
-    return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-  }
   function api(path, opts){
     opts = opts || {};
     opts.headers = Object.assign({'Accept':'application/json'}, opts.headers || {});
@@ -1501,8 +1497,10 @@ FEDERATION_JS = r"""<script>
   }
   function renderStatus(st){
     var node = st.node || {};
+    var relay = st.relay || null;
     $('fedNode').textContent = '节点 ' + (node.name||'') + ' · ' + (node.id||'') +
-      ' · 已连接 ' + (st.peer_count||0) + ' 个服务器';
+      ' · 已连接 ' + (st.peer_count||0) + ' 个服务器' +
+      (relay ? ' · 最快转发 ' + relay.name + (relay.latency_ms ? '（'+relay.latency_ms+'ms）' : '') : '');
     var list = $('peerList'); list.innerHTML = '';
     var peers = st.peers || [];
     if(!peers.length){
@@ -1522,7 +1520,8 @@ FEDERATION_JS = r"""<script>
       grow.style.cssText = 'flex:1;min-width:0';
       var b = document.createElement('b'); b.textContent = p.name || p.id;
       var sub = document.createElement('div'); sub.className = 'sub small muted';
-      sub.textContent = (p.url||'') + ' · ' + (p.online ? '在线' : '离线');
+      sub.textContent = (p.url||'') + ' · ' + (p.online ? '在线' : '离线') +
+        (p.latency_ms ? ' · ' + p.latency_ms + 'ms' : '');
       grow.appendChild(b); grow.appendChild(sub);
       row.appendChild(dot); row.appendChild(grow);
       if(me.is_admin){
@@ -1542,45 +1541,9 @@ FEDERATION_JS = r"""<script>
       $('fedNode').textContent = '联邦状态不可用：' + e.message;
     });
   }
-  function appendMessages(msgs){
-    var box = $('fedMsgs');
-    var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-    (msgs || []).forEach(function(m){
-      if(m.id > last) last = m.id;
-      var row = document.createElement('div');
-      row.style.cssText = 'padding:9px 12px;margin:7px 0;border-radius:12px;background:#1d1d21';
-      var head = document.createElement('div');
-      head.style.cssText = 'font-size:12px;color:#98989f;margin-bottom:3px';
-      head.textContent = (m.name || '成员') + ' · ' + (m.origin_name || '本机') + ' · ' + timeText(m.ts);
-      var body = document.createElement('div');
-      body.style.cssText = 'font-size:14px;line-height:1.65;white-space:pre-wrap;word-break:break-word';
-      body.textContent = m.text || '';
-      row.appendChild(head); row.appendChild(body);
-      box.appendChild(row);
-    });
-    if(atBottom) box.scrollTop = box.scrollHeight;
-  }
-  function loadMessages(){
-    return api('/federation-api/messages?since=' + last).then(function(d){
-      appendMessages(d.messages || []);
-    }).catch(function(){});
-  }
-  function send(){
-    var input = $('fedInput');
-    var text = (input.value || '').trim();
-    if(!text) return;
-    input.value = '';
-    post('/federation-api/chat', {text:text}).then(function(){
-      loadMessages(); loadStatus();
-    }).catch(function(e){ alert(e.message); });
-  }
-  $('fedSend').onclick = send;
-  $('fedInput').addEventListener('keydown', function(e){
-    if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); }
-  });
   $('btnSync').onclick = function(){
     post('/federation-api/sync', {}).then(function(d){
-      loadMessages(); loadStatus();
+      loadStatus();
       if(d.added) alert('同步到 ' + d.added + ' 条新消息');
     }).catch(function(e){ alert(e.message); });
   };
@@ -1612,8 +1575,8 @@ FEDERATION_JS = r"""<script>
       var token = prompt('粘贴对方服务器的邀请码：');
       if(!token) return;
       post('/federation-api/join', {token:token.trim()}).then(function(d){
-        alert('已加入 ' + ((d.peer && d.peer.name) || '对方节点'));
-        loadStatus(); loadMessages();
+        alert('已加入 ' + ((d.peer && d.peer.name) || '对方节点') + '，联邦消息会出现在聊天室。');
+        loadStatus();
       }).catch(function(e){ alert(e.message); });
     };
   } else {
@@ -1621,9 +1584,7 @@ FEDERATION_JS = r"""<script>
     $('btnJoin').style.display = 'none';
   }
   loadStatus();
-  loadMessages();
-  setInterval(loadMessages, 3500);
-  setInterval(loadStatus, 15000);
+  setInterval(loadStatus, 10000);
 })();
 </script>"""
 
@@ -1633,8 +1594,8 @@ def federation_page(cfg: dict, user: dict, base_url: str = "") -> str:
     me_json = json.dumps(me, ensure_ascii=False).replace("</", "<\\/")
     body = f"""<main class="wrap">
   <section class="hero">
-    <h1>联邦大厅</h1>
-    <p>每台 MultipleUni 服务器各自保管网盘和聊天室；这里只汇合愿意互联的节点。</p>
+    <h1>联邦节点</h1>
+    <p>每台 MultipleUni 服务器各自保管网盘和聊天记录；联邦消息已经并入聊天室。</p>
     <div id="fedNode" class="small muted">正在读取节点信息…</div>
   </section>
 
@@ -1643,6 +1604,7 @@ def federation_page(cfg: dict, user: dict, base_url: str = "") -> str:
       <button class="btn" type="button" id="btnInvite">生成邀请码</button>
       <button class="btn ghost" type="button" id="btnJoin">用邀请码加入</button>
       <button class="btn ghost" type="button" id="btnSync">同步消息</button>
+      <a class="btn ghost" href="/chat-room">进入聊天室</a>
       <span class="small muted">邀请入网需要管理员账号</span>
     </div>
     <div id="inviteBox" style="display:none;margin-top:14px"></div>
@@ -1650,16 +1612,8 @@ def federation_page(cfg: dict, user: dict, base_url: str = "") -> str:
 
   <div class="panel" style="margin-top:16px">
     <h2 style="margin-top:0">已连接节点</h2>
+    <p class="small muted" style="margin-top:0">发送消息时会按实测延迟选择最快节点作为主转发节点，失败会自动换下一台。</p>
     <div id="peerList"></div>
-  </div>
-
-  <div class="panel" style="margin-top:16px">
-    <h2 style="margin-top:0">联邦聊天</h2>
-    <div id="fedMsgs" style="max-height:440px;overflow:auto;padding-right:4px"></div>
-    <div style="display:flex;gap:8px;margin-top:12px">
-      <input id="fedInput" placeholder="对联邦里的所有人说点什么…" style="flex:1;background:#1d1d21;color:#ececef;border:1px solid #35353b;border-radius:10px;padding:12px">
-      <button class="btn" type="button" id="fedSend">发送</button>
-    </div>
   </div>
 </main>""" + FEDERATION_JS.replace("__ME__", me_json)
     return layout("联邦", body, cfg, user, "federation")
