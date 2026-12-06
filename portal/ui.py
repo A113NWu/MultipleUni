@@ -5,6 +5,8 @@ from html import escape
 import json
 import time
 
+import config as C
+
 CSS = r"""
 :root{
   --bg:#0e0e10;--bg-elev:#161619;--bg-sidebar:#17171a;--bg-input:#1d1d21;
@@ -405,6 +407,87 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(125,140,240,.1
 @keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 """
+CSS += r"""
+/* ---------- 社交动态 ---------- */
+.social-wrap{max-width:720px;margin:0 auto;padding:26px 18px 80px}
+.social-hero{display:flex;align-items:flex-end;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+.social-hero h1{margin:4px 0 0;font-size:26px;letter-spacing:-.02em}
+.social-hero p{margin:6px 0 0;color:var(--muted);font-size:13.5px}
+.post{background:linear-gradient(180deg,var(--bg-elev),#131316);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:16px}
+.post.followed{border-color:rgba(169,180,255,.36);box-shadow:0 0 0 1px rgba(169,180,255,.08)}
+.post-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.post-head .who{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.post-head .time{color:var(--muted);font-size:11.5px;margin-left:auto;white-space:nowrap}
+.post-head .uav{width:34px;height:34px;font-size:14px;border-radius:11px;flex:none}
+.post-body{font-size:14.5px;color:#dcdce3;margin:2px 0 4px;word-break:break-word}
+.post-body p{margin:8px 0}
+.post-body img{max-width:100%;border-radius:10px;margin:6px 0}
+.post-body a{border-bottom:1px solid rgba(169,180,255,.35)}
+.media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:10px}
+.media-grid a{display:block;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#0b0b0d}
+.media-grid img{width:100%;height:150px;object-fit:cover;display:block;transition:transform .3s var(--ease)}
+.media-grid a:hover img{transform:scale(1.04)}
+.file-chips{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.post-bar{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);flex-wrap:wrap}
+.act-btn{display:inline-flex;align-items:center;gap:6px;background:var(--bg-input);border:1px solid var(--border);color:var(--muted);border-radius:9px;padding:6px 12px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.act-btn:hover{color:var(--text);border-color:var(--border-strong)}
+.act-btn.on{color:var(--accent);border-color:rgba(169,180,255,.4);background:rgba(169,180,255,.1)}
+.act-btn.follow{margin-left:auto}
+.follow-btn{background:rgba(169,180,255,.12);border:1px solid rgba(169,180,255,.35);color:var(--accent);border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer;font-family:inherit}
+.follow-btn.on{background:transparent;color:var(--muted);border-color:var(--border-strong)}
+.comments{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+.comment{display:flex;gap:9px;padding:7px 0;font-size:13px;color:#d5d5dc}
+.comment .uav{width:24px;height:24px;font-size:10px;border-radius:8px;flex:none}
+.comment .cname{font-weight:600;color:var(--text);margin-right:6px}
+.comment .ctime{color:var(--muted);font-size:11px;margin-left:6px}
+.comment .cdel{background:none;border:0;color:var(--muted);font-size:11px;cursor:pointer;margin-left:6px}
+.comment .cdel:hover{color:var(--danger)}
+.comment-form{display:flex;gap:8px;margin-top:8px}
+.comment-form input{flex:1;padding:8px 11px;font-size:13px}
+.comment-form button{padding:8px 14px;font-size:12.5px}
+.composer-md{background:var(--bg-elev);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:20px}
+.composer-md textarea{min-height:110px;border:0;background:var(--bg-input);border-radius:10px}
+.composer-md .hint{color:var(--muted);font-size:11.5px;margin-top:8px;line-height:1.7}
+.composer-md .hint code{background:var(--bg-input);border:1px solid var(--border);border-radius:5px;padding:0 4px;font-size:11px}
+.composer-tools{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.composer-tools .btn{margin-left:auto}
+.chip-pick{display:inline-flex;align-items:center;gap:6px;background:var(--bg-input);border:1px solid var(--border);color:var(--muted);border-radius:9px;padding:7px 12px;font-size:12.5px;cursor:pointer}
+.chip-pick:hover{color:var(--text);border-color:var(--border-strong)}
+.attach-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.attach{display:flex;align-items:center;gap:7px;background:var(--bg-input);border:1px solid var(--border);border-radius:9px;padding:5px 9px;font-size:12px;color:var(--muted);max-width:240px}
+.attach img{width:34px;height:34px;object-fit:cover;border-radius:6px}
+.attach .rm{background:none;border:0;color:var(--muted);cursor:pointer;font-size:14px}
+.attach .rm:hover{color:var(--danger)}
+/* ---------- 活动列表 ---------- */
+.activity-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;margin-top:22px}
+.activity-card{display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,var(--bg-elev),#131316);border:1px solid var(--border);border-radius:14px;padding:22px;transition:transform .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease)}
+.activity-card:hover{transform:translateY(-3px);border-color:var(--border-strong);box-shadow:var(--shadow);color:var(--text)}
+.activity-card .k{font-family:ui-monospace,monospace;font-size:10.5px;letter-spacing:.26em;color:var(--accent)}
+.activity-card h3{margin:2px 0 0;font-size:18px}
+.activity-card p{margin:0;color:var(--muted);font-size:13px}
+.activity-card .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:12px}
+.activity-card.disabled{opacity:.55}
+.activity-card.off{padding:0;border:0;background:none}
+/* ---------- 手机版 ---------- */
+body.mobile{background:var(--bg);padding-bottom:0}
+.m-topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:rgba(14,14,16,.9);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.m-topbar .brand{font-size:12px}
+.m-topbar .spacer{flex:1}
+.m-wrap{padding:16px 14px calc(84px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+.m-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;background:rgba(18,18,21,.96);border-top:1px solid var(--border);backdrop-filter:blur(16px);padding-bottom:env(safe-area-inset-bottom)}
+.m-nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 7px;color:var(--muted);font-size:10.5px;text-decoration:none}
+.m-nav a .ic{font-size:18px;line-height:1}
+.m-nav a.on{color:var(--accent)}
+.m-nav a:active{background:var(--bg-hover)}
+@media(max-width:720px){
+  .social-wrap{padding:16px 12px 70px}
+  .post{padding:14px 14px;border-radius:12px;margin-bottom:12px}
+  .media-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+  .media-grid img{height:110px}
+  .social-hero h1{font-size:22px}
+  .activity-grid{grid-template-columns:1fr;gap:12px}
+}
+"""
 
 UI_MODALS = r"""
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
@@ -638,9 +721,10 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
   <a class="brand" href="/"><span class="mark">A</span><span>{site}</span></a>
   <nav class="nav">
     {nav("/", "首页", "home")}
+    {nav("/social", "动态", "social")}
+    {nav("/activities", "活动", "activities")}
     {nav("/chat-room", "聊天室", "chat")}
     {nav("/files", "云盘", "cloud")}
-    {nav("/contest", "铁路摄影大赛", "contest")}
   </nav>
   <div class="spacer"></div>
   {right}
@@ -651,6 +735,17 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
 {AUTH_MODALS}
 {AUTH_JS}
 </body></html>"""
+
+
+def activities_state_text(item):
+    try:
+        from activities import state as _state
+        started, ended = _state(item)
+    except Exception:
+        return "进行中"
+    if not item.get("enabled", True):
+        return "未上线"
+    return "已结束" if ended else ("进行中" if started else "即将开始")
 
 
 def _module_card(key, icon, title, desc, enabled, public, href, online_hint):
@@ -736,24 +831,40 @@ MUSIC_JS = r"""<script>
 </script>"""
 
 
-def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> str:
+def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str, activities=None) -> str:
     mods = cfg.get("modules", {})
     owner = escape(cfg.get("owner_name", "我"))
     tagline = escape(cfg.get("tagline", ""))
+    activities = activities or []
     cards = [
+        _module_card("social", "◎", "社交动态", "用 Markdown 发帖，图片、文件、点赞与评论；关注的人优先。",
+                     mods.get("social", {}).get("enabled", True), bool(user) or bool(mods.get("social", {}).get("public")),
+                     "/social", "动态在线"),
         _module_card("chat", "✳", "聊天室", "群组聊天：文字、图片、文件、表情，Aize 也会参与。",
                      mods.get("chat", {}).get("enabled", True), bool(user), "/chat-room", "群聊在线"),
         _module_card("cloud", "☁", "云盘", "私有文件管理，上传、预览、分享一键完成。",
                      mods.get("cloud", {}).get("enabled", True), bool(user), "/files", "FileBrowser 在线"),
-        _module_card("contest", "🚉", "铁路摄影大赛", "上传你的铁路摄影作品，让大家投票。",
-                     mods.get("contest", {}).get("enabled", True), True, "/contest", "活动进行中"),
     ]
+    for a in activities[:3]:
+        kind = a.get("kind")
+        desc = escape(a.get("subtitle") or ("摄影投稿与投票" if kind == "photo" else "图文活动"))
+        cards.append(f"""<a class="card" href="/activity/{a['id']}"><div class="icon">{"🚉" if kind == "photo" else "◆"}</div>
+    <h3>{escape(a.get('title', '活动'))}</h3><p>{desc}</p>
+    <div class="foot"><span class="dot"></span>活动 · {escape(activities_state_text(a))}</div></a>""")
+    if activities:
+        cards.append("""<a class="card" href="/activities"><div class="icon">≡</div>
+    <h3>全部活动</h3><p>查看全部进行中与已结束的活动。</p>
+    <div class="foot"><span class="dot"></span>活动中心</div></a>""")
+    hero_primary = activities[0] if activities else None
+    hero_btn = (f'<a class="btn" href="/activity/{hero_primary["id"]}">参加{escape(hero_primary.get("title", "活动"))}</a>'
+                if hero_primary else '<a class="btn" href="/social">去动态看看</a>')
     body = f"""<main class="wrap">
   <section class="hero">
     <h1>你好，我是 {owner}</h1>
     <p>{tagline}</p>
     <div class="hero-actions">
-      <a class="btn" href="/contest">参加铁路摄影大赛</a>
+      {hero_btn}
+      <a class="btn ghost" href="/social">进入社交动态</a>
       <a class="btn ghost" href="/chat-room">进入聊天室</a>
     </div>
   </section>
@@ -791,7 +902,7 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str) -> st
   <div class="grid">{''.join(cards)}</div>
   <footer class="site">
     <span>私人服务器 · 本地模型 · 数据留在自己手中</span>
-    <span><button class="linklike" type="button" data-modal="serverNotice">服务器公告</button> · <a href="/contest">铁路摄影大赛</a></span>
+    <span><button class="linklike" type="button" data-modal="serverNotice">服务器公告</button> · <a href="/activities">活动中心</a> · <a href="/m">手机版</a></span>
   </footer>
 </main>
 <div class="modal-bg" id="serverNoticeModal"><div class="modal wide notice-modal">
@@ -956,7 +1067,10 @@ def profile_page(cfg: dict, viewer: dict, rec: dict, works) -> str:
 
 
 def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
-                 started: bool, ended: bool, winner_info, rules_html: str, my_vote) -> str:
+                 started: bool, ended: bool, winner_info, rules_html: str, my_vote,
+                 aid: int = 1, title: str = "铁路摄影大赛",
+                 subtitle: str = "上传你拍下的铁路瞬间，让大家投票。截止前票数最高者获胜。",
+                 active: str = "activities", mobile: bool = False) -> str:
     cards = []
     for i, e in enumerate(entries, 1):
         voted = " on" if e["voted"] else ""
@@ -1017,8 +1131,8 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:12px">
     <div class="sec-kicker">RAILWAY PHOTO CONTEST</div>
-    <h1>铁路摄影大赛</h1>
-    <p>上传你拍下的铁路瞬间，让大家投票。截止前票数最高者获胜。</p>
+    <h1>{escape(title)}</h1>
+    <p>{escape(subtitle)}</p>
     <div class="contest-host">主办方：<b>@陆行中国</b> <b>@上局铁路迷Tong</b> <b>@沈局CRH380BG—5555</b> <b>@爱喝奶茶的一列CR400BF—Z</b></div>
     <div style="display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap">
       <span class="pill {cls}">{state}</span>
@@ -1047,7 +1161,7 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
 </div></div>
 <script>
 (function(){{
-  var ENDED={str(ended).lower()}, STARTED={str(started).lower()};
+  var ENDED={str(ended).lower()}, STARTED={str(started).lower()}, AID={int(aid)};
   document.querySelectorAll('.vote-btn').forEach(function(b){{
     b.onclick=async function(){{
       if(ENDED||!STARTED) return;
@@ -1068,7 +1182,7 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
     var f=document.getElementById('cFile').files[0];
     if(!f){{ PortalUI.alert('请选择图片'); return; }}
     cg.disabled=true; cg.textContent='上传中…';
-    var r=await fetch('/contest-api/upload?title='+encodeURIComponent(document.getElementById('cTitle').value||''),
+    var r=await fetch('/contest-api/upload?aid='+AID+'&title='+encodeURIComponent(document.getElementById('cTitle').value||''),
       {{method:'POST',headers:{{'Content-Type':f.type||'image/jpeg','X-Filename':encodeURIComponent(f.name)}},body:f}});
     if(r.ok) location.reload(); else {{ PortalUI.alert('上传失败：'+(await r.text()).slice(0,120),{{type:'err'}}); cg.disabled=false; cg.textContent='上传作品'; }}
   }};
@@ -1109,7 +1223,9 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
   }}
 }})();
 </script>"""
-    return layout("铁路摄影大赛", body, cfg, user, "contest")
+    if mobile:
+        return mobile_layout(title, body, cfg, user, "activity")
+    return layout(title, body, cfg, user, active)
 
 
 CHAT_JS = r"""<script>
@@ -1370,10 +1486,14 @@ def _contest_status(cfg):
 
 
 def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: str = "modules",
-               users_list=None, entries_list=None) -> str:
+               users_list=None, entries_list=None, activities_list=None,
+               social_list=None, edit_item=None) -> str:
     mods = cfg.get("modules", {})
     users_list = users_list or []
     entries_list = entries_list or []
+    activities_list = activities_list or []
+    social_list = social_list or []
+    edit_item = edit_item or {}
     notice_msg = notice or error
     notice_html = (f'<div id="pageNotice" data-type="{"ok" if notice else "err"}" '
                    f'data-msg="{escape(notice_msg)}" hidden></div>' if notice_msg else "")
@@ -1384,9 +1504,9 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
 
     module_rows = ""
     for key, label, desc in [
+        ("social", "社交动态", "Markdown 帖子、点赞评论、关注"),
         ("chat", "聊天室", "群聊（需登录）"),
         ("cloud", "云盘", "FileBrowser 文件管理"),
-        ("contest", "铁路摄影大赛", "摄影投稿与投票"),
         ("intro", "个人介绍", "首页第一章内容"),
     ]:
         m = mods.get(key, {})
@@ -1464,6 +1584,62 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     if not entry_rows:
         entry_rows = '<p class="small muted">暂无投稿。</p>'
 
+    activity_rows = ""
+    for a in activities_list:
+        state = activities_state_text(a)
+        activity_rows += f"""<div class="admin-row" style="flex-wrap:wrap">
+        <div class="grow"><b>{escape(a.get('title',''))}</b>
+        <div class="sub">{escape(a.get('kind','photo'))} · {state} · 主页入口：{'开' if a.get('show_home') else '关'} · 上线：{'是' if a.get('enabled', True) else '否'}</div></div>
+        <a class="pill" href="/admin?tab=activities&aid={a.get('id')}">编辑</a>
+        <form method="post" action="/admin/activity-delete" data-confirm="删除该活动及其投稿？" data-danger>
+          <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
+          <input type="hidden" name="aid" value="{a.get('id')}">
+          <button class="danger-link">删除</button></form></div>"""
+    if not activity_rows:
+        activity_rows = '<p class="small muted">暂无活动。</p>'
+
+    social_rows = ""
+    for p in social_list:
+        social_rows += f"""<div class="admin-row"><div class="grow">
+        <b>{escape(p.get('username') or '成员')}</b>
+        <div class="sub">{escape((p.get('md') or '').replace(chr(10), ' ')[:60]) or '（仅附件）'} · {p.get('likes',0)} 赞 · {p.get('comments',0)} 评论</div></div>
+        <form method="post" action="/admin/social-delete" data-confirm="删除这条动态？" data-danger>
+          <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
+          <input type="hidden" name="id" value="{p.get('id')}">
+          <button class="danger-link">删除</button></form></div>"""
+    if not social_rows:
+        social_rows = '<p class="small muted">暂无动态。</p>'
+
+    is_edit = bool(edit_item.get("id"))
+    kind_opts = "".join(
+        f'<option value="{k}"{" selected" if edit_item.get("kind", "photo") == k else ""}>{label}</option>'
+        for k, label in (("photo", "摄影比赛（投稿+投票）"), ("article", "图文活动（Markdown 页面）")))
+    activity_form = f"""<form class="panel" method="post" action="/admin/activity-save">
+      <h2>{'编辑活动' if is_edit else '新建活动'}</h2>
+      <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
+      <input type="hidden" name="tab" value="activities">
+      <input type="hidden" name="aid" value="{edit_item.get('id', 0)}">
+      <div class="row">
+        <label class="field">活动名称<input name="title" maxlength="40" required value="{escape(edit_item.get('title',''))}"></label>
+        <label class="field">类型<select name="kind">{kind_opts}</select></label>
+      </div>
+      <label class="field">一句话介绍<input name="subtitle" maxlength="200" value="{escape(edit_item.get('subtitle',''))}"></label>
+      <div class="row">
+        <label class="field">开始时间（留空=立即）<input type="datetime-local" name="start" value="{escape(edit_item.get('start',''))}"></label>
+        <label class="field">截止时间<input type="datetime-local" name="deadline" value="{escape(edit_item.get('deadline',''))}"></label>
+      </div>
+      <label class="switch"><input type="checkbox" name="enabled" {"checked" if edit_item.get("enabled", True) else ""}> 上线此活动</label>
+      <label class="switch"><input type="checkbox" name="show_home" {"checked" if edit_item.get("show_home", True) else ""}> 在首页显示入口</label>
+      <label class="switch"><input type="checkbox" name="ended" {"checked" if edit_item.get("ended") else ""}> 标记为已结束</label>
+      <label class="field">活动介绍（Markdown，图文活动展示）<textarea name="desc" style="min-height:150px">{escape(edit_item.get('desc',''))}</textarea></label>
+      <label class="field">活动规则（Markdown）<textarea name="rules" style="min-height:150px">{escape(edit_item.get('rules',''))}</textarea></label>
+      <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn" type="submit">保存活动</button>
+        {'<a class="btn ghost" href="/admin?tab=activities">新建活动</a>' if is_edit else ''}
+        {'<a class="btn ghost" href="/activity/' + str(edit_item.get('id')) + '" target="_blank">查看前台</a>' if is_edit else ''}
+      </div>
+    </form>"""
+
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:16px"><h1>管理员</h1>
   <p>已登录：{escape(user.get('username',''))} · 修改立即生效</p></section>
@@ -1471,10 +1647,12 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
   <div class="tabs">
     <button class="{'on' if tab=='modules' else ''}" data-tab="modules">功能与权限</button>
     <button class="{'on' if tab=='content' else ''}" data-tab="content">首页内容</button>
-    <button class="{'on' if tab=='contest' else ''}" data-tab="contest">摄影大赛</button>
+    <button class="{'on' if tab=='activities' else ''}" data-tab="activities">活动</button>
+    <button class="{'on' if tab=='social' else ''}" data-tab="social">动态管理</button>
     <button class="{'on' if tab=='account' else ''}" data-tab="account">账号安全</button>
     <button class="{'on' if tab=='users' else ''}" data-tab="users">用户</button>
     <button class="{'on' if tab=='sponsor' else ''}" data-tab="sponsor">赞助</button>
+    <button class="{'on' if tab=='aize' else ''}" data-tab="aize">Aize</button>
   </div>
 
   <section class="tabpane {'on' if tab=='modules' else ''}" id="pane-modules">
@@ -1501,23 +1679,18 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     </form>
   </section>
 
-  <section class="tabpane {'on' if tab=='contest' else ''}" id="pane-contest">
-    <form method="post" action="/admin/contest">
-      <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
-      <input type="hidden" name="tab" value="contest">
-      <div class="row">
-        <label class="field">开始时间（留空表示立即）<input type="datetime-local" name="start" value="{escape(cfg.get('contest_start',''))}"></label>
-        <label class="field">截止时间<input type="datetime-local" name="deadline" value="{escape(cfg.get('contest_deadline',''))}"></label>
-        <label class="field">状态<input value="{escape(_contest_status(cfg))}" disabled></label>
-      </div>
-      <label class="field">活动规则（Markdown，注册时弹出）<textarea name="rules" style="min-height:220px">{escape(cfg.get('_rules',''))}</textarea></label>
-      <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
-        <button class="btn" type="submit" name="action" value="save">保存设置</button>
-        <button class="btn ghost" type="submit" name="action" value="end" data-confirm="确定结束活动？结束后不可再投票。" data-danger>结束活动</button>
-        <button class="btn ghost" type="submit" name="action" value="reopen" data-confirm="重新开启活动？">重新开启</button>
-      </div>
-    </form>
-    <div class="panel" style="margin-top:18px"><h2>投稿作品</h2><div class="admin-list">{entry_rows}</div></div>
+  <section class="tabpane {'on' if tab=='activities' else ''}" id="pane-activities">
+    {activity_form}
+    <div class="panel" style="margin-top:16px"><h2>全部活动</h2>
+      <div class="admin-list">{activity_rows}</div></div>
+    <div class="panel" style="margin-top:16px"><h2>摄影比赛投稿</h2>
+      <div class="admin-list">{entry_rows}</div></div>
+  </section>
+
+  <section class="tabpane {'on' if tab=='social' else ''}" id="pane-social">
+    <div class="panel"><h2>动态管理</h2>
+      <p class="small muted">删除违规动态；普通用户只能删除自己的动态，管理员可删除全部。</p>
+      <div class="admin-list">{social_rows}</div></div>
   </section>
 
   <section class="tabpane {'on' if tab=='account' else ''}" id="pane-account">
@@ -1554,6 +1727,34 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       <div class="kv"><span>￥10 / 月</span><b>头衔「星夜赞助者」+ 云盘 2GB</b></div>
     </div>
   </section>
+
+  <section class="tabpane {'on' if tab=='aize' else ''}" id="pane-aize">
+    <form class="panel" method="post" action="/admin/aize-save">
+      <h2>Aize 自主社交</h2>
+      <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
+      <input type="hidden" name="tab" value="aize">
+      <div class="kv"><span>账号身份</span><b>管理员 · 系统 AI 成员</b></div>
+      <label class="switch"><input type="checkbox" name="aize_social_enabled" {"checked" if cfg.get("aize_social_enabled") else ""}> 允许 Aize 自主冲浪、发动态、评论点赞</label>
+      <div class="row">
+        <label class="field">分享间隔（分钟）<input type="number" min="5" name="aize_social_min" value="{max(5, int((cfg.get('aize_social_interval') or 3600) // 60))}"></label>
+        <label class="field">主动聊天间隔（分钟）<input type="number" min="5" name="aize_chat_min" value="{max(5, int((cfg.get('aize_chat_interval') or 1800) // 60))}"></label>
+      </div>
+      <label class="switch"><input type="checkbox" name="aize_chat_enabled" {"checked" if cfg.get("aize_chat_enabled") else ""}> 允许 Aize 主动去聊天室说话</label>
+      <label class="field">冲浪信息源（RSS/Atom，每行一个）<textarea name="aize_feeds" style="min-height:120px">{escape(chr(10).join(cfg.get('aize_feeds') or []))}</textarea></label>
+      <p class="small muted">开启后 Aize 会定时抓取信息源，挑一条感兴趣的写一句分享发到动态；也会给别人的动态点赞、评论，并偶尔去聊天室插话。Aize 拥有管理员权限，可删除违规动态与消息。</p>
+      <div style="margin-top:16px"><button class="btn" type="submit">保存 Aize 设置</button></div>
+    </form>
+    <div class="panel" style="margin-top:14px">
+      <h2>立即执行</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+        <form method="post" action="/admin/aize-run"><input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}"><input type="hidden" name="kind" value="post"><button class="btn ghost">冲浪并分享</button></form>
+        <form method="post" action="/admin/aize-run"><input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}"><input type="hidden" name="kind" value="comment"><button class="btn ghost">去评论一条</button></form>
+        <form method="post" action="/admin/aize-run"><input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}"><input type="hidden" name="kind" value="like"><button class="btn ghost">去点赞</button></form>
+        <form method="post" action="/admin/aize-run"><input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}"><input type="hidden" name="kind" value="chat"><button class="btn ghost">去聊天室说话</button></form>
+      </div>
+      <p class="small muted" style="margin-top:10px">手动执行在后台进行，可能需要几十秒；稍后刷新动态或聊天室查看。</p>
+    </div>
+  </section>
 </main>
 <script>
 document.querySelectorAll('.tabs button').forEach(function(b){{
@@ -1566,3 +1767,358 @@ document.querySelectorAll('.tabs button').forEach(function(b){{
 }});
 </script>"""
     return layout("管理员", body, cfg, user, "")
+
+
+# ---------------- 社交动态 ----------------
+
+def _rel_time(ts):
+    try:
+        ts = int(ts or 0)
+    except (TypeError, ValueError):
+        return ""
+    if not ts:
+        return ""
+    diff = time.time() - ts
+    if diff < 60:
+        return "刚刚"
+    if diff < 3600:
+        return f"{int(diff // 60)} 分钟前"
+    if diff < 86400:
+        return f"{int(diff // 3600)} 小时前"
+    if diff < 86400 * 7:
+        return f"{int(diff // 86400)} 天前"
+    try:
+        return time.strftime("%Y-%m-%d", time.localtime(ts))
+    except Exception:
+        return ""
+
+
+def _media_html(media):
+    media = media or []
+    imgs = [m for m in media if m.get("kind") == "image"]
+    files = [m for m in media if m.get("kind") != "image"]
+    html = ""
+    if imgs:
+        cells = "".join(
+            f'<a href="{escape(m.get("url", ""))}" target="_blank">'
+            f'<img src="{escape(m.get("url", ""))}" alt="{escape(m.get("name", ""))}" loading="lazy"></a>'
+            for m in imgs)
+        html += f'<div class="media-grid">{cells}</div>'
+    if files:
+        chips = "".join(
+            f'<a class="file-card" href="{escape(m.get("url", ""))}" download="{escape(m.get("name", ""))}">'
+            f'📎 {escape(m.get("name", "file"))} · {_fmt_size(m.get("size"))}</a>'
+            for m in files)
+        html += f'<div class="file-chips">{chips}</div>'
+    return html
+
+
+def _post_html(post, viewer, mobile=False):
+    who = escape(post.get("username", "成员"))
+    uid = post.get("uid")
+    av = (f'<span class="uav"><img src="/avatar/{escape(post.get("avatar", ""))}" alt=""></span>'
+          if post.get("avatar") else
+          f'<span class="uav">{escape((post.get("username") or "?")[:1].upper())}</span>')
+    name = (f'<a class="who-name" href="/user/{uid}">{who}</a>' if uid is not None else f'<span>{who}</span>')
+    if post.get("is_ai"):
+        name += '<span class="badge ai">AI</span><span class="badge admin">管理员</span>'
+    elif post.get("is_admin"):
+        name += '<span class="badge admin">管理员</span>'
+    follow_btn = ""
+    if viewer and uid is not None and uid != viewer.get("id"):
+        on = " on" if post.get("followed") else ""
+        follow_btn = (f'<button class="follow-btn{on}" type="button" data-follow="{uid}" '
+                      f'data-on="{1 if post.get("followed") else 0}">'
+                      f'{"已关注" if post.get("followed") else "关注"}</button>')
+    like_cls = " on" if post.get("liked") else ""
+    del_btn = ""
+    if viewer and (post.get("mine") or viewer.get("is_admin")):
+        del_btn = f'<button class="act-btn" type="button" data-delpost="{post["id"]}">删除</button>'
+    comments = ""
+    for c in post.get("comments", []):
+        cav = (f'<span class="uav"><img src="/avatar/{escape(c.get("avatar", ""))}" alt=""></span>'
+               if c.get("avatar") else
+               f'<span class="uav">{escape((c.get("username") or "?")[:1].upper())}</span>')
+        cdel = ""
+        if viewer and (c.get("mine") or viewer.get("is_admin")):
+            cdel = (f'<button class="cdel" type="button" data-delc="{post["id"]}:{c["id"]}">删除</button>')
+        comments += (f'<div class="comment">{cav}<div><span class="cname">{escape(c.get("username", ""))}</span>'
+                     f'<span class="cbody">{C.render_markdown(c.get("md", ""))}</span>'
+                     f'<span class="ctime">{_rel_time(c.get("created"))}</span>{cdel}</div></div>')
+    comment_form = ""
+    if viewer:
+        comment_form = f"""<form class="comment-form" data-comment="{post['id']}">
+      <input name="md" maxlength="2000" placeholder="写评论…（支持 Markdown）" autocomplete="off">
+      <button class="btn" type="submit">发送</button></form>"""
+    else:
+        comment_form = '<div class="small muted" style="margin-top:8px"><a href="/login?next=/social">登录</a> 后可以点赞和评论。</div>'
+    body_cls = "post-body article" if post.get("md") else "post-body"
+    cls = "post" + (" followed" if post.get("followed") and not post.get("mine") else "")
+    return f"""<article class="{cls}">
+  <div class="post-head">{av}<div><div class="who">{name}</div>
+    <div class="time">{_rel_time(post.get("created"))}</div></div>{follow_btn}</div>
+  {f'<div class="{body_cls}">{C.render_markdown(post.get("md", ""))}</div>' if post.get("md") else ''}
+  {_media_html(post.get("media"))}
+  <div class="post-bar">
+    <button class="act-btn{like_cls}" type="button" data-like="{post['id']}">
+      <span class="heart">{"♥" if post.get("liked") else "♡"}</span>
+      <span class="lc">{post.get("like_count", 0)}</span> 赞</button>
+    <span class="act-btn" style="cursor:default">💬 {post.get("comment_count", 0)} 评论</span>
+    {del_btn}
+  </div>
+  {f'<div class="comments">{comments}</div>' if comments else ''}
+  {comment_form}
+</article>"""
+
+
+SOCIAL_JS = r"""<script>
+(function(){
+  var picked=[];
+  function $(s,r){return (r||document).querySelector(s);}
+  function esc(s){var d=document.createElement('div');d.textContent=s||'';return d.innerHTML;}
+  var mdEl=document.getElementById('socialMd');
+  var attach=document.getElementById('attachList');
+  function renderAttach(){
+    if(!attach) return;
+    attach.innerHTML='';
+    picked.forEach(function(m,i){
+      var el=document.createElement('span'); el.className='attach';
+      if(m.kind==='image'){ var im=document.createElement('img'); im.src=m.url; el.appendChild(im); }
+      var t=document.createElement('span'); t.textContent=m.name; el.appendChild(t);
+      var rm=document.createElement('button'); rm.type='button'; rm.className='rm'; rm.textContent='×';
+      rm.onclick=function(){ picked.splice(i,1); renderAttach(); };
+      el.appendChild(rm); attach.appendChild(el);
+    });
+  }
+  function pickFiles(files){
+    Array.prototype.forEach.call(files||[], function(f){
+      var fd=new FormData();
+      fetch('/social-api/upload',{method:'POST',
+        headers:{'Content-Type':f.type||'application/octet-stream','X-Filename':encodeURIComponent(f.name)},
+        body:f}).then(function(r){
+          if(!r.ok) throw new Error('upload');
+          return r.json();
+        }).then(function(m){ picked.push(m); renderAttach(); })
+        .catch(function(){ PortalUI.toast('上传失败：'+f.name,'err'); });
+    });
+  }
+  var fi=document.getElementById('socialImg'), ff=document.getElementById('socialFile');
+  if(fi){ fi.onchange=function(){ pickFiles(fi.files); fi.value=''; }; }
+  if(ff){ ff.onchange=function(){ pickFiles(ff.files); ff.value=''; }; }
+  var go=document.getElementById('socialGo');
+  if(go) go.onclick=async function(){
+    var md=mdEl?mdEl.value.trim():'';
+    if(!md && !picked.length){ PortalUI.toast('写点什么或附上文件','err'); return; }
+    go.disabled=true; go.textContent='发布中…';
+    var r=await fetch('/social-api/post',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({md:md,media:picked})});
+    if(r.ok){ location.reload(); return; }
+    go.disabled=false; go.textContent='发布';
+    PortalUI.toast('发布失败','err');
+  };
+  function bind(){
+    document.querySelectorAll('[data-like]').forEach(function(b){
+      b.onclick=async function(){
+        var r=await fetch('/social-api/like',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:parseInt(b.dataset.like)})});
+        if(!r.ok){ PortalUI.toast('请先登录','err'); return; }
+        var d=await r.json();
+        b.classList.toggle('on', !!d.liked);
+        var h=b.querySelector('.heart'); if(h) h.textContent=d.liked?'♥':'♡';
+        var c=b.querySelector('.lc'); if(c) c.textContent=d.count;
+      };
+    });
+    document.querySelectorAll('[data-follow]').forEach(function(b){
+      b.onclick=async function(){
+        var on=b.dataset.on==='1';
+        var r=await fetch('/social-api/follow',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({uid:parseInt(b.dataset.follow), follow:!on})});
+        if(!r.ok){ PortalUI.toast('请先登录','err'); return; }
+        b.dataset.on=on?'0':'1'; b.classList.toggle('on',!on);
+        b.textContent=on?'关注':'已关注';
+      };
+    });
+    document.querySelectorAll('[data-delpost]').forEach(function(b){
+      b.onclick=async function(){
+        if(!(await PortalUI.confirm('删除这条动态？',{danger:true}))) return;
+        var r=await fetch('/social-api/delete',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:parseInt(b.dataset.delpost)})});
+        if(r.ok){ var p=b.closest('.post'); if(p) p.remove(); }
+        else PortalUI.toast('删除失败','err');
+      };
+    });
+    document.querySelectorAll('[data-delc]').forEach(function(b){
+      b.onclick=async function(){
+        var v=b.dataset.delc.split(':');
+        var r=await fetch('/social-api/comment-delete',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:parseInt(v[0]),cid:parseInt(v[1])})});
+        if(r.ok){ location.reload(); } else PortalUI.toast('删除失败','err');
+      };
+    });
+    document.querySelectorAll('form[data-comment]').forEach(function(f){
+      f.onsubmit=async function(e){
+        e.preventDefault();
+        var inp=f.querySelector('input[name=md]');
+        var md=(inp.value||'').trim(); if(!md) return;
+        inp.value='';
+        var r=await fetch('/social-api/comment',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:parseInt(f.dataset.comment),md:md})});
+        if(r.ok){ location.reload(); } else PortalUI.toast('评论失败','err');
+      };
+    });
+  }
+  bind();
+})();
+</script>"""
+
+
+def _social_composer(user):
+    if not user:
+        return """<div class="composer-md"><div class="kv"><span>登录后即可发布动态、点赞与评论</span>
+        <a class="btn sm" href="/login?next=/social">去登录</a></div></div>"""
+    return """<div class="composer-md">
+  <textarea id="socialMd" maxlength="20000" placeholder="说点什么…"></textarea>
+  <div class="attach-list" id="attachList"></div>
+  <div class="composer-tools">
+    <button class="chip-pick" type="button" onclick="document.getElementById('socialImg').click()">🖼 图片</button>
+    <button class="chip-pick" type="button" onclick="document.getElementById('socialFile').click()">📎 文件</button>
+    <input type="file" id="socialImg" accept="image/*" multiple hidden>
+    <input type="file" id="socialFile" multiple hidden>
+    <button class="btn" type="button" id="socialGo">发布</button>
+  </div>
+</div>"""
+
+
+def _social_feed_html(user, feed):
+    posts = "".join(_post_html(p, user) for p in feed)
+    if not posts:
+        posts = '<div class="panel muted">还没有动态，来发布第一条吧。</div>'
+    return _social_composer(user) + posts
+
+
+def social_page(cfg: dict, user: dict, feed, following_count=0) -> str:
+    body = f"""<main class="social-wrap">
+  <section class="social-hero">
+    <div><div class="sec-kicker">SOCIAL FEED</div><h1>社交动态</h1>
+    <p>Markdown 帖子 · 图片文件 · 点赞评论；你关注的人会排在前面。</p></div>
+    {f'<span class="pill ok">已关注 {following_count} 人</span>' if following_count else ''}
+  </section>
+  {_social_feed_html(user, feed)}
+</main>{SOCIAL_JS}"""
+    return layout("社交动态", body, cfg, user, "social")
+
+
+def activities_page(cfg: dict, user: dict, items) -> str:
+    cards = []
+    for a in items:
+        state = activities_state_text(a)
+        cls = "" if a.get("enabled", True) else " disabled"
+        pill_cls = "ok" if state == "进行中" else "off"
+        start = escape((a.get("start") or "").replace("T", " ") or "立即")
+        deadline = escape((a.get("deadline") or "").replace("T", " ") or "未设置")
+        cards.append(f"""<a class="activity-card{cls}" href="/activity/{a['id']}">
+  <span class="k">ACTIVITY · {escape(a.get('kind', 'photo').upper())}</span>
+  <h3>{escape(a.get('title', '活动'))}</h3>
+  <p>{escape(a.get('subtitle') or '')}</p>
+  <div class="meta"><span class="pill {pill_cls}">{state}</span>
+    <span class="pill">开始 {start}</span><span class="pill">截止 {deadline}</span></div>
+</a>""")
+    if not cards:
+        cards.append('<div class="panel muted">暂时没有活动。</div>')
+    body = f"""<main class="wrap">
+  <section class="hero" style="padding-bottom:12px">
+    <div class="sec-kicker">ACTIVITY CENTER</div>
+    <h1>活动中心</h1>
+    <p>摄影比赛、图文活动都在这里；也可以从首页入口直接进入。</p>
+  </section>
+  <div class="activity-grid">{''.join(cards)}</div>
+</main>"""
+    return layout("活动中心", body, cfg, user, "activities")
+
+
+def article_activity_page(cfg: dict, user: dict, item, mobile: bool = False) -> str:
+    started, ended = (True, False)
+    try:
+        from activities import state as _state
+        started, ended = _state(item)
+    except Exception:
+        pass
+    state = "已结束" if ended else ("进行中" if started else "即将开始")
+    cls = "ok" if state == "进行中" else "off"
+    desc = C.render_markdown(item.get("desc") or item.get("subtitle") or "")
+    rules = C.render_markdown(item.get("rules") or "")
+    body = f"""<main class="wrap">
+  <section class="hero" style="padding-bottom:12px">
+    <div class="sec-kicker">ACTIVITY</div>
+    <h1>{escape(item.get('title', '活动'))}</h1>
+    <p>{escape(item.get('subtitle') or '')}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <span class="pill {cls}">{state}</span>
+      <span class="pill">开始 {escape((item.get('start') or '').replace('T', ' ') or '立即')}</span>
+      <span class="pill">截止 {escape((item.get('deadline') or '').replace('T', ' ') or '未设置')}</span>
+    </div>
+  </section>
+  <article class="chapter-body article">{desc or '<p class="muted">活动介绍待补充。</p>'}</article>
+  {f'<section class="chapter"><div class="sec-head"><div><span class="sec-kicker">RULES</span><h2>活动规则</h2></div><span class="sec-line"></span></div><article class="chapter-body article">{rules}</article></section>' if rules else ''}
+</main>"""
+    return mobile_layout(item.get("title", "活动"), body, cfg, user, "activity") if mobile \
+        else layout(item.get("title", "活动"), body, cfg, user, "activities")
+
+
+# ---------------- 手机版 ----------------
+
+def mobile_layout(title: str, body: str, cfg: dict, user: dict = None, tab: str = "social") -> str:
+    site = escape(cfg.get("site_title", "个人空间"))
+    av = _avatar(user, 26) if user else '<a class="pill" href="/login?next=/m">登录</a>'
+
+    def nav(href, icon, label, key):
+        on = ' class="on"' if tab == key else ""
+        return f'<a href="{href}"{on}><span class="ic">{icon}</span><span>{label}</span></a>'
+
+    return f"""<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0e10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>{escape(title)} · {site}</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app-icon.svg">
+<link rel="stylesheet" href="/portal.css">
+</head><body class="mobile">
+<div class="m-topbar"><a class="brand" href="/m"><span class="mark">A</span><span>{site}</span></a>
+  <div class="spacer"></div>{av}</div>
+<div class="m-wrap">{body}</div>
+<nav class="m-nav">
+  {nav("/m", "◎", "动态", "social")}
+  {nav("/m/activity", "◆", "活动", "activity")}
+  {nav("/chat-room", "✳", "聊天", "chat")}
+  {nav("/files", "☁", "网盘", "cloud")}
+  {nav("/settings", "◔", "我的", "me")}
+</nav>
+{UI_MODALS}{UI_JS}{SOCIAL_JS}
+</body></html>"""
+
+
+def mobile_social_page(cfg: dict, user: dict, feed) -> str:
+    body = f"""<section class="social-hero">
+    <div><div class="sec-kicker">SOCIAL</div><h1>动态</h1></div>
+  </section>
+  {_social_feed_html(user, feed)}"""
+    return mobile_layout("动态", body, cfg, user, "social")
+
+
+def mobile_activities_page(cfg: dict, user: dict, items) -> str:
+    cards = []
+    for a in items:
+        state = activities_state_text(a)
+        pill_cls = "ok" if state == "进行中" else "off"
+        cards.append(f"""<a class="activity-card" href="/m/activity/{a['id']}">
+  <span class="k">ACTIVITY</span><h3>{escape(a.get('title', '活动'))}</h3>
+  <p>{escape(a.get('subtitle') or '')}</p>
+  <div class="meta"><span class="pill {pill_cls}">{state}</span></div></a>""")
+    if not cards:
+        cards.append('<div class="panel muted">暂时没有活动。</div>')
+    body = f"""<section class="social-hero"><div><div class="sec-kicker">ACTIVITY</div><h1>活动</h1></div></section>
+  <div class="activity-grid">{''.join(cards)}</div>"""
+    return mobile_layout("活动", body, cfg, user, "activity")

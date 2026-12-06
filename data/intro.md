@@ -2,8 +2,8 @@
 --------------------------------------
 
 你好，我是 A113N。我来自深圳市南山区，是一名高中生
-> 我的B站账号： <https://space.bilibili.com/3494375092914218?spm_id_from=333.1007.0.0>
-> 我的Github账号： <https://github.com/A113NWu>
+> 我的B站账号： https://space.bilibili.com/3494375092914218?spm_id_from=333.1007.0.0
+> 我的Github账号： https://github.com/A113NWu
 
 # 关于我的爱好
 ---------------------------------------
@@ -17,4 +17,4 @@
 -----------------------------------------
 
 最重要的就是Humanaize2项目了，详细介绍可以看Github上的介绍和下面一个板块
-> 项目链接：<https://github.com/A113NWu/Humanaize2-Project>
+> 项目链接：https://github.com/A113NWu/Humanaize2-Project

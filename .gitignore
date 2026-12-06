@@ -14,4 +14,16 @@ node_modules/
 .env
 __pycache__/
 *.pyc
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk
+*.aab
+*.iml
+
+# 本地 Minecraft 服务器文件
 Minecraft/

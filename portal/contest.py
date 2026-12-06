@@ -46,14 +46,17 @@ def _save(d):
     os.replace(tmp, STORE)
 
 
-def entries(voter=""):
+def entries(voter="", aid=None):
     with _lock:
         d = _load()
     out = []
     for e in d["entries"]:
+        if aid is not None and int(e.get("aid") or 1) != int(aid):
+            continue
         votes = e.get("votes", [])
         out.append({
-            "id": e["id"], "uid": e.get("uid"), "username": e.get("username", ""),
+            "id": e["id"], "aid": int(e.get("aid") or 1),
+            "uid": e.get("uid"), "username": e.get("username", ""),
             "title": e.get("title", ""), "url": e.get("url", ""),
             "created": e.get("created", 0), "count": len(votes),
             "voted": bool(voter) and voter in votes,
@@ -63,18 +66,20 @@ def entries(voter=""):
     return out
 
 
-def my_vote_id(voter):
+def my_vote_id(voter, aid=None):
     if not voter:
         return None
     with _lock:
         d = _load()
     for e in d["entries"]:
+        if aid is not None and int(e.get("aid") or 1) != int(aid):
+            continue
         if voter in e.get("votes", []):
             return e["id"]
     return None
 
 
-def add_entry(uid, username, title, raw, filename):
+def add_entry(uid, username, title, raw, filename, aid=1):
     ext = os.path.splitext(filename or "")[1].lower()
     if ext not in IMG_EXT:
         raise ValueError("仅支持 JPG / PNG / WEBP / GIF")
@@ -88,13 +93,26 @@ def add_entry(uid, username, title, raw, filename):
         eid = int(d.get("next_id", 1))
         d["next_id"] = eid + 1
         d["entries"].append({
-            "id": eid, "uid": uid, "username": username,
+            "id": eid, "aid": int(aid or 1), "uid": uid, "username": username,
             "title": (title or "").strip()[:80] or "无题",
             "file": stored, "url": f"/contest-file/{stored}",
             "created": int(time.time()), "votes": [],
         })
         _save(d)
     return eid
+
+
+def find(entry_id):
+    try:
+        entry_id = int(entry_id)
+    except (TypeError, ValueError):
+        return None
+    with _lock:
+        d = _load()
+    for e in d["entries"]:
+        if e["id"] == entry_id:
+            return dict(e)
+    return None
 
 
 def file_path(stored):
@@ -105,21 +123,22 @@ def file_path(stored):
 
 
 def vote(voter, entry_id):
-    """一人一票；改投时自动转移。"""
+    """一人一票（同一活动内）；改投时自动转移。"""
     if not voter:
         return False
     with _lock:
         d = _load()
-        target = None
-        for e in d["entries"]:
-            votes = e.setdefault("votes", [])
-            if voter in votes:
-                votes.remove(voter)
-            if e["id"] == entry_id:
-                target = e
+        target = next((e for e in d["entries"] if e["id"] == entry_id), None)
         if not target:
             _save(d)
             return False
+        aid = int(target.get("aid") or 1)
+        for e in d["entries"]:
+            if int(e.get("aid") or 1) != aid:
+                continue
+            votes = e.setdefault("votes", [])
+            if voter in votes:
+                votes.remove(voter)
         target.setdefault("votes", []).append(voter)
         _save(d)
     return True
@@ -171,14 +190,29 @@ def delete_by_user(uid):
             _unlink(e)
 
 
-def winner(ended):
+def delete_by_activity(aid):
+    try:
+        aid = int(aid)
+    except (TypeError, ValueError):
+        return
+    with _lock:
+        d = _load()
+        gone = [e for e in d["entries"] if int(e.get("aid") or 1) == aid]
+        d["entries"] = [e for e in d["entries"] if int(e.get("aid") or 1) != aid]
+        _save(d)
+        for e in gone:
+            _unlink(e)
+
+
+def winner(aid, ended):
     if not ended:
         return None
     with _lock:
         d = _load()
-    if not d["entries"]:
+    items = [e for e in d["entries"] if int(e.get("aid") or 1) == int(aid or 1)]
+    if not items:
         return None
-    best = max(d["entries"], key=lambda e: len(e.get("votes", [])))
+    best = max(items, key=lambda e: len(e.get("votes", [])))
     if not best.get("votes"):
         return None
     return {"id": best["id"], "username": best.get("username", ""),
@@ -186,20 +220,22 @@ def winner(ended):
             "count": len(best.get("votes", []))}
 
 
-def ai_vote_async(new_entry_id=None):
-    threading.Thread(target=_ai_worker, args=(new_entry_id,), daemon=True).start()
+def ai_vote_async(aid=1, new_entry_id=None):
+    threading.Thread(target=_ai_worker, args=(aid, new_entry_id), daemon=True).start()
 
 
-def _ai_worker(new_entry_id):
+def _ai_worker(aid, new_entry_id):
     power.ensure_ready()
     try:
         with _lock:
             d = _load()
-        if d.get("ai_voted") or not d["entries"]:
+        done = set(d.get("ai_voted_aids") or [])
+        items = [e for e in d["entries"] if int(e.get("aid") or 1) == int(aid or 1)]
+        if int(aid) in done or not items:
             return
         listing = "\n".join(
             f'{e["id"]}. 《{e.get("title") or "无题"}》 by {e.get("username")}'
-            for e in d["entries"]
+            for e in items
         )
         prompt = (
             "<|im_start|>system\n你是 Aize，一位懂摄影的 AI 评审。"
@@ -215,7 +251,7 @@ def _ai_worker(new_entry_id):
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=120) as resp:
             text = json.loads(resp.read().decode("utf-8", "replace")).get("content", "")
-        ids = [e["id"] for e in d["entries"]]
+        ids = [e["id"] for e in items]
         m = re.search(r"\d+", text or "")
         choice = int(m.group()) if m else None
         if choice not in ids:
@@ -223,7 +259,9 @@ def _ai_worker(new_entry_id):
         vote("ai", choice)
         with _lock:
             d2 = _load()
-            d2["ai_voted"] = True
+            aids = set(d2.get("ai_voted_aids") or [])
+            aids.add(int(aid))
+            d2["ai_voted_aids"] = sorted(aids)
             _save(d2)
     except Exception as exc:
         try:

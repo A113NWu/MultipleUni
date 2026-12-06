@@ -21,10 +21,13 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as C  # noqa: E402
+import activities as A  # noqa: E402
 import afdian  # noqa: E402
+import aize as Z  # noqa: E402
 import chatroom as R  # noqa: E402
 import contest as K  # noqa: E402
 import power  # noqa: E402
+import social as S  # noqa: E402
 import ui  # noqa: E402
 import users as U  # noqa: E402
 
@@ -44,6 +47,21 @@ def _fmt_bytes(n):
             return (f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}")
         n /= 1024
     return f"{n:.1f} GB"
+
+
+def _enrich_feed(feed):
+    """补齐动态与评论的头像与身份标识。"""
+    for p in feed:
+        rec = U.get(p.get("uid")) if p.get("uid") is not None else None
+        p["avatar"] = (rec or {}).get("avatar", "")
+        p["is_ai"] = bool((rec or {}).get("system"))
+        p["is_admin"] = bool((rec or {}).get("is_admin"))
+        for c in p.get("comments", []):
+            crec = U.get(c.get("uid")) if c.get("uid") is not None else None
+            c["avatar"] = (crec or {}).get("avatar", "")
+            c["is_ai"] = bool((crec or {}).get("system"))
+            c["is_admin"] = bool((crec or {}).get("is_admin"))
+    return feed
 
 
 _fb_token = {"v": "", "t": 0.0}
@@ -476,6 +494,31 @@ class Handler(BaseHTTPRequestHandler):
     def _contest_ok(cfg):
         return bool(cfg.get("modules", {}).get("contest", {}).get("enabled", True))
 
+    @staticmethod
+    def _social_ok(cfg, user):
+        mod = cfg.get("modules", {}).get("social", {})
+        return bool(mod.get("enabled", True)) and (bool(mod.get("public")) or bool(user))
+
+    def _activity_response(self, cfg, user, item, mobile=False):
+        aid = int(item["id"])
+        if item.get("kind") == "photo":
+            voter = ("u%d" % user["id"]) if user else self._voter()[0]
+            started, ended = A.state(item)
+            entries = K.entries(voter, aid)
+            for e in entries:
+                rec = U.get(e.get("uid")) if e.get("uid") is not None else None
+                e["avatar"] = (rec or {}).get("avatar", "")
+            win = K.winner(aid, ended)
+            rules_html = C.render_markdown(item.get("rules") or C.load_rules())
+            page = ui.contest_page(
+                cfg, user, entries, item.get("start", ""), item.get("deadline", ""),
+                started, ended, win, rules_html, K.my_vote_id(voter, aid),
+                aid=aid, title=item.get("title", "铁路摄影大赛"),
+                subtitle=item.get("subtitle") or "", mobile=mobile)
+        else:
+            page = ui.article_activity_page(cfg, user, item, mobile=mobile)
+        return self._send(200, page)
+
     # ---------- GET ----------
     def do_HEAD(self):
         self.do_GET()
@@ -496,6 +539,73 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
+        if path == "/manifest.webmanifest":
+            manifest = {
+                "name": cfg.get("site_title", "个人空间"),
+                "short_name": cfg.get("owner_name", "空间"),
+                "start_url": "/m", "scope": "/", "display": "standalone",
+                "background_color": "#0e0e10", "theme_color": "#0e0e10",
+                "icons": [{"src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml"}],
+            }
+            return self._send(200, json.dumps(manifest, ensure_ascii=False),
+                              "application/manifest+json; charset=utf-8")
+        if path == "/app-icon.svg":
+            svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">'
+                   '<rect width="192" height="192" rx="42" fill="#0e0e10"/>'
+                   '<rect x="30" y="30" width="132" height="132" rx="34" fill="#a9b4ff"/>'
+                   '<text x="96" y="126" font-size="86" font-family="Arial,sans-serif" '
+                   'font-weight="800" text-anchor="middle" fill="#141420">A</text></svg>')
+            return self._send(200, svg, "image/svg+xml; charset=utf-8")
+
+        # 社交动态
+        if path == "/social":
+            if not self._social_ok(cfg, user):
+                return self._redirect("/login?next=/social")
+            feed = _enrich_feed(S.feed(user.get("id") if user else None))
+            follow_n = len(S.following(user.get("id"))) if user else 0
+            return self._send(200, ui.social_page(cfg, user, feed, follow_n))
+        if path.startswith("/social-file/"):
+            fp = S.upload_path(unquote(path[len("/social-file/"):]))
+            if not fp:
+                return self._json(404, {"error": "not found"})
+            ctype = mimetypes.guess_type(fp)[0] or "application/octet-stream"
+            disp = "inline" if ctype.startswith("image/") else "attachment"
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self._send_bytes(200, data, ctype,
+                                    {"Content-Disposition":
+                                     f"{disp}; filename*=UTF-8''{quote(os.path.basename(fp))}"})
+
+        # 活动
+        if path == "/activities":
+            return self._send(200, ui.activities_page(cfg, user, A.enabled_items()))
+        if path.startswith("/activity/"):
+            try:
+                aid = int(path[len("/activity/"):].strip("/"))
+            except ValueError:
+                aid = -1
+            item = A.get(aid)
+            if not item or not item.get("enabled", True):
+                return self._send(404, "活动不存在", "text/plain; charset=utf-8")
+            return self._activity_response(cfg, user, item)
+
+        # 手机版
+        if path in ("/m", "/m/"):
+            if not self._social_ok(cfg, user):
+                return self._redirect("/login?next=/m")
+            feed = _enrich_feed(S.feed(user.get("id") if user else None))
+            return self._send(200, ui.mobile_social_page(cfg, user, feed))
+        if path in ("/m/activity", "/m/activity/"):
+            return self._send(200, ui.mobile_activities_page(cfg, user, A.enabled_items()))
+        if path.startswith("/m/activity/"):
+            try:
+                aid = int(path[len("/m/activity/"):].strip("/"))
+            except ValueError:
+                aid = -1
+            item = A.get(aid)
+            if not item or not item.get("enabled", True):
+                return self._send(404, "活动不存在", "text/plain; charset=utf-8")
+            return self._activity_response(cfg, user, item, mobile=True)
 
         # 相容旧快取：云盘页面以根路径呼叫 API
         ref = self.headers.get("Referer", "")
@@ -507,7 +617,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/home"):
             intro = C.render_markdown(C.load_intro())
             hum = C.render_markdown(C.load_humanaize())
-            return self._send(200, ui.home_page(cfg, user, intro, hum))
+            return self._send(200, ui.home_page(cfg, user, intro, hum, A.home_items()))
         if path == "/intro":
             return self._redirect("/#about")
         if path == "/register":
@@ -549,12 +659,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/power-api/status":
             return self._json(200, power.status())
 
-        # 摄影大赛
+        # 摄影大赛（兼容旧入口，统一走活动）
         if path == "/contest-rules-api":
-            rules = C.load_rules()
+            photo = A.default_photo() or {}
+            rules = photo.get("rules") or C.load_rules()
             return self._json(200, {"rules": rules, "html": C.render_markdown(rules),
-                                    "deadline": cfg.get("contest_deadline", ""),
-                                    "ended": bool(cfg.get("contest_ended"))})
+                                    "deadline": photo.get("deadline", ""),
+                                    "ended": bool(photo.get("ended"))})
         if path == "/contest-file/":
             return self._json(404, {"error": "not found"})
         if path.startswith("/contest-file/"):
@@ -565,22 +676,13 @@ class Handler(BaseHTTPRequestHandler):
                 data = f.read()
             return self._send_bytes(200, data, mimetypes.guess_type(fp)[0] or "image/jpeg")
         if path == "/contest":
-            if not self._contest_ok(cfg):
+            photo = A.default_photo()
+            if not self._contest_ok(cfg) or not photo or not photo.get("enabled", True):
                 return self._send(404, "活动未上线")
-            voter = ("u%d" % user["id"]) if user else self._voter()[0]
-            started, ended, start_ts, deadline_ts = contest_state(cfg)
-            entries = K.entries(voter)
-            for e in entries:
-                rec = U.get(e.get("uid")) if e.get("uid") is not None else None
-                e["avatar"] = (rec or {}).get("avatar", "")
-            win = K.winner(ended)
-            rules_html = C.render_markdown(C.load_rules())
-            return self._send(200, ui.contest_page(
-                cfg, user, entries, cfg.get("contest_start", ""),
-                cfg.get("contest_deadline", ""), started, ended, win,
-                rules_html, K.my_vote_id(voter)))
+            return self._redirect(f"/activity/{photo['id']}")
         if path == "/contest-api/list":
-            return self._json(200, {"entries": K.entries()})
+            aid = A.default_photo()
+            return self._json(200, {"entries": K.entries(aid=aid["id"] if aid else 1)})
 
         # 群聊（必须登录）
         if path == "/chat-room":
@@ -659,9 +761,18 @@ class Handler(BaseHTTPRequestHandler):
             q = parse_qs(parsed.query)
             tab = q.get("tab", ["modules"])[0]
             notice = q.get("ok", [""])[0]
+            edit_item = {}
+            try:
+                aid = int(q.get("aid", ["0"])[0] or 0)
+            except ValueError:
+                aid = 0
+            if aid:
+                edit_item = A.get(aid) or {}
             return self._send(200, ui.admin_page(
                 view, user, notice=notice, tab=tab,
-                users_list=U.all_users(), entries_list=K.entries()))
+                users_list=U.all_users(), entries_list=K.entries(),
+                activities_list=A.all_items(), social_list=S.all_posts_simple(),
+                edit_item=edit_item))
 
         # 用户主页（聊天室/大赛头像点入）
         if path.startswith("/user/"):
@@ -799,13 +910,21 @@ class Handler(BaseHTTPRequestHandler):
             U.save_avatar(user["id"], raw, fname)
             return self._json(200, {"ok": True})
 
-        # 摄影大赛投稿
+        # 摄影大赛投稿（活动 id 见 query）
         if path == "/contest-api/upload":
             if not user:
                 return self._json(401, {"error": "请先登录"})
             if not self._contest_ok(cfg):
                 return self._json(404, {"error": "活动未上线"})
-            started, ended, _, _ = contest_state(cfg)
+            q = parse_qs(parsed.query)
+            try:
+                aid = int(q.get("aid", ["0"])[0] or 0)
+            except ValueError:
+                aid = 0
+            item = A.get(aid) if aid else A.default_photo()
+            if not item or not item.get("enabled", True):
+                return self._json(404, {"error": "活动不存在"})
+            started, ended = A.state(item)
             if not started:
                 return self._json(403, {"error": "活动尚未开始"})
             if ended:
@@ -813,27 +932,31 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0") or 0)
             if length <= 0:
                 return self._json(400, {"error": "empty"})
-            title = parse_qs(parsed.query).get("title", [""])[0]
+            title = q.get("title", [""])[0]
             raw = self.rfile.read(length)
             fname = unquote(self.headers.get("X-Filename", "photo.jpg"))
             try:
-                eid = K.add_entry(user["id"], user.get("username", ""), title, raw, fname)
+                eid = K.add_entry(user["id"], user.get("username", ""), title, raw, fname,
+                                  aid=item["id"])
             except ValueError as exc:
                 return self._json(400, {"error": str(exc)})
-            K.ai_vote_async(eid)
+            K.ai_vote_async(item["id"], eid)
             return self._json(200, {"ok": True, "id": eid})
 
         if path == "/contest-api/vote":
-            started, ended, _, _ = contest_state(cfg)
-            if not started:
-                return self._json(403, {"error": "活动尚未开始"})
-            if ended:
-                return self._json(403, {"error": "活动已结束"})
             data = _json_body(self)
             try:
                 eid = int(data.get("id"))
             except (TypeError, ValueError):
                 return self._json(400, {"error": "bad id"})
+            entry = K.find(eid)
+            item = A.get(entry.get("aid") if entry else 0)
+            if entry and item:
+                started, ended = A.state(item)
+                if not started:
+                    return self._json(403, {"error": "活动尚未开始"})
+                if ended:
+                    return self._json(403, {"error": "活动已结束"})
             voter, set_ck = (("u%d" % user["id"]), None) if user else self._voter()
             ok = K.vote(voter, eid)
             if not ok:
@@ -855,6 +978,94 @@ class Handler(BaseHTTPRequestHandler):
             if not ok:
                 return self._json(403, {"error": "只能删除自己的作品"})
             return self._json(200, {"ok": True})
+
+        # 社交动态 API
+        if path.startswith("/social-api/"):
+            if not self._social_ok(cfg, user):
+                return self._json(401, {"error": "auth"})
+
+            if path == "/social-api/upload":
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                if length <= 0:
+                    return self._json(400, {"error": "empty"})
+                if length > S.MAX_UPLOAD:
+                    return self._json(413, {"error": "文件超过 20MB"})
+                raw = self.rfile.read(length)
+                fname = unquote(self.headers.get("X-Filename", "file"))
+                mime = self.headers.get("Content-Type", "application/octet-stream")
+                try:
+                    return self._json(200, S.save_upload(raw, fname, mime))
+                except ValueError as exc:
+                    return self._json(413, {"error": str(exc)})
+
+            data = _json_body(self)
+            if path == "/social-api/post":
+                if not user:
+                    return self._json(401, {"error": "请先登录"})
+                try:
+                    pid = S.add_post(user.get("id"), user.get("username", "成员"),
+                                     data.get("md", ""), data.get("media"))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, {"ok": True, "id": pid})
+
+            if path == "/social-api/like":
+                if not user:
+                    return self._json(401, {"error": "请先登录"})
+                try:
+                    res = S.toggle_like(int(data.get("id")), "u%d" % user["id"])
+                except (TypeError, ValueError):
+                    res = None
+                if res is None:
+                    return self._json(404, {"error": "not found"})
+                return self._json(200, res)
+
+            if path == "/social-api/comment":
+                if not user:
+                    return self._json(401, {"error": "请先登录"})
+                try:
+                    rec = S.add_comment(int(data.get("id")), user.get("id"),
+                                        user.get("username", "成员"),
+                                        data.get("md", ""), data.get("media"))
+                except (TypeError, ValueError) as exc:
+                    return self._json(400, {"error": str(exc) or "bad"})
+                if not rec:
+                    return self._json(404, {"error": "not found"})
+                return self._json(200, {"ok": True, "id": rec["id"]})
+
+            if path == "/social-api/comment-delete":
+                if not user:
+                    return self._json(401, {"error": "请先登录"})
+                try:
+                    ok = S.delete_comment(int(data.get("id")), int(data.get("cid")),
+                                          uid=user["id"], admin=bool(user.get("is_admin")))
+                except (TypeError, ValueError):
+                    ok = False
+                return self._json(200 if ok else 403, {"ok": ok})
+
+            if path == "/social-api/follow":
+                if not user:
+                    return self._json(401, {"error": "请先登录"})
+                try:
+                    target = int(data.get("uid"))
+                except (TypeError, ValueError):
+                    return self._json(400, {"error": "bad uid"})
+                if not U.get(target):
+                    return self._json(404, {"error": "用户不存在"})
+                S.set_follow(user["id"], target, bool(data.get("follow", True)))
+                return self._json(200, {"ok": True})
+
+            if path == "/social-api/delete":
+                if not user:
+                    return self._json(401, {"error": "请先登录"})
+                try:
+                    ok = S.delete_post(int(data.get("id")), uid=user["id"],
+                                       admin=bool(user.get("is_admin")))
+                except (TypeError, ValueError):
+                    ok = False
+                return self._json(200 if ok else 403, {"ok": ok})
+
+            return self._json(404, {"error": "Not found"})
 
         # 群聊
         if path == "/chat-api/send":
@@ -933,16 +1144,13 @@ class Handler(BaseHTTPRequestHandler):
                     cfg["site_title"] = form.get("site_title", "").strip() or C.DEFAULTS["site_title"]
                     cfg["owner_name"] = form.get("owner_name", "").strip() or C.DEFAULTS["owner_name"]
                     cfg["tagline"] = form.get("tagline", "").strip()
-                    for key in ("chat", "cloud", "intro", "contest"):
+                    for key in ("social", "chat", "cloud", "intro"):
                         cfg["modules"].setdefault(key, {}).setdefault("enabled", True)
                         cfg["modules"].setdefault(key, {}).setdefault("public", False)
                         cfg["modules"][key]["enabled"] = f"{key}_enabled" in form
-                        if key in ("intro", "contest"):
-                            cfg["modules"][key]["public"] = True
-                        else:
-                            cfg["modules"][key]["public"] = bool(user)
-                    if cfg["modules"]["chat"]["enabled"]:
-                        cfg["modules"]["chat"]["public"] = False
+                        cfg["modules"][key]["public"] = f"{key}_public" in form
+                    cfg["modules"].setdefault("chat", {})["public"] = False
+                    cfg["modules"].setdefault("intro", {})["public"] = True
                 C.save_config(cfg)
                 return self._redirect(f"/admin?tab={tab}&ok={quote('已保存')}")
 
@@ -972,6 +1180,73 @@ class Handler(BaseHTTPRequestHandler):
                 except (TypeError, ValueError):
                     pass
                 return self._redirect(f"/admin?tab=contest&ok={quote('作品已删除')}")
+
+            if path == "/admin/activity-save":
+                fields = {
+                    "title": form.get("title", ""),
+                    "kind": form.get("kind", "photo"),
+                    "subtitle": form.get("subtitle", ""),
+                    "desc": form.get("desc", ""),
+                    "rules": form.get("rules", ""),
+                    "start": form.get("start", ""),
+                    "deadline": form.get("deadline", ""),
+                    "ended": form.get("ended") == "on",
+                    "enabled": form.get("enabled") == "on",
+                    "show_home": form.get("show_home") == "on",
+                }
+                try:
+                    aid = int(form.get("aid", "0") or 0)
+                except ValueError:
+                    aid = 0
+                try:
+                    A.save_item(fields, aid or None)
+                    msg = "活动已保存"
+                except ValueError as exc:
+                    msg = str(exc)
+                return self._redirect(f"/admin?tab=activities&ok={quote(msg)}")
+
+            if path == "/admin/activity-delete":
+                try:
+                    aid = int(form.get("aid", "0") or 0)
+                except ValueError:
+                    aid = 0
+                if aid:
+                    A.delete(aid)
+                    K.delete_by_activity(aid)
+                return self._redirect(f"/admin?tab=activities&ok={quote('活动已删除')}")
+
+            if path == "/admin/social-delete":
+                try:
+                    pid = int(form.get("id", "0") or 0)
+                except ValueError:
+                    pid = 0
+                if pid:
+                    S.delete_post(pid, admin=True)
+                return self._redirect(f"/admin?tab=social&ok={quote('动态已删除')}")
+
+            if path == "/admin/aize-save":
+                cfg["aize_social_enabled"] = form.get("aize_social_enabled") == "on"
+                cfg["aize_chat_enabled"] = form.get("aize_chat_enabled") == "on"
+                try:
+                    cfg["aize_social_interval"] = max(5, int(float(form.get("aize_social_min", "60")))) * 60
+                except ValueError:
+                    cfg["aize_social_interval"] = 3600
+                try:
+                    cfg["aize_chat_interval"] = max(5, int(float(form.get("aize_chat_min", "30")))) * 60
+                except ValueError:
+                    cfg["aize_chat_interval"] = 1800
+                feeds = [ln.strip() for ln in (form.get("aize_feeds", "") or "").splitlines()
+                         if ln.strip().startswith("http")]
+                cfg["aize_feeds"] = feeds
+                C.save_config(cfg)
+                return self._redirect(f"/admin?tab=aize&ok={quote('Aize 社交设置已保存')}")
+
+            if path == "/admin/aize-run":
+                kind = form.get("kind", "post")
+                threading.Thread(target=Z.run, args=(kind,), daemon=True).start()
+                label = {"post": "冲浪分享", "comment": "评论", "like": "点赞",
+                         "chat": "去聊天室说话"}.get(kind, kind)
+                return self._redirect(f"/admin?tab=aize&ok={quote('已让 Aize ' + label + '，稍后查看效果')}")
 
             if path == "/admin/password":
                 current, new = form.get("current", ""), form.get("new", "")
@@ -1042,6 +1317,7 @@ class Handler(BaseHTTPRequestHandler):
                         except Exception:
                             pass
                     K.delete_by_user(uid)
+                    S.delete_by_user(uid)
                     U.delete(uid)
                 return self._redirect(f"/admin?tab=users&ok={quote('用户已删除')}")
 
@@ -1282,8 +1558,26 @@ def main():
             "3. 截止后票数最高者获胜。\n"
             "4. 主办方保留最终解释权。\n"
         )
+    # 迁移旧的摄影大赛设置到活动记录
+    photo = A.default_photo()
+    if photo:
+        patch = {}
+        if not photo.get("rules"):
+            patch["rules"] = C.load_rules()
+        if not photo.get("start") and cfg.get("contest_start"):
+            patch["start"] = cfg.get("contest_start", "")
+        if not photo.get("deadline") and cfg.get("contest_deadline"):
+            patch["deadline"] = cfg.get("contest_deadline", "")
+        if patch:
+            merged = dict(photo)
+            merged.update(patch)
+            try:
+                A.save_item(merged, photo["id"])
+            except ValueError:
+                pass
     power.start()
     afdian.start()
+    Z.start()
     httpd = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)
     httpd.daemon_threads = True
     print(f"[portal] listening on {LISTEN_HOST}:{LISTEN_PORT}", flush=True)

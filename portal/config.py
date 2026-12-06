@@ -34,7 +34,18 @@ DEFAULTS = {
     # 爱发电自动发放（留空则不启用）
     "afdian_user_id": "",
     "afdian_token": "",
+    # Aize 自主社交（默认关闭，管理员开启）
+    "aize_social_enabled": False,
+    "aize_social_interval": 3600,
+    "aize_chat_enabled": True,
+    "aize_chat_interval": 1800,
+    "aize_feeds": [
+        "https://hnrss.org/frontpage",
+        "https://www.solidot.org/index.rss",
+        "https://sspai.com/feed",
+    ],
     "modules": {
+        "social": {"enabled": True, "public": False},
         "chat": {"enabled": True, "public": False},
         "cloud": {"enabled": True, "public": False},
         "intro": {"enabled": True, "public": True},
@@ -198,9 +209,21 @@ def _inline(text: str) -> str:
     text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", text)
     text = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", text)
+    # 图片在前，避免被链接语法先匹配
     text = re.sub(
-        r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+        r"!\[([^\]]*)\]\(((?:https?://|/)[^)\s]+)\)",
+        r'<img src="\2" alt="\1" loading="lazy">',
+        text,
+    )
+    text = re.sub(
+        r"\[([^\]]+)\]\(((?:https?://|/)[^)\s]+)\)",
         r'<a href="\2" target="_blank" rel="noopener">\1</a>',
+        text,
+    )
+    # 裸链接自动成链（跳过已在 href/src 中的地址）
+    text = re.sub(
+        r'(?<!["\'=<>])(https?://[^\s<>"\'）)]+)',
+        r'<a href="\1" target="_blank" rel="noopener">\1</a>',
         text,
     )
     return text
