@@ -171,7 +171,7 @@ fun SetupScreen(onSave: (String) -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
         Text(
-            "每台服务器都有自己的网盘和聊天室；通过邀请可以加入联邦大厅，与其他服务器互联。",
+            "每台服务器都有自己的网盘；通过邀请可以加入联邦，与其他服务器共享聊天室消息。",
             color = TextMuted, fontSize = 12.sp
         )
     }

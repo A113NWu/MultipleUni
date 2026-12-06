@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""MultipleUni 门户：首页、账号、群聊、原生网盘、联邦大厅、管理员后台。"""
+"""MultipleUni 门户：首页、账号、群聊、原生网盘、联邦转发、管理员后台。"""
 
 import base64
 import hashlib
@@ -657,7 +657,7 @@ class Handler(BaseHTTPRequestHandler):
             inline = ctype.startswith(("image/", "audio/", "video/")) or ctype == "application/pdf"
             return self._send_file(fp, ctype, os.path.basename(fp), inline=inline)
 
-        # 联邦大厅
+        # 联邦节点管理（聊天消息已并入聊天室）
         if path == "/federation":
             if not user:
                 return self._redirect("/login?next=/federation")
@@ -1335,7 +1335,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": str(exc)})
             return self._json(404, {"error": "Not found"})
 
-        # 联邦大厅操作
+        # 联邦节点操作
         if path.startswith("/federation-api/"):
             if not user:
                 return self._json(401, {"error": "auth"})
