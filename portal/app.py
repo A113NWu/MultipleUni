@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""家庭服务器门户：首页、账号、群聊、云盘、摄影大赛、管理员后台。"""
+"""MultipleUni 门户：首页、账号、群聊、原生网盘、联邦大厅、管理员后台。"""
 
 import base64
 import hashlib
@@ -25,6 +25,8 @@ import activities as A  # noqa: E402
 import afdian  # noqa: E402
 import aize as Z  # noqa: E402
 import chatroom as R  # noqa: E402
+import cloud as CL  # noqa: E402
+import federation as FED  # noqa: E402
 import contest as K  # noqa: E402
 import power  # noqa: E402
 import social as S  # noqa: E402
@@ -357,7 +359,7 @@ def contest_state(cfg):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "A113N-Portal/2.0"
+    server_version = "MultipleUni/2.0"
 
     # ---------- 输出 ----------
     def _send(self, status, body: str, ctype="text/html; charset=utf-8", extra=None, cookie=None):
@@ -481,6 +483,36 @@ class Handler(BaseHTTPRequestHandler):
         token = C.issue_session(sess, C.load_config().get("secret", ""))
         return f"{COOKIE}={token}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax"
 
+    def _base_url(self, cfg):
+        """本节点对外地址：优先 federation.public_url，否则从请求推断。"""
+        conf = str((cfg.get("federation") or {}).get("public_url") or "").strip()
+        if conf:
+            return conf.rstrip("/")
+        proto = self.headers.get("X-Forwarded-Proto") or "http"
+        host = self.headers.get("Host") or f"127.0.0.1:{LISTEN_PORT}"
+        return f"{proto}://{host}".rstrip("/")
+
+    def _send_file(self, fp, ctype, filename, inline=False):
+        size = os.path.getsize(fp)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype or "application/octet-stream")
+        self.send_header("Content-Length", str(size))
+        disp = "inline" if inline else "attachment"
+        self.send_header("Content-Disposition",
+                         f"{disp}; filename*=UTF-8''{quote(os.path.basename(filename))}")
+        self.send_header("Cache-Control", "private, max-age=60")
+        self.end_headers()
+        with open(fp, "rb") as f:
+            while True:
+                chunk = f.read(64 * 1024)
+                if not chunk:
+                    break
+                try:
+                    self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
+                    return
+
     @staticmethod
     def _chat_ok(cfg):
         return bool(cfg.get("modules", {}).get("chat", {}).get("enabled", True))
@@ -554,8 +586,100 @@ class Handler(BaseHTTPRequestHandler):
                    '<rect width="192" height="192" rx="42" fill="#0e0e10"/>'
                    '<rect x="30" y="30" width="132" height="132" rx="34" fill="#a9b4ff"/>'
                    '<text x="96" y="126" font-size="86" font-family="Arial,sans-serif" '
-                   'font-weight="800" text-anchor="middle" fill="#141420">A</text></svg>')
+                   'font-weight="800" text-anchor="middle" fill="#141420">M</text></svg>')
             return self._send(200, svg, "image/svg+xml; charset=utf-8")
+
+        # 原生客户端：当前账号信息
+        if path == "/api/me":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            sp = U.sponsor_state(user)
+            return self._json(200, {
+                "user": {
+                    "id": user.get("id"),
+                    "name": user.get("username", ""),
+                    "avatar": user.get("avatar") or "",
+                    "signature": user.get("signature") or "",
+                    "is_admin": bool(user.get("is_admin")),
+                    "sponsor": sp.get("title") or "",
+                },
+                "server": {
+                    "title": cfg.get("site_title", "MultipleUni"),
+                    "tagline": cfg.get("tagline", ""),
+                },
+                "quota": {
+                    "used": U.usage_bytes(user.get("id")),
+                    "limit": U.quota_for(user),
+                },
+                "federation": FED.status(cfg, self._base_url(cfg)),
+            })
+
+        # 原生网盘 API
+        if path == "/cloud-api/list":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            if not self._cloud_ok(cfg, user):
+                return self._json(403, {"error": "云盘未开放"})
+            q = parse_qs(parsed.query)
+            rel = q.get("path", ["/"])[0]
+            try:
+                clean, items = CL.list_dir(user, rel)
+            except ValueError as exc:
+                return self._json(400, {"error": str(exc)})
+            secret = cfg.get("secret", "")
+            for item in items:
+                if not item["dir"]:
+                    try:
+                        token, _ = CL.sign_download(user, item["path"], secret)
+                        item["download"] = f"/cloud-api/dl?t={quote(token)}"
+                    except ValueError:
+                        item["download"] = ""
+            return self._json(200, {
+                "path": clean,
+                "entries": items,
+                "quota": {"used": U.usage_bytes(user.get("id")), "limit": U.quota_for(user)},
+            })
+
+        if path == "/cloud-api/dl":
+            token = parse_qs(parsed.query).get("t", [""])[0]
+            verified = CL.verify_download(token, cfg.get("secret", ""))
+            if not verified:
+                return self._send(403, "下载链接已失效", "text/plain; charset=utf-8")
+            uid, rel = verified
+            rec = U.ensure_admin(cfg) if uid == 0 else U.get(uid)
+            if not rec:
+                return self._send(404, "Not found", "text/plain; charset=utf-8")
+            try:
+                fp, _clean, _meta = CL.stat(rec, rel)
+            except ValueError:
+                return self._send(404, "Not found", "text/plain; charset=utf-8")
+            ctype = mimetypes.guess_type(fp)[0] or "application/octet-stream"
+            inline = ctype.startswith(("image/", "audio/", "video/")) or ctype == "application/pdf"
+            return self._send_file(fp, ctype, os.path.basename(fp), inline=inline)
+
+        # 联邦大厅
+        if path == "/federation":
+            if not user:
+                return self._redirect("/login?next=/federation")
+            if not (cfg.get("federation") or {}).get("enabled", True):
+                return self._send(404, "联邦未启用", "text/plain; charset=utf-8")
+            return self._send(200, ui.federation_page(cfg, user, self._base_url(cfg)))
+        if path.startswith("/federation-api/"):
+            if not user:
+                return self._json(401, {"error": "auth"})
+            if not (cfg.get("federation") or {}).get("enabled", True):
+                return self._json(403, {"error": "联邦未启用"})
+            if path == "/federation-api/status":
+                return self._json(200, FED.status(cfg, self._base_url(cfg)))
+            if path == "/federation-api/peers":
+                return self._json(200, {"peers": FED.public_peers()})
+            if path == "/federation-api/messages":
+                try:
+                    since = int(parse_qs(parsed.query).get("since", ["0"])[0] or 0)
+                except ValueError:
+                    since = 0
+                return self._json(200, {"messages": FED.messages_since(since)})
+            return self._json(404, {"error": "Not found"})
 
         # 社交动态
         if path == "/social":
@@ -820,6 +944,35 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         path = parsed.path
         power.touch()
+
+        # 节点间协议：无 Cookie，使用节点身份与共享密钥认证
+        if path.startswith("/federation/v1/"):
+            if not (cfg.get("federation") or {}).get("enabled", True):
+                return self._json(403, {"error": "联邦未启用"})
+            if path == "/federation/v1/join":
+                payload = _json_body(self)
+                try:
+                    result = FED.accept_join(cfg, str(payload.get("token") or ""),
+                                             payload, self._base_url(cfg))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, result)
+            peer = FED.auth_peer(self.headers.get("X-Node-Id", ""),
+                                 self.headers.get("X-Node-Secret", ""))
+            if not peer:
+                return self._json(401, {"error": "peer auth"})
+            if path == "/federation/v1/ping":
+                FED.touch_peer(peer.get("id"))
+                return self._json(200, {"ok": True, "node_id": FED.identity(cfg)["id"]})
+            if path == "/federation/v1/push":
+                payload = _json_body(self)
+                added = FED.ingest(peer, payload.get("messages") or [])
+                if added:
+                    FED.broadcast(added, exclude=peer.get("id"))
+                return self._json(200, {"ok": True, "added": len(added)})
+            if path == "/federation/v1/sync":
+                return self._json(200, {"messages": FED.messages_since(0)[-300:]})
+            return self._json(404, {"error": "Not found"})
 
         # 登录
         if path == "/login":
@@ -1136,6 +1289,83 @@ class Handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 ok = False
             return self._json(200 if ok else 404, {"ok": ok})
+
+        # 原生网盘写操作
+        if path.startswith("/cloud-api/"):
+            if not user:
+                return self._json(401, {"error": "auth"})
+            if not self._cloud_ok(cfg, user):
+                return self._json(403, {"error": "云盘未开放"})
+            if path == "/cloud-api/upload":
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = 0
+                if length <= 0:
+                    return self._json(400, {"error": "空文件"})
+                q = parse_qs(parsed.query)
+                target_dir = q.get("dir", ["/"])[0]
+                filename = unquote(q.get("name", ["upload.bin"])[0])
+                try:
+                    entry, used, quota = CL.save_stream(
+                        user, target_dir, filename, self.rfile, length)
+                except OverflowError:
+                    used, quota = U.quota_allow(user)[1:]
+                    return self._json(507, {"error": "云盘空间不足", "used": used, "quota": quota})
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, {"entry": entry, "quota": {"used": used, "limit": quota}})
+            payload = _json_body(self)
+            try:
+                if path == "/cloud-api/mkdir":
+                    rel = CL.mkdir(user, payload.get("path") or "/", payload.get("name") or "")
+                    return self._json(200, {"ok": True, "path": rel})
+                if path == "/cloud-api/delete":
+                    CL.delete(user, payload.get("path") or "/")
+                    return self._json(200, {"ok": True})
+                if path == "/cloud-api/rename":
+                    rel = CL.rename(user, payload.get("path") or "/", payload.get("name") or "")
+                    return self._json(200, {"ok": True, "path": rel})
+            except ValueError as exc:
+                return self._json(400, {"error": str(exc)})
+            return self._json(404, {"error": "Not found"})
+
+        # 联邦大厅操作
+        if path.startswith("/federation-api/"):
+            if not user:
+                return self._json(401, {"error": "auth"})
+            if not (cfg.get("federation") or {}).get("enabled", True):
+                return self._json(403, {"error": "联邦未启用"})
+            payload = _json_body(self)
+            if path == "/federation-api/chat":
+                try:
+                    msg = FED.add_local(cfg, user, payload.get("text") or "")
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, {"message": msg})
+            if path == "/federation-api/invite":
+                if not user.get("is_admin"):
+                    return self._json(403, {"error": "forbidden"})
+                return self._json(200, FED.create_invite(cfg, self._base_url(cfg)))
+            if path == "/federation-api/join":
+                if not user.get("is_admin"):
+                    return self._json(403, {"error": "forbidden"})
+                try:
+                    result = FED.join(cfg, str(payload.get("token") or ""),
+                                      self._base_url(cfg))
+                except (ValueError, OSError) as exc:
+                    return self._json(400, {"error": str(exc)})
+                except Exception as exc:
+                    return self._json(502, {"error": f"无法连接对方节点: {exc}"})
+                FED.sync_all()
+                return self._json(200, result)
+            if path == "/federation-api/sync":
+                return self._json(200, {"added": FED.sync_all()})
+            if path == "/federation-api/peer-delete":
+                if not user.get("is_admin"):
+                    return self._json(403, {"error": "forbidden"})
+                return self._json(200, {"ok": FED.delete_peer(str(payload.get("id") or ""))})
+            return self._json(404, {"error": "Not found"})
 
         # 管理员操作
         if path.startswith("/admin/"):
@@ -1544,6 +1774,7 @@ def main():
     os.makedirs(MUSIC_DIR, exist_ok=True)
     cfg = C.load_config()
     U.ensure_admin(cfg)
+    FED.identity(cfg)
     ensure_ai_identity()
     try:
         threading.Thread(target=sync_fb_users, args=(cfg,), daemon=True).start()
@@ -1586,6 +1817,10 @@ def main():
     power.start()
     afdian.start()
     Z.start()
+    try:
+        threading.Thread(target=FED.heartbeat_loop, args=(C.load_config,), daemon=True).start()
+    except Exception:
+        pass
     httpd = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)
     httpd.daemon_threads = True
     print(f"[portal] listening on {LISTEN_HOST}:{LISTEN_PORT}", flush=True)

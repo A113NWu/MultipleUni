@@ -721,12 +721,13 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
 <title>{escape(title)} · {site}</title><link rel="stylesheet" href="/portal.css">
 </head><body>
 <div class="topbar">
-  <a class="brand" href="/"><span class="mark">A</span><span>{site}</span></a>
+  <a class="brand" href="/"><span class="mark">M</span><span>{site}</span></a>
   <nav class="nav">
     {nav("/", "首页", "home")}
     {nav("/social", "动态", "social")}
     {nav("/activities", "活动", "activities")}
     {nav("/chat-room", "聊天室", "chat")}
+    {nav("/federation", "联邦", "federation")}
     {nav("/files", "云盘", "cloud")}
   </nav>
   <div class="spacer"></div>
@@ -847,6 +848,9 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str, activ
                      mods.get("chat", {}).get("enabled", True), bool(user), "/chat-room", "群聊在线"),
         _module_card("cloud", "☁", "云盘", "私有文件管理，上传、预览、分享一键完成。",
                      mods.get("cloud", {}).get("enabled", True), bool(user), "/files", "FileBrowser 在线"),
+        _module_card("federation", "⇄", "联邦大厅", "和接入 MultipleUni 的其他服务器一起聊天；网盘与聊天室仍各归各的。",
+                     (cfg.get("federation") or {}).get("enabled", True), bool(user),
+                     "/federation", "联邦在线"),
     ]
     for a in activities[:3]:
         kind = a.get("kind")
@@ -1469,6 +1473,196 @@ def chatroom_page(cfg: dict, user: dict) -> str:
   </div>
 </main>""" + CHAT_JS.replace("__ME__", me_json)
     return layout("群聊", body, cfg, user, "chat")
+
+
+FEDERATION_JS = r"""<script>
+(function(){
+  var me = __ME__;
+  var last = 0;
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s == null ? '' : s); }
+  function timeText(ts){
+    var d = new Date((ts || 0) * 1000);
+    return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+  }
+  function api(path, opts){
+    opts = opts || {};
+    opts.headers = Object.assign({'Accept':'application/json'}, opts.headers || {});
+    return fetch(path, opts).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(d){
+        if(!r.ok) throw new Error(d.error || ('HTTP '+r.status));
+        return d;
+      });
+    });
+  }
+  function post(path, data){
+    return api(path, {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(data || {})});
+  }
+  function renderStatus(st){
+    var node = st.node || {};
+    $('fedNode').textContent = '节点 ' + (node.name||'') + ' · ' + (node.id||'') +
+      ' · 已连接 ' + (st.peer_count||0) + ' 个服务器';
+    var list = $('peerList'); list.innerHTML = '';
+    var peers = st.peers || [];
+    if(!peers.length){
+      var empty = document.createElement('p');
+      empty.className = 'small muted';
+      empty.textContent = '还没有其他服务器。生成邀请码发给朋友，或粘贴对方的邀请码加入。';
+      list.appendChild(empty);
+      return;
+    }
+    peers.forEach(function(p){
+      var row = document.createElement('div');
+      row.className = 'admin-row';
+      row.style.cssText = 'display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #2a2a2f';
+      var dot = document.createElement('span');
+      dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:'+(p.online?'#65d98b':'#6f6f78');
+      var grow = document.createElement('div');
+      grow.style.cssText = 'flex:1;min-width:0';
+      var b = document.createElement('b'); b.textContent = p.name || p.id;
+      var sub = document.createElement('div'); sub.className = 'sub small muted';
+      sub.textContent = (p.url||'') + ' · ' + (p.online ? '在线' : '离线');
+      grow.appendChild(b); grow.appendChild(sub);
+      row.appendChild(dot); row.appendChild(grow);
+      if(me.is_admin){
+        var del = document.createElement('button');
+        del.className = 'danger-link'; del.type = 'button'; del.textContent = '移除';
+        del.onclick = function(){
+          if(!confirm('移除节点 ' + (p.name||p.id) + '？')) return;
+          post('/federation-api/peer-delete', {id:p.id}).then(loadStatus).catch(alert);
+        };
+        row.appendChild(del);
+      }
+      list.appendChild(row);
+    });
+  }
+  function loadStatus(){
+    return api('/federation-api/status').then(renderStatus).catch(function(e){
+      $('fedNode').textContent = '联邦状态不可用：' + e.message;
+    });
+  }
+  function appendMessages(msgs){
+    var box = $('fedMsgs');
+    var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    (msgs || []).forEach(function(m){
+      if(m.id > last) last = m.id;
+      var row = document.createElement('div');
+      row.style.cssText = 'padding:9px 12px;margin:7px 0;border-radius:12px;background:#1d1d21';
+      var head = document.createElement('div');
+      head.style.cssText = 'font-size:12px;color:#98989f;margin-bottom:3px';
+      head.textContent = (m.name || '成员') + ' · ' + (m.origin_name || '本机') + ' · ' + timeText(m.ts);
+      var body = document.createElement('div');
+      body.style.cssText = 'font-size:14px;line-height:1.65;white-space:pre-wrap;word-break:break-word';
+      body.textContent = m.text || '';
+      row.appendChild(head); row.appendChild(body);
+      box.appendChild(row);
+    });
+    if(atBottom) box.scrollTop = box.scrollHeight;
+  }
+  function loadMessages(){
+    return api('/federation-api/messages?since=' + last).then(function(d){
+      appendMessages(d.messages || []);
+    }).catch(function(){});
+  }
+  function send(){
+    var input = $('fedInput');
+    var text = (input.value || '').trim();
+    if(!text) return;
+    input.value = '';
+    post('/federation-api/chat', {text:text}).then(function(){
+      loadMessages(); loadStatus();
+    }).catch(function(e){ alert(e.message); });
+  }
+  $('fedSend').onclick = send;
+  $('fedInput').addEventListener('keydown', function(e){
+    if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+  });
+  $('btnSync').onclick = function(){
+    post('/federation-api/sync', {}).then(function(d){
+      loadMessages(); loadStatus();
+      if(d.added) alert('同步到 ' + d.added + ' 条新消息');
+    }).catch(function(e){ alert(e.message); });
+  };
+  if(me.is_admin){
+    $('btnInvite').onclick = function(){
+      post('/federation-api/invite', {}).then(function(d){
+        var box = $('inviteBox');
+        box.style.display = 'block';
+        box.innerHTML = '';
+        var tip = document.createElement('div');
+        tip.className = 'small muted';
+        tip.textContent = '邀请码（7 天内有效，仅可使用一次）：';
+        var ta = document.createElement('textarea');
+        ta.readOnly = true; ta.value = d.token; ta.rows = 3;
+        ta.style.cssText = 'width:100%;margin-top:8px;background:#141416;color:#ececef;border:1px solid #35353b;border-radius:10px;padding:10px';
+        var copy = document.createElement('button');
+        copy.className = 'btn sm'; copy.type = 'button'; copy.textContent = '复制邀请码';
+        copy.style.marginTop = '8px';
+        copy.onclick = function(){
+          ta.select();
+          try { document.execCommand('copy'); } catch(e) {}
+          if(navigator.clipboard) navigator.clipboard.writeText(ta.value).catch(function(){});
+          copy.textContent = '已复制';
+        };
+        box.appendChild(tip); box.appendChild(ta); box.appendChild(copy);
+      }).catch(function(e){ alert(e.message); });
+    };
+    $('btnJoin').onclick = function(){
+      var token = prompt('粘贴对方服务器的邀请码：');
+      if(!token) return;
+      post('/federation-api/join', {token:token.trim()}).then(function(d){
+        alert('已加入 ' + ((d.peer && d.peer.name) || '对方节点'));
+        loadStatus(); loadMessages();
+      }).catch(function(e){ alert(e.message); });
+    };
+  } else {
+    $('btnInvite').style.display = 'none';
+    $('btnJoin').style.display = 'none';
+  }
+  loadStatus();
+  loadMessages();
+  setInterval(loadMessages, 3500);
+  setInterval(loadStatus, 15000);
+})();
+</script>"""
+
+
+def federation_page(cfg: dict, user: dict, base_url: str = "") -> str:
+    me = {"name": user.get("username", "成员"), "is_admin": bool(user.get("is_admin"))}
+    me_json = json.dumps(me, ensure_ascii=False).replace("</", "<\\/")
+    body = f"""<main class="wrap">
+  <section class="hero">
+    <h1>联邦大厅</h1>
+    <p>每台 MultipleUni 服务器各自保管网盘和聊天室；这里只汇合愿意互联的节点。</p>
+    <div id="fedNode" class="small muted">正在读取节点信息…</div>
+  </section>
+
+  <div class="panel" style="margin-top:18px">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn" type="button" id="btnInvite">生成邀请码</button>
+      <button class="btn ghost" type="button" id="btnJoin">用邀请码加入</button>
+      <button class="btn ghost" type="button" id="btnSync">同步消息</button>
+      <span class="small muted">邀请入网需要管理员账号</span>
+    </div>
+    <div id="inviteBox" style="display:none;margin-top:14px"></div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0">已连接节点</h2>
+    <div id="peerList"></div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0">联邦聊天</h2>
+    <div id="fedMsgs" style="max-height:440px;overflow:auto;padding-right:4px"></div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <input id="fedInput" placeholder="对联邦里的所有人说点什么…" style="flex:1;background:#1d1d21;color:#ececef;border:1px solid #35353b;border-radius:10px;padding:12px">
+      <button class="btn" type="button" id="fedSend">发送</button>
+    </div>
+  </div>
+</main>""" + FEDERATION_JS.replace("__ME__", me_json)
+    return layout("联邦", body, cfg, user, "federation")
 
 
 def login_page(cfg: dict, error: str = "", next_url: str = "/") -> str:
@@ -2114,13 +2308,14 @@ def mobile_layout(title: str, body: str, cfg: dict, user: dict = None, tab: str 
 <link rel="apple-touch-icon" href="/app-icon.svg">
 <link rel="stylesheet" href="/portal.css">
 </head><body class="mobile">
-<div class="m-topbar"><a class="brand" href="/m"><span class="mark">A</span><span>{site}</span></a>
+<div class="m-topbar"><a class="brand" href="/m"><span class="mark">M</span><span>{site}</span></a>
   <div class="spacer"></div>{av}</div>
 <div class="m-wrap">{body}</div>
 <nav class="m-nav">
   {nav("/m", "◎", "动态", "social")}
   {nav("/m/activity", "◆", "活动", "activity")}
   {nav("/chat-room", "✳", "聊天", "chat")}
+  {nav("/federation", "⇄", "联邦", "federation")}
   {nav("/files", "☁", "网盘", "cloud")}
   {nav("/settings", "◔", "我的", "me")}
 </nav>

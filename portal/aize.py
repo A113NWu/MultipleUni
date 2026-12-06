@@ -71,7 +71,7 @@ def _strip_tags(text):
 
 def _fetch_feed(url, timeout=12):
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (compatible; AizeBot/1.0; +https://github.com/A113NWu/Home-Server)"})
+        "User-Agent": "Mozilla/5.0 (compatible; AizeBot/2.0; MultipleUni)"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read(600000).decode("utf-8", "replace")
     blocks = re.findall(r"<item[^>]*>(.*?)</item>", raw, re.S | re.I)

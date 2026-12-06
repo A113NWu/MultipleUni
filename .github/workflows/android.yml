@@ -29,5 +29,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: homeserver-android
+          name: multipleuni-android
           path: android/app/build/outputs/apk/debug/*.apk

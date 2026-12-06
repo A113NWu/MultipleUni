@@ -21,9 +21,9 @@ DEFAULT_ADMIN = "A113N"
 DEFAULT_PASSWORD = "110624wu"
 
 DEFAULTS = {
-    "site_title": "A113N · 个人空间",
+    "site_title": "MultipleUni",
     "owner_name": "A113N",
-    "tagline": "本地模型 · 私有云 · 属于我自己的服务器",
+    "tagline": "去中心化联邦 · 独立网盘 · 独立聊天室",
     "admin_user": DEFAULT_ADMIN,
     "admin_pwhash": "",
     "guest_pwhash": "",
@@ -54,6 +54,12 @@ DEFAULTS = {
     "upstream": {
         "chat": "http://127.0.0.1:8082",
         "cloud": "http://127.0.0.1:8090",
+    },
+    # 去中心化联邦：每台服务器保留独立网盘与聊天室，仅联邦大厅跨节点转发
+    "federation": {
+        "enabled": True,
+        "name": "",
+        "public_url": "",
     },
 }
 
@@ -97,6 +103,8 @@ def load_config() -> dict:
         cfg.setdefault("modules", {}).setdefault(name, dict(opts))
     for key, value in DEFAULTS["upstream"].items():
         cfg.setdefault("upstream", {}).setdefault(key, value)
+    for key, value in DEFAULTS["federation"].items():
+        cfg.setdefault("federation", {}).setdefault(key, value)
     if not cfg.get("secret"):
         cfg["secret"] = secrets.token_hex(32)
         changed = True
