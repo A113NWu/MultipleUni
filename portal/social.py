@@ -160,6 +160,21 @@ def add_comment(pid, uid, username, md, media=None):
         return rec
 
 
+def post_brief(pid):
+    """取动态的作者与摘要，用于通知。"""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return None
+    with _lock:
+        d = _load()
+    for p in d["posts"]:
+        if p.get("id") == pid:
+            text = str(p.get("md") or "").strip().replace("\n", " ")
+            return {"uid": p.get("uid"), "title": text[:40] or "一条动态"}
+    return None
+
+
 def toggle_like(pid, voter):
     if not voter:
         return None

@@ -16,6 +16,7 @@ CONFIG_PATH = os.path.join(DATA, "portal.json")
 INTRO_PATH = os.path.join(DATA, "intro.md")
 HUMANAIZE_PATH = os.path.join(DATA, "humanaize.md")
 RULES_PATH = os.path.join(DATA, "contest_rules.md")
+TERMS_PATH = os.path.join(DATA, "terms.md")
 
 DEFAULT_ADMIN = "A113N"
 DEFAULT_PASSWORD = "110624wu"
@@ -44,8 +45,46 @@ DEFAULTS = {
         "https://www.solidot.org/index.rss",
         "https://sspai.com/feed",
     ],
+    # Aize 后台运维：定时健康检查、需求处理；敏感操作进入审批队列
+    "aize_ops_enabled": True,
+    "aize_ops_interval": 900,
+    # 注册：邮箱验证；未配置 SMTP 时转为管理员审核
+    "email_verification": True,
+    "smtp": {
+        "host": "",
+        "port": 465,
+        "user": "",
+        "password": "",
+        "from": "",
+        "ssl": True,
+        "starttls": False,
+    },
+    # 第三方登录（OAuth 2.0）
+    "oauth": {
+        "enabled": True,
+        "providers": {
+            "github": {"enabled": False, "client_id": "", "client_secret": "",
+                       "scope": "read:user", "label": "GitHub"},
+            "qq": {"enabled": False, "client_id": "", "client_secret": "",
+                   "scope": "get_user_info", "label": "QQ"},
+            "wechat": {"enabled": False, "client_id": "", "client_secret": "",
+                       "scope": "snsapi_login", "label": "微信"},
+            "generic": {"enabled": False, "label": "第三方", "client_id": "",
+                        "client_secret": "", "authorize_url": "", "token_url": "",
+                        "userinfo_url": "", "scope": "", "id_field": "id",
+                        "name_field": "name", "avatar_field": "avatar"},
+        },
+    },
+    # 手机号验证：用户向服务器号码发送含验证码的短信，服务器通过转发接口收信
+    "sms": {
+        "enabled": True,
+        "receive_number": "",
+        "token": "",
+        "ttl": 900,
+    },
     "modules": {
         "social": {"enabled": True, "public": False},
+        "blog": {"enabled": True, "public": False},
         "chat": {"enabled": True, "public": False},
         "cloud": {"enabled": True, "public": False},
         "intro": {"enabled": True, "public": True},
@@ -105,6 +144,15 @@ def load_config() -> dict:
         cfg.setdefault("upstream", {}).setdefault(key, value)
     for key, value in DEFAULTS["federation"].items():
         cfg.setdefault("federation", {}).setdefault(key, value)
+    for key, value in DEFAULTS["smtp"].items():
+        cfg.setdefault("smtp", {}).setdefault(key, value)
+    cfg.setdefault("oauth", {})
+    cfg["oauth"].setdefault("enabled", True)
+    providers = cfg["oauth"].setdefault("providers", {})
+    for key, value in DEFAULTS["oauth"]["providers"].items():
+        providers.setdefault(key, dict(value))
+    for key, value in DEFAULTS["sms"].items():
+        cfg.setdefault("sms", {}).setdefault(key, value)
     if not cfg.get("secret"):
         cfg["secret"] = secrets.token_hex(32)
         changed = True
@@ -169,6 +217,21 @@ def load_rules():
 
 def save_rules(text):
     _save_text(RULES_PATH, text)
+
+
+def load_terms():
+    return _load_text(
+        TERMS_PATH,
+        "# 用户协议\n\n欢迎使用 MultipleUni。请在注册前阅读并同意以下条款：\n\n"
+        "1. 请勿发布违法、侵权或骚扰性内容。\n"
+        "2. 请妥善保管账号与密码，账号行为由本人负责。\n"
+        "3. 服务器会在必要时进行维护，并尽量提前公告。\n\n"
+        "（管理员可在后台「用户协议」中替换本段文字。）\n",
+    )
+
+
+def save_terms(text):
+    _save_text(TERMS_PATH, text)
 
 
 # ---------------- 会话 ----------------

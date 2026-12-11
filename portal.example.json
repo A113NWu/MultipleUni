@@ -11,8 +11,41 @@
   "contest_ended": false,
   "afdian_user_id": "",
   "afdian_token": "",
+  "email_verification": true,
+  "oauth": {
+    "enabled": true,
+    "providers": {
+      "github": {"enabled": false, "client_id": "", "client_secret": "", "scope": "read:user", "label": "GitHub"},
+      "qq": {"enabled": false, "client_id": "", "client_secret": "", "scope": "get_user_info", "label": "QQ"},
+      "wechat": {"enabled": false, "client_id": "", "client_secret": "", "scope": "snsapi_login", "label": "微信"},
+      "generic": {"enabled": false, "label": "第三方", "client_id": "", "client_secret": "",
+                  "authorize_url": "", "token_url": "", "userinfo_url": "", "scope": "",
+                  "id_field": "id", "name_field": "name", "avatar_field": "avatar"}
+    }
+  },
+  "smtp": {
+    "host": "",
+    "port": 465,
+    "user": "",
+    "password": "",
+    "from": "",
+    "ssl": true,
+    "starttls": false
+  },
+  "sms": {
+    "enabled": true,
+    "receive_number": "",
+    "token": "",
+    "ttl": 900
+  },
+  "aize_social_enabled": false,
+  "aize_chat_enabled": true,
+  "aize_ops_enabled": true,
+  "aize_ops_interval": 900,
   "modules": {
     "social": {"enabled": true, "public": false},
+    "blog": {"enabled": true, "public": false},
+    "blog": {"enabled": true, "public": false},
     "chat": {"enabled": true, "public": false},
     "cloud": {"enabled": true, "public": false},
     "intro": {"enabled": true, "public": true},

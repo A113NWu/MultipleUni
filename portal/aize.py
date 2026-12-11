@@ -12,6 +12,7 @@ import urllib.request
 
 import config as C
 import chatroom as R
+import hobbies as H
 import power
 import social as S
 import users as U
@@ -96,19 +97,66 @@ def _fetch_feed(url, timeout=12):
     return out
 
 
-def browse(cfg=None):
+def _candidate_items(cfg=None, limit=8):
     cfg = cfg or C.load_config()
     feeds = [str(x).strip() for x in (cfg.get("aize_feeds") or []) if str(x).strip()]
     random.shuffle(feeds)
+    pool = []
     for url in feeds[:4]:
         try:
             items = _fetch_feed(url)
         except Exception as exc:
             _log(f"feed fail {url}: {exc}")
             continue
-        if items:
-            return random.choice(items)
-    return None
+        pool.extend(items)
+    if not pool:
+        return []
+    scored = [(H.match_score(f"{it.get('title', '')} {it.get('url', '')}"), it)
+              for it in pool]
+    scored.sort(key=lambda x: -x[0])
+    return [it for _, it in scored[:max(1, limit)]]
+
+
+def browse(cfg=None):
+    top = _candidate_items(cfg, 8)
+    if not top:
+        return None
+    weights = [max(1, H.match_score(it.get("title", "")) + 1) for it in top]
+    return random.choices(top, weights=weights, k=1)[0]
+
+
+def _humanaize_url():
+    try:
+        base = power.humanaize_url()
+    except Exception:
+        base = None
+    return (base or "http://127.0.0.1:8082") + "/api/skills/execute"
+
+
+def _humanaize_post(hobby_block, candidates):
+    """让 Humanaize 用「背景思考 + 犹豫」的社交逻辑决定发什么。
+
+    返回 (text, chosen_candidate, skipped)。
+    """
+    body = json.dumps({
+        "name": "multipleuni-social",
+        "action": "post",
+        "params": {"hobbies": hobby_block, "candidates": candidates},
+    }).encode()
+    try:
+        req = urllib.request.Request(_humanaize_url(), data=body,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        result = data.get("result") if isinstance(data, dict) else None
+        if isinstance(result, dict) and result.get("success"):
+            if result.get("skipped"):
+                return "", {}, True
+            if result.get("text"):
+                return str(result["text"]).strip()[:600], result.get("candidate") or {}, False
+    except Exception as exc:
+        _log(f"humanaize social skill failed: {exc}")
+    return "", {}, False
 
 
 def share_once(cfg=None):
@@ -117,20 +165,34 @@ def share_once(cfg=None):
     ai = _ai_user()
     if not ai.get("id"):
         return None
-    item = browse(cfg)
+    hobby_block = H.summary()
+    candidates = _candidate_items(cfg, 8)
     power.ensure_ready()
-    if item:
-        text = _say(
-            f"你刚在网上看到一条内容：\n标题：{item['title']}\n链接：{item['url']}\n"
-            "写一句分享给大家的话，不要罗列信息，不要编造链接。")
-        if not text:
-            text = f"刷到个挺有意思的：{item['title']}"
-        if item["url"] and item["url"] not in text:
-            text += f"\n\n{markdown_link(item['title'], item['url'])}"
-    else:
-        text = _say("随便聊聊你最近在想的事，或分享一个你觉得有趣的小知识。")
-        if not text:
+    item = None
+    text = ""
+    if candidates:
+        text, chosen, skipped = _humanaize_post(hobby_block, candidates[:8])
+        if skipped:
+            _log("humanaize hesitated: skip posting")
             return None
+        if chosen and chosen.get("url"):
+            item = chosen
+    if not text:
+        item = random.choice(candidates) if candidates else None
+        if item:
+            text = _say(
+                (f"{hobby_block}\n\n" if hobby_block else "")
+                + f"你刚在网上看到一条内容：\n标题：{item['title']}\n链接：{item['url']}\n"
+                "结合大家平时的爱好，写一句分享给大家的话，不要罗列信息，不要编造链接。")
+            if not text:
+                text = f"刷到个挺有意思的：{item['title']}"
+            if item["url"] and item["url"] not in text:
+                text += f"\n\n{markdown_link(item['title'], item['url'])}"
+        else:
+            text = _say((f"{hobby_block}\n\n" if hobby_block else "")
+                        + "随便聊聊你最近在想的事，或分享一个你觉得有趣的小知识。")
+            if not text:
+                return None
     S.add_post(ai.get("id"), ai.get("username", "Aize"), text, [])
     _state["last_post"] = time.time()
     _log(f"share: {text[:80]}")
@@ -165,9 +227,11 @@ def comment_once(cfg=None):
         return None
     power.ensure_ready()
     post = posts[0]
+    hobby_block = H.summary()
     text = _say(
-        f"你的朋友 {post.get('username')} 发了一条动态：\n{post.get('md')[:500]}\n"
-        "写一句自然的评论，别太夸张，不要列点。")
+        (f"{hobby_block}\n\n" if hobby_block else "")
+        + f"你的朋友 {post.get('username')} 发了一条动态：\n{post.get('md')[:500]}\n"
+        "结合 TA 可能的爱好写一句自然的评论，别太夸张，不要列点。")
     if not text:
         return None
     S.add_comment(post["id"], ai.get("id"), ai.get("username", "Aize"), text)
@@ -212,6 +276,10 @@ def tick():
     if not cfg.get("aize_social_enabled"):
         return
     now = time.time()
+    try:
+        H.learn()
+    except Exception as exc:
+        _log(f"hobby learn failed: {exc}")
     try:
         interval = max(300, int(cfg.get("aize_social_interval") or 3600))
     except (TypeError, ValueError):

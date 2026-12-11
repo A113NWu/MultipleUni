@@ -1,7 +1,9 @@
 package com.multipleuni.app
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,8 +67,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val TAB_LABELS = listOf("联邦", "聊天", "网盘", "我的")
-private val TAB_ICONS = listOf("⇄", "✳", "☁", "◔")
+private val TAB_LABELS = listOf("动态", "博客", "聊天", "消息", "网盘", "联邦", "我的")
+private val TAB_ICONS = listOf("◎", "▤", "✳", "✉", "☁", "⇄", "◔")
 
 @Composable
 fun MainScreen(
@@ -76,6 +78,48 @@ fun MainScreen(
     onChangeServer: (String) -> Unit
 ) {
     var tab by remember { mutableStateOf(0) }
+    var unread by remember { mutableStateOf(0) }
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
+
+    LaunchedEffect(Unit) {
+        ensureNotifyChannel(context)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        var lastId = -1L
+        while (true) {
+            try {
+                val res = withContext(Dispatchers.IO) { api.notifyUnread() }
+                val latest = res.optLong("latest_id", 0L)
+                unread = res.optInt("unread", 0)
+                if (lastId >= 0 && latest > lastId) {
+                    val list = withContext(Dispatchers.IO) { api.notifyList() }
+                    val items = list.optJSONArray("items")
+                    val item = if (items != null && items.length() > 0) items.optJSONObject(0) else null
+                    if (item != null && item.optLong("id", 0L) > lastId) {
+                        showActivityNotification(
+                            context,
+                            item.optLong("id", 0L).toInt(),
+                            "MultipleUni",
+                            item.optString("text", "你有一条新消息")
+                        )
+                    }
+                }
+                if (latest > lastId) lastId = latest
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            delay(45000)
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -89,9 +133,12 @@ fun MainScreen(
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                0 -> FederationScreen(api, me) { tab = 1 }
-                1 -> ChatScreen(api)
-                2 -> CloudScreen(api)
+                0 -> SocialScreen(api)
+                1 -> BlogScreen(api)
+                2 -> ChatScreen(api)
+                3 -> InboxScreen(api) { unread = 0 }
+                4 -> CloudScreen(api)
+                5 -> FederationScreen(api, me) { tab = 2 }
                 else -> ProfileScreen(api, me, onLogout, onChangeServer)
             }
         }
@@ -101,8 +148,91 @@ fun MainScreen(
                     selected = tab == index,
                     onClick = { tab = index },
                     icon = { Text(TAB_ICONS[index], fontSize = 17.sp) },
-                    label = { Text(label, fontSize = 11.sp) }
+                    label = {
+                        Text(
+                            label + if (index == 3 && unread > 0) " ($unread)" else "",
+                            fontSize = 11.sp
+                        )
+                    }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun InboxScreen(api: ApiClient, onRead: () -> Unit) {
+    var items by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var error by remember { mutableStateOf("") }
+    var reload by remember { mutableStateOf(0) }
+
+    LaunchedEffect(reload) {
+        try {
+            val res = withContext(Dispatchers.IO) { api.notifyList() }
+            val arr = res.optJSONArray("items") ?: JSONArray()
+            val list = ArrayList<JSONObject>()
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { list.add(it) }
+            items = list
+            error = ""
+            withContext(Dispatchers.IO) { api.notifyRead() }
+            onRead()
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "消息加载失败"
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("消息", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("点赞、评论、关注与系统通知", color = TextMuted, fontSize = 11.sp)
+            }
+            TextButton(onClick = { reload++ }) { Text("刷新", color = TextMuted, fontSize = 12.sp) }
+        }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(error, color = Color(0xFFFF8A8A), fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(items) { item ->
+                val unread = !item.optBoolean("read")
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Surface)
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        when (item.optString("kind")) {
+                            "like" -> "♥"
+                            "comment" -> "💬"
+                            "follow" -> "＋"
+                            else -> "•"
+                        },
+                        color = if (unread) Accent else TextMuted,
+                        fontSize = 15.sp
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            item.optString("text"), color = TextMain, fontSize = 13.sp,
+                            fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                        Text(
+                            (item.optString("actor") + " · " + timeText(item.optLong("created", 0L))).trim(' ', '·'),
+                            color = TextMuted, fontSize = 10.sp
+                        )
+                    }
+                    if (unread) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(Accent))
+                    }
+                }
+            }
+            if (items.isEmpty()) {
+                item { Text("还没有消息。收到点赞或评论时会出现在这里。", color = TextMuted, fontSize = 12.sp) }
             }
         }
     }
@@ -729,6 +859,283 @@ private fun InfoCard(title: String, value: String? = null, content: @Composable 
         }
         Spacer(Modifier.height(6.dp))
         content()
+    }
+}
+
+@Composable
+fun SocialScreen(api: ApiClient) {
+    val scope = rememberCoroutineScope()
+    var posts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var reload by remember { mutableStateOf(0) }
+
+    LaunchedEffect(reload) {
+        try {
+            val res = withContext(Dispatchers.IO) { api.socialFeed() }
+            val arr = res.optJSONArray("posts") ?: JSONArray()
+            val list = ArrayList<JSONObject>()
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { list.add(it) }
+            posts = list
+            error = ""
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "动态加载失败"
+        }
+    }
+
+    fun send() {
+        val text = input.trim()
+        if (text.isEmpty() || busy) return
+        busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { api.socialPost(text) }
+                input = ""
+                reload++
+            } catch (e: Exception) {
+                error = e.message ?: "发布失败"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun like(post: JSONObject) {
+        val id = post.optLong("id", 0L)
+        if (id <= 0) return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { api.socialLike(id) }
+                reload++
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Text("社交动态", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text("Markdown 帖子 · 点赞；向下滚动查看大家的近况。", color = TextMuted, fontSize = 11.sp)
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(error, color = Color(0xFFFF8A8A), fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text("说点什么…", fontSize = 13.sp) },
+                modifier = Modifier.weight(1f),
+                maxLines = 3
+            )
+            Button(onClick = { send() }, enabled = !busy) {
+                Text("发布", fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            items(posts) { post ->
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Surface)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            post.optString("username", "成员"),
+                            color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        if (post.optBoolean("is_ai")) {
+                            Text(" · AI", color = Ok, fontSize = 10.sp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(timeText(post.optLong("created", 0L)), color = TextMuted, fontSize = 10.sp)
+                    }
+                    val body = post.optString("md")
+                    if (body.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(body, color = TextMain, fontSize = 14.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(onClick = { like(post) }) {
+                        Text(
+                            (if (post.optBoolean("liked")) "♥ " else "♡ ") +
+                                post.optInt("like_count", 0) + " 赞",
+                            color = if (post.optBoolean("liked")) Accent else TextMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+            if (posts.isEmpty()) {
+                item { Text("还没有动态，来发布第一条吧。", color = TextMuted, fontSize = 12.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+fun BlogScreen(api: ApiClient) {
+    val scope = rememberCoroutineScope()
+    var view by remember { mutableStateOf("list") }
+    var posts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var current by remember { mutableStateOf<JSONObject?>(null) }
+    var title by remember { mutableStateOf("") }
+    var md by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var reload by remember { mutableStateOf(0) }
+
+    LaunchedEffect(reload) {
+        try {
+            val res = withContext(Dispatchers.IO) { api.blogList() }
+            val arr = res.optJSONArray("posts") ?: JSONArray()
+            val list = ArrayList<JSONObject>()
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { list.add(it) }
+            posts = list
+            error = ""
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "博客加载失败"
+        }
+    }
+
+    fun open(id: Long) {
+        scope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) { api.blogGet(id) }
+                current = res.optJSONObject("post")
+                view = "detail"
+            } catch (e: Exception) {
+                error = e.message ?: "文章加载失败"
+            }
+        }
+    }
+
+    fun publish() {
+        val t = title.trim()
+        val body = md.trim()
+        if (t.isEmpty() || body.isEmpty() || busy) return
+        busy = true
+        scope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) { api.blogSave(t, body) }
+                val id = res.optLong("id", 0L)
+                title = ""
+                md = ""
+                reload++
+                if (id > 0) open(id) else view = "list"
+            } catch (e: Exception) {
+                error = e.message ?: "发布失败"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when (view) {
+                        "detail" -> current?.optString("title") ?: "文章"
+                        "compose" -> "写文章"
+                        else -> "博客"
+                    },
+                    color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    if (view == "list") "Markdown 长文 · 封面 · 附件" else "支持 Markdown 与链接渲染",
+                    color = TextMuted, fontSize = 11.sp
+                )
+            }
+            if (view == "list") {
+                Button(onClick = { view = "compose" }) { Text("写文章", fontSize = 12.sp) }
+            } else {
+                TextButton(onClick = { view = "list"; current = null }) { Text("返回", color = TextMuted) }
+            }
+        }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(error, color = Color(0xFFFF8A8A), fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        when (view) {
+            "compose" -> Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = title, onValueChange = { title = it },
+                    label = { Text("标题") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = md, onValueChange = { md = it },
+                    label = { Text("正文（Markdown）") },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { publish() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (busy) "发布中…" else "发布文章", fontSize = 14.sp)
+                }
+            }
+            "detail" -> Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            ) {
+                val p = current
+                if (p != null) {
+                    Text(p.optString("title"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        p.optString("username") + " · " + p.optInt("views", 0) + " 次阅读",
+                        color = TextMuted, fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(p.optString("md"), color = TextMain, fontSize = 14.sp)
+                }
+            }
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                items(posts) { p ->
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(Surface)
+                            .clickable { open(p.optLong("id", 0L)) }
+                            .padding(horizontal = 14.dp, vertical = 13.dp)
+                    ) {
+                        Text(
+                            p.optString("title", "无标题"), color = TextMain,
+                            fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                        if (!p.optString("excerpt").isNullOrBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                p.optString("excerpt"), color = TextMuted, fontSize = 12.sp,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            p.optString("username") + " · " + p.optInt("views", 0) + " 次阅读",
+                            color = TextMuted, fontSize = 10.sp
+                        )
+                    }
+                }
+                if (posts.isEmpty()) {
+                    item { Text("还没有文章，点击右上角写第一篇。", color = TextMuted, fontSize = 12.sp) }
+                }
+            }
+        }
     }
 }
 

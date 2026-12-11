@@ -122,6 +122,40 @@ class ApiClient(private val prefs: SharedPreferences) {
 
     fun me(): JSONObject = get("/api/me")
 
+    // ---------------- 社交动态 ----------------
+
+    fun socialFeed(): JSONObject = get("/social-api/feed")
+
+    fun socialPost(md: String): JSONObject =
+        post("/social-api/post", JSONObject().put("md", md))
+
+    fun socialLike(id: Long): JSONObject =
+        post("/social-api/like", JSONObject().put("id", id))
+
+    // ---------------- 博客 ----------------
+
+    fun blogList(): JSONObject = get("/blog-api/list")
+
+    fun blogGet(id: Long): JSONObject = get("/blog-api/get?id=$id")
+
+    fun blogSave(title: String, md: String): JSONObject =
+        post("/blog-api/save", JSONObject().put("title", title).put("md", md))
+
+    fun blogDelete(id: Long): JSONObject =
+        post("/blog-api/delete", JSONObject().put("id", id))
+
+    // ---------------- 消息 ----------------
+
+    fun notifyList(): JSONObject = get("/notify-api/list")
+
+    fun notifyUnread(): JSONObject = get("/notify-api/unread")
+
+    fun notifyRead(id: Long? = null): JSONObject {
+        val body = JSONObject()
+        if (id != null) body.put("id", id)
+        return post("/notify-api/read", body)
+    }
+
     // ---------------- 聊天室 ----------------
 
     fun chatMessages(since: Long): JSONObject = get("/chat-api/messages?since=$since")

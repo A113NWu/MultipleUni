@@ -24,11 +24,18 @@ import config as C  # noqa: E402
 import activities as A  # noqa: E402
 import afdian  # noqa: E402
 import aize as Z  # noqa: E402
+import blog as B  # noqa: E402
 import chatroom as R  # noqa: E402
 import cloud as CL  # noqa: E402
 import federation as FED  # noqa: E402
 import contest as K  # noqa: E402
+import mailer as M  # noqa: E402
+import notify as NT  # noqa: E402
+import oauth as OA  # noqa: E402
+import ops as OPS  # noqa: E402
 import power  # noqa: E402
+import qr as QR  # noqa: E402
+import sms as SMS  # noqa: E402
 import social as S  # noqa: E402
 import ui  # noqa: E402
 import users as U  # noqa: E402
@@ -448,6 +455,67 @@ class Handler(BaseHTTPRequestHandler):
             return ""
         return C.parse_session(m.value, C.load_config().get("secret", "")) or ""
 
+    def _cookie_value(self, name):
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie", ""))
+        except Exception:
+            return ""
+        m = cookie.get(name)
+        return m.value if m else ""
+
+    def _oauth_redirect_uri(self, cfg, provider):
+        return self._base_url(cfg) + f"/oauth/{provider}/callback"
+
+    def _oauth_start(self, cfg, provider, user):
+        if not OA.enabled(cfg, provider):
+            return self._send(404, "该登录方式未开启", "text/plain; charset=utf-8")
+        secret = cfg.get("secret", "")
+        uid = user.get("id") if user else None
+        state = OA.make_state(secret, provider, uid)
+        cookie = f"mu_oauth_state={state}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax"
+        return self._redirect(
+            OA.authorize_url(cfg, provider, self._oauth_redirect_uri(cfg, provider), state),
+            cookie=cookie)
+
+    def _oauth_callback(self, cfg, provider, parsed, user):
+        if not OA.enabled(cfg, provider):
+            return self._send(404, "该登录方式未开启", "text/plain; charset=utf-8")
+        q = parse_qs(parsed.query)
+        code = (q.get("code", [""])[0] or "").strip()
+        state = (q.get("state", [""])[0] or "").strip()
+
+        def fail(msg):
+            return self._send(400, ui.oauth_result_page(False, msg),
+                              "text/html; charset=utf-8")
+
+        if not code:
+            return fail((q.get("error_description", [""])[0]) or "授权被取消或未返回授权码")
+        cookie_state = self._cookie_value("mu_oauth_state")
+        if not state or not cookie_state or state != cookie_state:
+            return fail("登录状态校验失败，请重新发起登录")
+        data = OA.parse_state(cfg.get("secret", ""), state)
+        if not data or data.get("p") != provider:
+            return fail("登录请求已过期，请回到登录页重试")
+        profile = OA.exchange(cfg, provider, code, self._oauth_redirect_uri(cfg, provider))
+        if not profile:
+            return fail("获取第三方账号信息失败，请稍后重试")
+        target_uid = user.get("id") if user else data.get("u")
+        clear = "mu_oauth_state=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+        if target_uid is not None:
+            if not U.bind_oauth(target_uid, provider, profile["external_id"],
+                                profile.get("name", ""), profile.get("avatar", "")):
+                return self._send(400, ui.oauth_result_page(
+                    False, "该第三方账号已绑定到其他账号，请先解绑后再试"),
+                    "text/html; charset=utf-8", cookie=clear)
+            return self._redirect("/settings?ok=" + quote("第三方账号已绑定"), cookie=clear)
+        rec = U.find_oauth(provider, profile["external_id"])
+        if not rec:
+            rec = U.create_oauth(provider, profile["external_id"],
+                                 profile.get("name", ""), profile.get("avatar", ""))
+        ck = self._login_cookie(f"u{rec['id']}") + "; " + clear
+        return self._redirect("/", cookie=ck)
+
     def _current_user(self, cfg):
         sess = self._session_id()
         if sess == "admin":
@@ -529,6 +597,11 @@ class Handler(BaseHTTPRequestHandler):
     @staticmethod
     def _social_ok(cfg, user):
         mod = cfg.get("modules", {}).get("social", {})
+        return bool(mod.get("enabled", True)) and (bool(mod.get("public")) or bool(user))
+
+    @staticmethod
+    def _blog_ok(cfg, user):
+        mod = cfg.get("modules", {}).get("blog", {})
         return bool(mod.get("enabled", True)) and (bool(mod.get("public")) or bool(user))
 
     def _activity_response(self, cfg, user, item, mobile=False):
@@ -700,6 +773,77 @@ class Handler(BaseHTTPRequestHandler):
                                     {"Content-Disposition":
                                      f"{disp}; filename*=UTF-8''{quote(os.path.basename(fp))}"})
 
+        # 社交动态（原生客户端 JSON）
+        if path == "/social-api/feed":
+            if not self._social_ok(cfg, user):
+                return self._json(401, {"error": "auth"})
+            feed = _enrich_feed(S.feed(user.get("id") if user else None))
+            return self._json(200, {"posts": feed})
+
+        # 博客（原生客户端 JSON）
+        if path == "/blog-api/list":
+            if not self._blog_ok(cfg, user):
+                return self._json(401, {"error": "auth"})
+            q = parse_qs(parsed.query)
+            try:
+                author = int(q.get("author", ["0"])[0] or 0)
+            except ValueError:
+                author = 0
+            return self._json(200, {"posts": B.list_posts(limit=80, author_uid=author or None)})
+        if path == "/blog-api/get":
+            if not self._blog_ok(cfg, user):
+                return self._json(401, {"error": "auth"})
+            try:
+                pid = int(parse_qs(parsed.query).get("id", ["0"])[0] or 0)
+            except ValueError:
+                pid = 0
+            post = B.get_post(pid, count_view=True)
+            if not post:
+                return self._json(404, {"error": "文章不存在"})
+            return self._json(200, {"post": post})
+
+        # 博客
+        if path in ("/blog", "/blog/"):
+            if not self._blog_ok(cfg, user):
+                return self._redirect("/login?next=/blog")
+            q = parse_qs(parsed.query)
+            try:
+                author = int(q.get("author", ["0"])[0] or 0)
+            except ValueError:
+                author = 0
+            posts = B.list_posts(limit=80, author_uid=author or None)
+            return self._send(200, ui.blog_page(cfg, user, posts,
+                                                 author_uid=author or None))
+        if path == "/blog/new":
+            if not user:
+                return self._redirect("/login?next=/blog/new")
+            if not self._blog_ok(cfg, user):
+                return self._send(404, "博客未开放", "text/plain; charset=utf-8")
+            return self._send(200, ui.blog_editor_page(cfg, user))
+        if path.startswith("/blog/"):
+            try:
+                pid = int(path[len("/blog/"):].strip("/"))
+            except ValueError:
+                pid = -1
+            post = B.get_post(pid, count_view=True)
+            if not post:
+                return self._send(404, "文章不存在", "text/plain; charset=utf-8")
+            if not self._blog_ok(cfg, user):
+                return self._redirect("/login?next=/blog")
+            author = U.get(post.get("uid")) if post.get("uid") is not None else None
+            return self._send(200, ui.blog_detail_page(cfg, user, post, author))
+        if path.startswith("/blog-file/"):
+            fp = B.upload_path(unquote(path[len("/blog-file/"):]))
+            if not fp:
+                return self._json(404, {"error": "not found"})
+            ctype = mimetypes.guess_type(fp)[0] or "application/octet-stream"
+            disp = "inline" if ctype.startswith("image/") else "attachment"
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self._send_bytes(200, data, ctype,
+                                    {"Content-Disposition":
+                                     f"{disp}; filename*=UTF-8''{quote(os.path.basename(fp))}"})
+
         # 活动
         if path == "/activities":
             return self._send(200, ui.activities_page(cfg, user, A.enabled_items()))
@@ -746,6 +890,59 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/#about")
         if path == "/register":
             return self._redirect("/#register")
+        if path == "/sms-qr":
+            q = parse_qs(parsed.query)
+            number = (q.get("number", [""])[0] or "")[:40]
+            code = (q.get("code", [""])[0] or "")[:20]
+            body = (q.get("body", ["验证码 " + code])[0] or "")[:100]
+            if not number or not code:
+                return self._send(400, "缺少号码或验证码", "text/plain; charset=utf-8")
+            data = QR.svg(QR.sms_uri(number, body), size=5)
+            if not data:
+                return self._send(404, "二维码生成不可用", "text/plain; charset=utf-8")
+            return self._send_bytes(200, data, "image/svg+xml")
+        if path == "/sms-api/status":
+            vid = parse_qs(parsed.query).get("id", [""])[0]
+            rec = SMS.get(vid) if str(vid).isdigit() else None
+            if not rec:
+                return self._json(404, {"error": "not found"})
+            return self._json(200, {"id": rec["id"], "status": rec["status"]})
+        if path == "/terms-api":
+            terms = C.load_terms()
+            return self._json(200, {"markdown": terms,
+                                    "html": C.render_markdown(terms)})
+        if path == "/verify":
+            token = parse_qs(parsed.query).get("token", [""])[0]
+            rec = U.get_pending(token) if token else None
+            if not rec:
+                return self._send(400, ui.verify_result_page(False, "验证链接无效或已过期"),
+                                  "text/html; charset=utf-8")
+            user = U.approve_pending(token)
+            if not user:
+                return self._send(400, ui.verify_result_page(
+                    False, "该账号已存在或注册信息已失效，请重新注册"),
+                    "text/html; charset=utf-8")
+            try:
+                threading.Thread(target=ensure_fb_user,
+                                 args=(cfg["upstream"]["cloud"], cfg, user),
+                                 daemon=True).start()
+            except Exception:
+                pass
+            ck = self._login_cookie(f"u{user['id']}")
+            return self._send(200, ui.verify_result_page(True, "邮箱验证成功，正在进入…",
+                                                         next_url="/"),
+                              "text/html; charset=utf-8", cookie=ck)
+        if path.startswith("/oauth/"):
+            parts = path.strip("/").split("/")
+            if len(parts) >= 3 and parts[0] == "oauth":
+                provider, action = parts[1], parts[2]
+                if provider not in OA.PROVIDERS:
+                    return self._send(404, "未知登录方式", "text/plain; charset=utf-8")
+                if action == "start":
+                    return self._oauth_start(cfg, provider, user)
+                if action == "callback":
+                    return self._oauth_callback(cfg, provider, parsed, user)
+            return self._send(404, "Not found", "text/plain; charset=utf-8")
         if path == "/login":
             nxt = parse_qs(parsed.query).get("next", ["/"])[0]
             return self._send(200, ui.login_page(cfg, next_url=nxt))
@@ -782,6 +979,45 @@ class Handler(BaseHTTPRequestHandler):
             return self._serve_audio(fp)
         if path == "/power-api/status":
             return self._json(200, power.status())
+
+        # 收件箱
+        if path == "/inbox":
+            if not user:
+                return self._redirect("/login?next=/inbox")
+            items = NT.list_for(user.get("id"), 80)
+            return self._send(200, ui.inbox_page(cfg, user, items))
+        if path == "/notify-api/list":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            items = NT.list_for(user.get("id"), 80)
+            return self._json(200, {"items": items,
+                                    "unread": NT.unread_count(user.get("id"))})
+        if path == "/notify-api/unread":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            items = NT.list_for(user.get("id"), 1)
+            return self._json(200, {"unread": NT.unread_count(user.get("id")),
+                                    "latest_id": (items[0]["id"] if items else 0)})
+
+        # Aize 运维与需求
+        if path == "/feedback":
+            if not user:
+                return self._redirect("/login?next=/feedback")
+            state = OPS.list_state()
+            mine = [r for r in (state.get("requests") or [])
+                    if r.get("uid") == user.get("id")]
+            return self._send(200, ui.feedback_page(cfg, user, mine))
+        if path == "/ops":
+            if not user:
+                return self._redirect("/login?next=/ops")
+            if not user.get("is_admin"):
+                return self._redirect("/feedback")
+            state = OPS.list_state()
+            return self._send(200, ui.ops_page(cfg, user, OPS.health(), state))
+        if path == "/ops-api/status":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            return self._json(200, {"health": OPS.health(), **OPS.list_state()})
 
         # 摄影大赛（兼容旧入口，统一走活动）
         if path == "/contest-rules-api":
@@ -883,7 +1119,9 @@ class Handler(BaseHTTPRequestHandler):
             view["_intro"] = C.load_intro()
             view["_humanaize"] = C.load_humanaize()
             view["_rules"] = C.load_rules()
+            view["_terms"] = C.load_terms()
             view["_csrf"] = C.csrf_token("admin", cfg.get("secret", ""))
+            view["_base_url"] = self._base_url(cfg)
             q = parse_qs(parsed.query)
             tab = q.get("tab", ["modules"])[0]
             notice = q.get("ok", [""])[0]
@@ -898,7 +1136,9 @@ class Handler(BaseHTTPRequestHandler):
                 view, user, notice=notice, tab=tab,
                 users_list=U.all_users(), entries_list=K.entries(),
                 activities_list=A.all_items(), social_list=S.all_posts_simple(),
-                edit_item=edit_item))
+                blog_list=B.all_posts_simple(),
+                edit_item=edit_item, pending_list=U.list_pending(),
+                sms_pending=SMS.list_pending()))
 
         # 用户主页（聊天室/大赛头像点入）
         if path.startswith("/user/"):
@@ -913,12 +1153,17 @@ class Handler(BaseHTTPRequestHandler):
             viewer_uid = user.get("id") if user else None
             is_following = (viewer_uid is not None
                             and rec.get("id") in S.following(viewer_uid))
+            blog_posts = B.list_posts(limit=30, author_uid=uid)
+            social_posts = _enrich_feed([p for p in S.feed(viewer_uid, 200)
+                                         if p.get("uid") == uid][:20])
             return self._send(200, ui.profile_page(
                 cfg, user, rec, works,
                 is_following=is_following,
                 followers=S.followers_count(rec.get("id")),
                 following_n=len(S.following(rec.get("id"))),
-                social_counts=S.counts(rec.get("id"))))
+                social_counts=S.counts(rec.get("id")),
+                blog_posts=blog_posts,
+                social_posts=social_posts))
 
         # 云盘
         if path in ("/files/login", "/files/login/"):
@@ -1000,7 +1245,7 @@ class Handler(BaseHTTPRequestHandler):
                                   cookie=ck)
             return self._redirect(nxt, cookie=ck)
 
-        # 注册
+        # 注册：先进入待验证（SMTP 可用时发验证邮件）或待管理员审核
         if path == "/register":
             data = _json_body(self) if _wants_json(self) else _qs(self)
             username = (data.get("username") or "").strip()
@@ -1015,33 +1260,68 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect("/#register")
 
             if not agree:
-                return fail("请先阅读并同意活动规则")
+                return fail("请先阅读并同意用户协议")
             if not (2 <= len(username) <= 16):
                 return fail("用户名称需 2–16 个字")
-            if not U.valid_email(email) and not U.valid_phone(phone):
-                return fail("请填写有效的邮箱或手机号")
             if len(pwd) < 6:
                 return fail("密码至少 6 位")
-            dup = U.exists(username=username,
-                           email=email if U.valid_email(email) else "",
+            if (data.get("via") or "").strip() == "phone":
+                if not U.valid_phone(phone):
+                    return fail("请填写有效的手机号")
+                if not SMS.verified_phone(phone):
+                    return fail("请先完成手机号短信验证")
+                dup = U.exists(username=username, phone=phone)
+                if dup:
+                    return fail(f"该{dup}已被使用")
+                rec = U.create(username, "", phone, C.hash_password(pwd))
+                U.update(rec["id"], phone_verified=True)
+                try:
+                    threading.Thread(target=ensure_fb_user,
+                                     args=(cfg["upstream"]["cloud"], cfg, rec),
+                                     daemon=True).start()
+                except Exception:
+                    pass
+                ck = self._login_cookie(f"u{rec['id']}")
+                if _wants_json(self):
+                    return self._send(200, json.dumps({"ok": True}),
+                                      "application/json; charset=utf-8", cookie=ck)
+                return self._redirect("/", cookie=ck)
+            if not U.valid_email(email):
+                return fail("请填写有效的邮箱（用于接收验证邮件）")
+            dup = U.exists(username=username, email=email,
                            phone=phone if U.valid_phone(phone) else "")
             if dup:
                 return fail(f"该{dup}已被使用")
-            rec = U.create(username,
-                           email if U.valid_email(email) else "",
-                           phone if U.valid_phone(phone) else "",
-                           C.hash_password(pwd))
-            try:
-                threading.Thread(target=ensure_fb_user,
-                                 args=(cfg["upstream"]["cloud"], cfg, rec),
-                                 daemon=True).start()
-            except Exception:
-                pass
-            ck = self._login_cookie(f"u{rec['id']}")
+            pwhash = C.hash_password(pwd)
+            if not cfg.get("email_verification", True):
+                rec = U.create(username, email, phone if U.valid_phone(phone) else "", pwhash)
+                try:
+                    threading.Thread(target=ensure_fb_user,
+                                     args=(cfg["upstream"]["cloud"], cfg, rec),
+                                     daemon=True).start()
+                except Exception:
+                    pass
+                ck = self._login_cookie(f"u{rec['id']}")
+                if _wants_json(self):
+                    return self._send(200, json.dumps({"ok": True}), "application/json; charset=utf-8",
+                                      cookie=ck)
+                return self._redirect("/", cookie=ck)
+
+            pending = U.create_pending(username, email, pwhash,
+                                       via="email" if M.configured(cfg) else "admin",
+                                       ttl=86400)
+            sent = False
+            if M.configured(cfg):
+                link = f"{self._base_url(cfg)}/verify?token={quote(pending['token'])}"
+                sent = M.send_verification(cfg, email, link, username)
+            msg = ("验证邮件已发送，请到邮箱点击链接完成注册。" if sent
+                   else "注册申请已提交，等待管理员审核通过后即可登录。")
             if _wants_json(self):
-                return self._send(200, json.dumps({"ok": True}), "application/json; charset=utf-8",
-                                  cookie=ck)
-            return self._redirect("/", cookie=ck)
+                return self._json(200, {"ok": True, "pending": True,
+                                        "email_sent": bool(sent),
+                                        "message": msg})
+            return self._send(200, ui.register_pending_page(cfg, msg),
+                              "text/html; charset=utf-8")
 
         if path == "/settings":
             if not user:
@@ -1049,12 +1329,13 @@ class Handler(BaseHTTPRequestHandler):
             form = _qs(self)
             name = (form.get("username") or "").strip()
             sig = (form.get("signature") or "").strip()[:120]
+            hobbies = (form.get("hobbies") or "").strip()[:160]
             if not (1 <= len(name) <= 16):
                 return self._redirect("/settings?err=" + quote("用户名称需 1–16 个字"))
             dup = U.exists(username=name)
             if dup and name.lower() != user.get("username", "").lower():
                 return self._redirect("/settings?err=" + quote("该用户名称已被使用"))
-            U.update(user["id"], username=name, signature=sig)
+            U.update(user["id"], username=name, signature=sig, hobbies=hobbies)
             if user.get("is_admin"):
                 cfg["admin_user"] = name
                 C.save_config(cfg)
@@ -1140,6 +1421,127 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(403, {"error": "只能删除自己的作品"})
             return self._json(200, {"ok": True})
 
+        # 手机号短信验证
+        if path.startswith("/sms-api/"):
+            sms_cfg = cfg.get("sms") or {}
+            if not sms_cfg.get("enabled", True):
+                return self._json(403, {"error": "手机号验证未开启"})
+            if path == "/sms-api/inbound":
+                token = str(sms_cfg.get("token") or "")
+                given = self.headers.get("X-Sms-Token", "")
+                if not token or not hmac.compare_digest(token, given):
+                    return self._json(403, {"error": "token"})
+                data = _json_body(self)
+                rec = SMS.inbound(data.get("from", ""), data.get("text", ""))
+                return self._json(200, {"ok": True, "matched": bool(rec),
+                                        "id": (rec or {}).get("id")})
+            data = _json_body(self)
+            if path == "/sms-api/start":
+                number = str(sms_cfg.get("receive_number") or "").strip()
+                if not number:
+                    return self._json(400, {"error": "管理员尚未配置接收短信的号码"})
+                try:
+                    rec = SMS.start(user.get("id") if user else None,
+                                    data.get("phone", ""),
+                                    int(sms_cfg.get("ttl") or 900))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, {"id": rec["id"], "code": rec["code"],
+                                        "number": number,
+                                        "expires_in": rec["expires"] - rec["created"]})
+            return self._json(404, {"error": "Not found"})
+
+        # 通知 API
+        if path.startswith("/notify-api/"):
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            if path == "/notify-api/read":
+                nid = data.get("id")
+                NT.mark_read(user.get("id"), nid if nid not in (None, "") else None)
+                return self._json(200, {"ok": True})
+            if path == "/notify-api/delete":
+                try:
+                    ok = NT.delete(user.get("id"), int(data.get("id")))
+                except (TypeError, ValueError):
+                    ok = False
+                return self._json(200 if ok else 404, {"ok": ok})
+            return self._json(404, {"error": "Not found"})
+
+        # Aize 运维 API
+        if path.startswith("/ops-api/"):
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            if path == "/ops-api/request":
+                res = OPS.submit_request(user.get("id"), user.get("username", "成员"),
+                                         data.get("text", ""),
+                                         bool(user.get("is_admin")))
+                return self._json(200 if res.get("ok") else 400, res)
+            if path in ("/ops-api/approve", "/ops-api/reject"):
+                if not user.get("is_admin"):
+                    return self._json(403, {"error": "forbidden"})
+                try:
+                    aid = int(data.get("id"))
+                except (TypeError, ValueError):
+                    return self._json(400, {"error": "bad id"})
+                if path.endswith("approve"):
+                    ok, out = OPS.approve(aid, user.get("username", "管理员"))
+                    return self._json(200 if ok else 400, {"ok": ok, "output": out})
+                ok = OPS.reject(aid, user.get("username", "管理员"))
+                return self._json(200 if ok else 400, {"ok": ok})
+            if path == "/ops-api/exec":
+                if not user.get("is_admin"):
+                    return self._json(403, {"error": "forbidden"})
+                action = str(data.get("action") or "")[:40]
+                command = str(data.get("command") or "")[:300]
+                if not action and not command:
+                    return self._json(400, {"error": "缺少动作或命令"})
+                res = OPS.request_action(action=action, command=command,
+                                         requester=user.get("username", "管理员"),
+                                         reason="管理员控制台")
+                return self._json(200, res)
+            return self._json(404, {"error": "Not found"})
+
+        # 博客 API
+        if path.startswith("/blog-api/"):
+            if not self._blog_ok(cfg, user):
+                return self._json(401, {"error": "auth"})
+            if path == "/blog-api/upload":
+                if not user:
+                    return self._json(401, {"error": "请先登录"})
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                if length <= 0:
+                    return self._json(400, {"error": "empty"})
+                if length > B.MAX_UPLOAD:
+                    return self._json(413, {"error": "文件超过 25MB"})
+                raw = self.rfile.read(length)
+                fname = unquote(self.headers.get("X-Filename", "file"))
+                mime = self.headers.get("Content-Type", "application/octet-stream")
+                try:
+                    return self._json(200, B.save_upload(raw, fname, mime))
+                except ValueError as exc:
+                    return self._json(413, {"error": str(exc)})
+            if not user:
+                return self._json(401, {"error": "请先登录"})
+            data = _json_body(self)
+            if path == "/blog-api/save":
+                try:
+                    pid = B.add_post(user.get("id"), user.get("username", "成员"),
+                                     data.get("title", ""), data.get("md", ""),
+                                     data.get("cover", ""), data.get("media"))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, {"ok": True, "id": pid})
+            if path == "/blog-api/delete":
+                try:
+                    ok = B.delete_post(int(data.get("id")), uid=user.get("id"),
+                                       admin=bool(user.get("is_admin")))
+                except (TypeError, ValueError):
+                    ok = False
+                return self._json(200 if ok else 403, {"ok": ok})
+            return self._json(404, {"error": "Not found"})
+
         # 社交动态 API
         if path.startswith("/social-api/"):
             if not self._social_ok(cfg, user):
@@ -1179,6 +1581,12 @@ class Handler(BaseHTTPRequestHandler):
                     res = None
                 if res is None:
                     return self._json(404, {"error": "not found"})
+                if res.get("liked"):
+                    brief = S.post_brief(data.get("id")) or {}
+                    if brief.get("uid") and brief["uid"] != user.get("id"):
+                        NT.add(brief["uid"], "like",
+                               f"{user.get('username','成员')} 赞了你的动态：{brief.get('title','')}",
+                               "/social", user.get("username", ""))
                 return self._json(200, res)
 
             if path == "/social-api/comment":
@@ -1192,6 +1600,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(400, {"error": str(exc) or "bad"})
                 if not rec:
                     return self._json(404, {"error": "not found"})
+                brief = S.post_brief(data.get("id")) or {}
+                if brief.get("uid") and brief["uid"] != user.get("id"):
+                    snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
+                    NT.add(brief["uid"], "comment",
+                           f"{user.get('username','成员')} 评论了你的动态：{snippet}",
+                           "/social", user.get("username", ""))
                 return self._json(200, {"ok": True, "id": rec["id"]})
 
             if path == "/social-api/comment-delete":
@@ -1214,6 +1628,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not U.get(target):
                     return self._json(404, {"error": "用户不存在"})
                 S.set_follow(user["id"], target, bool(data.get("follow", True)))
+                if data.get("follow", True) and target != user.get("id"):
+                    NT.add(target, "follow",
+                           f"{user.get('username','成员')} 关注了你",
+                           f"/user/{user['id']}", user.get("username", ""))
                 return self._json(200, {"ok": True})
 
             if path == "/social-api/delete":
@@ -1387,7 +1805,7 @@ class Handler(BaseHTTPRequestHandler):
                     cfg["site_title"] = form.get("site_title", "").strip() or C.DEFAULTS["site_title"]
                     cfg["owner_name"] = form.get("owner_name", "").strip() or C.DEFAULTS["owner_name"]
                     cfg["tagline"] = form.get("tagline", "").strip()
-                    for key in ("social", "chat", "cloud", "intro"):
+                    for key in ("social", "blog", "chat", "cloud", "intro"):
                         cfg["modules"].setdefault(key, {}).setdefault("enabled", True)
                         cfg["modules"].setdefault(key, {}).setdefault("public", False)
                         cfg["modules"][key]["enabled"] = f"{key}_enabled" in form
@@ -1400,7 +1818,92 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/admin/content":
                 C.save_intro(form.get("intro", ""))
                 C.save_humanaize(form.get("humanaize", ""))
-                return self._redirect(f"/admin?tab=content&ok={quote('首页内容已更新')}")
+                if "terms" in form:
+                    C.save_terms(form.get("terms", ""))
+                return self._redirect(f"/admin?tab=content&ok={quote('首页内容与用户协议已更新')}")
+
+            if path == "/admin/smtp":
+                cfg["email_verification"] = form.get("email_verification") == "on"
+                smtp = cfg.setdefault("smtp", {})
+                smtp["host"] = (form.get("smtp_host") or "").strip()
+                try:
+                    smtp["port"] = int(form.get("smtp_port") or 465)
+                except ValueError:
+                    smtp["port"] = 465
+                smtp["user"] = (form.get("smtp_user") or "").strip()
+                new_pw = form.get("smtp_password") or ""
+                if new_pw:
+                    smtp["password"] = new_pw
+                if form.get("clear_smtp_password") == "1":
+                    smtp["password"] = ""
+                smtp["from"] = (form.get("smtp_from") or "").strip()
+                smtp["ssl"] = form.get("smtp_ssl") == "on"
+                smtp["starttls"] = form.get("smtp_starttls") == "on"
+                C.save_config(cfg)
+                return self._redirect(f"/admin?tab=register&ok={quote('邮件与注册设置已保存')}")
+
+            if path == "/admin/sms":
+                sms_cfg = cfg.setdefault("sms", {})
+                sms_cfg["enabled"] = form.get("sms_enabled") == "on"
+                sms_cfg["receive_number"] = (form.get("sms_number") or "").strip()
+                token = (form.get("sms_token") or "").strip()
+                if not token:
+                    token = str(sms_cfg.get("token") or "") or secrets.token_hex(16)
+                sms_cfg["token"] = token
+                try:
+                    sms_cfg["ttl"] = max(120, int(form.get("sms_ttl") or 15) * 60)
+                except ValueError:
+                    sms_cfg["ttl"] = 900
+                C.save_config(cfg)
+                return self._redirect(f"/admin?tab=register&ok={quote('短信验证设置已保存')}")
+
+            if path in ("/admin/sms-confirm", "/admin/sms-reject"):
+                vid = form.get("id", "")
+                if path.endswith("confirm"):
+                    rec = SMS.confirm(vid, user.get("username", "管理员"))
+                    msg = f"已确认手机号 {rec.get('phone','')} 的验证" if rec else "记录不存在"
+                else:
+                    SMS.reject(vid)
+                    msg = "已忽略该验证请求"
+                return self._redirect(f"/admin?tab=register&ok={quote(msg)}")
+
+            if path == "/admin/oauth":
+                oauth_cfg = cfg.setdefault("oauth", {})
+                oauth_cfg["enabled"] = form.get("oauth_enabled") == "on"
+                providers = oauth_cfg.setdefault("providers", {})
+                for name in ("github", "qq", "wechat", "generic"):
+                    conf = providers.setdefault(name, {})
+                    conf["enabled"] = form.get(f"oauth_{name}_enabled") == "on"
+                    for field in ("client_id", "client_secret", "scope", "label",
+                                  "authorize_url", "token_url", "userinfo_url",
+                                  "id_field", "name_field", "avatar_field"):
+                        key = f"oauth_{name}_{field}"
+                        if key in form:
+                            conf[field] = (form.get(key) or "").strip()
+                C.save_config(cfg)
+                return self._redirect(f"/admin?tab=register&ok={quote('第三方登录设置已保存')}")
+
+            if path in ("/admin/pending-approve", "/admin/pending-reject"):
+                token = form.get("token", "")
+                pending = U.get_pending(token)
+                if not pending:
+                    msg = "该申请已失效"
+                elif path.endswith("approve"):
+                    rec = U.approve_pending(token)
+                    if rec:
+                        try:
+                            threading.Thread(target=ensure_fb_user,
+                                             args=(cfg["upstream"]["cloud"], cfg, rec),
+                                             daemon=True).start()
+                        except Exception:
+                            pass
+                        msg = f"已通过 {rec.get('username', '')} 的注册"
+                    else:
+                        msg = "账号或邮箱已被占用，申请已移除"
+                else:
+                    U.reject_pending(token)
+                    msg = "已拒绝该注册申请"
+                return self._redirect(f"/admin?tab=register&ok={quote(msg)}")
 
             if path == "/admin/contest":
                 action = form.get("action", "save")
@@ -1467,9 +1970,23 @@ class Handler(BaseHTTPRequestHandler):
                     S.delete_post(pid, admin=True)
                 return self._redirect(f"/admin?tab=social&ok={quote('动态已删除')}")
 
+            if path == "/admin/blog-delete":
+                try:
+                    pid = int(form.get("id", "0") or 0)
+                except ValueError:
+                    pid = 0
+                if pid:
+                    B.delete_post(pid, admin=True)
+                return self._redirect(f"/admin?tab=social&ok={quote('博客文章已删除')}")
+
             if path == "/admin/aize-save":
                 cfg["aize_social_enabled"] = form.get("aize_social_enabled") == "on"
                 cfg["aize_chat_enabled"] = form.get("aize_chat_enabled") == "on"
+                cfg["aize_ops_enabled"] = form.get("aize_ops_enabled") == "on"
+                try:
+                    cfg["aize_ops_interval"] = max(120, int(form.get("aize_ops_min") or 15) * 60)
+                except ValueError:
+                    cfg["aize_ops_interval"] = 900
                 try:
                     cfg["aize_social_interval"] = max(5, int(float(form.get("aize_social_min", "60")))) * 60
                 except ValueError:
@@ -1561,6 +2078,8 @@ class Handler(BaseHTTPRequestHandler):
                             pass
                     K.delete_by_user(uid)
                     S.delete_by_user(uid)
+                    B.delete_by_user(uid)
+                    NT.delete_by_user(uid)
                     U.delete(uid)
                 return self._redirect(f"/admin?tab=users&ok={quote('用户已删除')}")
 
@@ -1822,6 +2341,7 @@ def main():
     power.start()
     afdian.start()
     Z.start()
+    OPS.start()
     try:
         threading.Thread(target=FED.heartbeat_loop, args=(C.load_config,), daemon=True).start()
     except Exception:

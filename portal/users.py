@@ -11,6 +11,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 USERS_PATH = os.path.join(DATA, "users.json")
+PENDING_PATH = os.path.join(DATA, "pending_users.json")
 AVATAR_DIR = os.path.join(DATA, "avatars")
 
 _lock = threading.Lock()
@@ -127,8 +128,9 @@ def create(username, email, phone, pwhash):
         d["next_id"] = uid + 1
         rec = {
             "id": uid, "username": username.strip(), "email": (email or "").strip().lower(),
-            "phone": (phone or "").strip(), "pwhash": pwhash, "signature": "",
+            "phone": (phone or "").strip(), "pwhash": pwhash, "signature": "", "hobbies": "",
             "avatar": "", "is_admin": False, "created": int(time.time()),
+            "phone_verified": False,
         }
         d["users"].append(rec)
         _save(d)
@@ -153,12 +155,74 @@ def update(uid, **fields):
         d = _load()
         for u in d["users"]:
             if u.get("id") == uid:
-                for k in ("username", "signature", "email", "phone", "avatar"):
+                for k in ("username", "signature", "email", "phone", "avatar", "hobbies",
+                          "phone_verified"):
                     if k in fields and fields[k] is not None:
                         u[k] = fields[k]
                 _save(d)
                 return dict(u)
     return None
+
+
+def create_oauth(provider, external_id, name, avatar=""):
+    """第三方登录首次进入：建一个无密码账号并绑定。"""
+    base = re.sub(r"\s+", "", str(name or ""))[:12] or "成员"
+    with _lock:
+        d = _load()
+        taken = {str(u.get("username", "")).lower() for u in d["users"]}
+        username = base
+        n = 1
+        while username.lower() in taken:
+            n += 1
+            username = f"{base[:10]}{n}"
+        uid = int(d.get("next_id", 1))
+        d["next_id"] = uid + 1
+        rec = {
+            "id": uid, "username": username, "email": "", "phone": "", "pwhash": "",
+            "signature": "", "hobbies": "", "avatar": "", "is_admin": False,
+            "created": int(time.time()),
+            "oauth": {provider: {"id": str(external_id), "name": str(name or ""),
+                                 "avatar": str(avatar or "")}},
+        }
+        d["users"].append(rec)
+        _save(d)
+        return dict(rec)
+
+
+def find_oauth(provider, external_id):
+    ext = str(external_id or "")
+    if not ext:
+        return None
+    with _lock:
+        d = _load()
+    for u in d["users"]:
+        bound = (u.get("oauth") or {}).get(provider) or {}
+        if str(bound.get("id") or "") == ext:
+            return dict(u)
+    return None
+
+
+def bind_oauth(uid, provider, external_id, name="", avatar=""):
+    """把第三方身份绑定到已有账号；冲突返回 False。"""
+    other = find_oauth(provider, external_id)
+    if other and other.get("id") != uid:
+        return False
+    with _lock:
+        d = _load()
+        for u in d["users"]:
+            if u.get("id") == uid:
+                u.setdefault("oauth", {})[provider] = {
+                    "id": str(external_id), "name": str(name or ""),
+                    "avatar": str(avatar or ""),
+                }
+                _save(d)
+                return True
+    return False
+
+
+def oauth_bindings(uid):
+    rec = get(uid) or {}
+    return {k: v.get("name") or "" for k, v in (rec.get("oauth") or {}).items()}
 
 
 def save_avatar(uid, raw, filename):
@@ -227,6 +291,106 @@ def set_admin(uid, flag):
                 _save(d)
                 return True
     return False
+
+
+# ---------------- 待验证 / 待审核注册 ----------------
+
+def _load_pending():
+    os.makedirs(DATA, exist_ok=True)
+    if not os.path.exists(PENDING_PATH):
+        return {"pending": []}
+    try:
+        with open(PENDING_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return {"pending": []}
+    d.setdefault("pending", [])
+    return d
+
+
+def _save_pending(d):
+    os.makedirs(DATA, exist_ok=True)
+    tmp = PENDING_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, PENDING_PATH)
+
+
+def _cleanup_pending(d):
+    now = int(time.time())
+    d["pending"] = [p for p in d.get("pending", []) if int(p.get("expires") or 0) > now]
+
+
+def create_pending(username, email, pwhash, via="email", ttl=86400):
+    """登记一条待验证注册，返回记录（含 token）。"""
+    token = secrets.token_urlsafe(32)
+    rec = {
+        "token": token,
+        "username": username.strip(),
+        "email": (email or "").strip().lower(),
+        "pwhash": pwhash,
+        "via": via,
+        "created": int(time.time()),
+        "expires": int(time.time()) + max(600, int(ttl or 86400)),
+    }
+    with _lock:
+        d = _load_pending()
+        _cleanup_pending(d)
+        # 同一邮箱/用户名只保留最新一条
+        d["pending"] = [p for p in d["pending"]
+                        if p.get("email") != rec["email"]
+                        and str(p.get("username", "")).lower() != rec["username"].lower()]
+        d["pending"].append(rec)
+        _save_pending(d)
+    return dict(rec)
+
+
+def get_pending(token):
+    with _lock:
+        d = _load_pending()
+        _cleanup_pending(d)
+        _save_pending(d)
+    for p in d["pending"]:
+        if p.get("token") == token:
+            return dict(p)
+    return None
+
+
+def list_pending():
+    with _lock:
+        d = _load_pending()
+        _cleanup_pending(d)
+        _save_pending(d)
+    return sorted((dict(p) for p in d["pending"]),
+                  key=lambda p: -int(p.get("created") or 0))
+
+
+def _remove_pending(token):
+    with _lock:
+        d = _load_pending()
+        before = len(d["pending"])
+        d["pending"] = [p for p in d["pending"] if p.get("token") != token]
+        if len(d["pending"]) != before:
+            _save_pending(d)
+            return True
+    return False
+
+
+def approve_pending(token):
+    """通过待审核注册并创建正式用户；返回用户记录或 None。"""
+    rec = get_pending(token)
+    if not rec:
+        return None
+    if exists(username=rec.get("username", ""), email=rec.get("email", "")):
+        _remove_pending(token)
+        return None
+    user = create(rec["username"], rec.get("email", ""), "", rec.get("pwhash", ""))
+    _remove_pending(token)
+    return user
+
+
+def reject_pending(token):
+    return _remove_pending(token)
 
 
 # ---------------- 赞助与云盘配额 ----------------
