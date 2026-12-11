@@ -1878,8 +1878,15 @@ class Handler(BaseHTTPRequestHandler):
                                   "authorize_url", "token_url", "userinfo_url",
                                   "id_field", "name_field", "avatar_field"):
                         key = f"oauth_{name}_{field}"
-                        if key in form:
-                            conf[field] = (form.get(key) or "").strip()
+                        if key not in form:
+                            continue
+                        value = (form.get(key) or "").strip()
+                        if field == "client_secret":
+                            # 留空表示保留已保存的密钥，避免再次保存时被清空
+                            if value:
+                                conf["client_secret"] = value
+                            continue
+                        conf[field] = value
                 C.save_config(cfg)
                 return self._redirect(f"/admin?tab=register&ok={quote('第三方登录设置已保存')}")
 

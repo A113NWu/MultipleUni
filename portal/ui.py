@@ -2239,6 +2239,12 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
 
     def _oauth_form(name, title, hint, generic=False):
         conf = _oauth_conf(name)
+        has_secret = bool(str(conf.get("client_secret") or "").strip())
+        ready = _oauth_ready(conf, name)
+        warn = ""
+        if conf.get("enabled") and not ready:
+            warn = '<p class="small" style="color:var(--danger);margin:4px 0 0">配置不完整：登录入口不会显示，请补全 Client ID 与 Client Secret。</p>'
+        secret_placeholder = "留空保持不变（已保存）" if has_secret else "必填"
         extra = ""
         if generic:
             extra = f"""
@@ -2255,10 +2261,13 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
         return f"""<div class="panel" style="margin-top:14px">
       <h2>{title}</h2>
       <p class="small muted">{hint}</p>
+      <p class="small muted" style="margin:2px 0 6px">Secret：{'已保存' if has_secret else '未保存'} · 登录入口：{'可用' if ready else '不可用'}</p>
+      <p class="small muted" style="margin:0 0 6px">回调地址（复制到平台后台，必须完全一致）：<code>{escape(cfg.get('_base_url',''))}/oauth/{name}/callback</code></p>
+      {warn}
       <label class="switch"><input type="checkbox" name="oauth_{name}_enabled" {"checked" if conf.get("enabled") else ""}> 启用 {title}</label>
       <div class="row">
         <label class="field">Client ID / AppID<input name="oauth_{name}_client_id" value="{escape(conf.get('client_id',''))}"></label>
-        <label class="field">Client Secret<input name="oauth_{name}_client_secret" type="password" placeholder="已配置时留空保持不变"></label>
+        <label class="field">Client Secret<input name="oauth_{name}_client_secret" type="password" placeholder="{secret_placeholder}"></label>
       </div>
       <div class="row">
         <label class="field">显示名称<input name="oauth_{name}_label" value="{escape(conf.get('label',''))}" placeholder="{title}"></label>

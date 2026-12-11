@@ -27,3 +27,7 @@ android/.idea/
 
 # 本地 Minecraft 服务器文件
 Minecraft/
+
+# 发布用的 APK（允许入库）
+!releases/
+!releases/*.apk

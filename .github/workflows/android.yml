@@ -6,6 +6,11 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -15,7 +20,7 @@ jobs:
       - name: Download source
         run: |
           curl -fL --retry 3 -o /tmp/source.tar.gz \
-            "https://codeload.github.com/${GITHUB_REPOSITORY}/tar.gz/refs/heads/${GITHUB_REF_NAME}"
+            "https://codeload.github.com/${GITHUB_REPOSITORY}/tar.gz/${GITHUB_REF}"
           mkdir -p "$GITHUB_WORKSPACE/src"
           tar -xzf /tmp/source.tar.gz -C "$GITHUB_WORKSPACE/src" --strip-components=1
 
@@ -42,3 +47,10 @@ jobs:
         with:
           name: multipleuni-android
           path: src/android/app/build/outputs/apk/debug/*.apk
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MultipleUni ${{ github.ref_name }}
+          files: src/android/app/build/outputs/apk/debug/*.apk
