@@ -6,6 +6,7 @@ import json
 import time
 
 import config as C
+import dm as DM
 import notify as NT
 
 CSS = r"""
@@ -607,6 +608,29 @@ CSS += r"""
 .inbox-ico.follow{color:var(--ok)}
 [data-theme="light"] .inbox-row.unread{background:rgba(85,102,232,.06);border-color:rgba(85,102,232,.35)}
 [data-theme="light"] .seg button.on{box-shadow:0 1px 4px rgba(24,30,52,.12)}
+/* ---------- 私信 ---------- */
+.dm-list{display:flex;flex-direction:column;gap:8px}
+.dm-row{display:flex;align-items:center;gap:12px;background:var(--bg-elev);border:1px solid var(--border);border-radius:12px;padding:12px 14px;color:var(--text);text-decoration:none}
+.dm-row:hover{border-color:var(--border-strong)}
+.dm-row .grow{flex:1;min-width:0}
+.dm-ava{flex:none}
+.dm-name{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+.dm-badge{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;display:inline-grid;place-items:center}
+.dm-row .sub{color:var(--muted);font-size:12px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-row .dm-time{color:var(--muted);font-size:11px;flex:none}
+.dm-head{display:flex;align-items:center;gap:14px;padding:18px 0 10px}
+.dm-back{color:var(--muted);text-decoration:none;font-size:13px}
+.dm-peer{display:flex;align-items:center;gap:8px;color:var(--text);text-decoration:none;font-weight:600}
+.dm-thread{display:flex;flex-direction:column;gap:10px;min-height:320px;max-height:60vh;overflow:auto;padding:16px;background:var(--bg-elev);border:1px solid var(--border);border-radius:14px}
+.dm-msg{display:flex;flex-direction:column;align-items:flex-start;max-width:78%}
+.dm-msg.me{align-self:flex-end;align-items:flex-end}
+.dm-bubble{background:var(--bg-input);color:var(--text);padding:9px 13px;border-radius:12px;font-size:13.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.dm-msg.me .dm-bubble{background:linear-gradient(145deg,rgba(169,180,255,.28),rgba(125,140,240,.20));border:1px solid rgba(169,180,255,.28)}
+.dm-time{color:var(--muted);font-size:10.5px;margin-top:3px}
+.dm-form{display:flex;gap:10px;margin-top:12px}
+.dm-form input{flex:1;background:var(--bg-input);border:1px solid var(--border);border-radius:10px;padding:11px 14px;color:var(--text);font-size:14px;font-family:inherit}
+.dm-form input:focus{outline:none;border-color:var(--accent)}
+[data-theme="light"] .dm-msg.me .dm-bubble{background:rgba(85,102,232,.12);border-color:rgba(85,102,232,.28)}
 """
 
 UI_MODALS = r"""
@@ -964,9 +988,18 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
                 'stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>'
                 '<path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>'
                 f'{badge}</a>')
+        dm_unread = DM.unread(user.get("id"))
+        dm_badge = (f'<span class="bell-badge">{dm_unread if dm_unread < 100 else "99+"}</span>'
+                    if dm_unread else "")
+        dm_link = (f'<a class="bell" href="/dm" title="私信" aria-label="私信">'
+                   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" '
+                   'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
+                   'stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/>'
+                   '<path d="m3 7 9 6 9-6"/></svg>'
+                   f'{dm_badge}</a>')
         right = (
             '<button class="theme-toggle" type="button" id="themeToggle" title="切换亮色/暗色">☾</button>'
-            + bell
+            + dm_link + bell
             + f'<a class="uchip" href="/settings">{_avatar(user)}<span>{escape(user.get("username",""))}</span></a>'
             + ('<a class="pill" href="/admin">管理</a>' if user.get("is_admin") else "")
             + '<a class="pill" href="/logout">退出</a>'
@@ -1378,7 +1411,8 @@ def profile_page(cfg: dict, viewer: dict, rec: dict, works,
             on = " on" if is_following else ""
             follow_btn = (f'<button class="follow-btn{on}" type="button" data-follow="{rec.get("id")}" '
                           f'data-on="{1 if is_following else 0}">'
-                          f'{"已关注" if is_following else "关注"}</button>')
+                          f'{"已关注" if is_following else "关注"}</button>'
+                          f'<a class="follow-btn" href="/dm/{rec.get("id")}">私信</a>')
         else:
             follow_btn = f'<a class="follow-btn" href="/login?next=/user/{rec.get("id")}">登录后关注</a>'
     social_counts = social_counts or {}
@@ -3117,6 +3151,107 @@ def feedback_page(cfg: dict, user: dict, requests) -> str:
     return layout("反馈", body, cfg, user, "feedback")
 
 
+DM_JS = r"""<script>
+(function(){
+  var box=document.getElementById('dmMsgs');
+  if(!box) return;
+  var peer=box.dataset.peer, me=box.dataset.me;
+  var last=parseInt(box.dataset.last||'0',10)||0;
+  function append(m){
+    var row=document.createElement('div');
+    row.className='dm-msg'+(String(m.from)===String(me)?' me':'');
+    var bubble=document.createElement('div');
+    bubble.className='dm-bubble';
+    bubble.textContent=m.text;
+    var time=document.createElement('div');
+    time.className='dm-time';
+    time.textContent=new Date((m.created||0)*1000).toLocaleTimeString();
+    row.appendChild(bubble); row.appendChild(time); box.appendChild(row);
+    last=Math.max(last,parseInt(m.id||0,10)||0);
+  }
+  function poll(){
+    fetch('/dm-api/thread?id='+encodeURIComponent(peer)+'&after='+last,{cache:'no-store'})
+      .then(function(r){return r.json();})
+      .then(function(d){
+        (d.messages||[]).forEach(append);
+        box.scrollTop=box.scrollHeight;
+      }).catch(function(){});
+  }
+  box.scrollTop=box.scrollHeight;
+  setInterval(poll,4000);
+  var form=document.getElementById('dmForm');
+  if(form) form.onsubmit=async function(e){
+    e.preventDefault();
+    var input=document.getElementById('dmInput');
+    var text=(input.value||'').trim();
+    if(!text) return;
+    input.value='';
+    var r=await fetch('/dm-api/send',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({to:parseInt(peer,10),text:text})});
+    if(r.ok){ poll(); }
+    else { PortalUI.toast('发送失败','err'); }
+  };
+})();
+</script>"""
+
+
+def dm_page(cfg: dict, user: dict, threads) -> str:
+    rows = ""
+    for t in threads:
+        peer = None
+        try:
+            import users as _U
+            peer = _U.get(int(t.get("peer")))
+        except Exception:
+            peer = None
+        name = escape((peer or {}).get("username") or "已注销用户")
+        last = escape(t.get("last_text") or "")
+        unread = int(t.get("unread") or 0)
+        rows += f"""<a class="dm-row" href="/dm/{t.get('peer')}">
+      <div class="dm-ava">{_avatar(peer or {"username": name}, 40)}</div>
+      <div class="grow"><div class="dm-name">{name}{f'<span class="dm-badge">{unread}</span>' if unread else ''}</div>
+      <div class="sub">{last}</div></div>
+      <div class="dm-time">{_rel_time(t.get('last_time'))}</div></a>"""
+    if not rows:
+        rows = '<div class="panel muted">还没有会话。输入用户名称或从 TA 的主页开始私信。</div>'
+    body = f"""<main class="wrap">
+  <section class="blog-hero"><div><div class="sec-kicker">DIRECT MESSAGE</div><h1>私信</h1>
+  <p>一对一会话，只有你和对方能看到。</p></div></section>
+  <form class="panel" method="get" action="/dm" style="margin-bottom:14px">
+    <div class="row" style="align-items:flex-end;gap:10px">
+      <label class="field" style="flex:1">发起私信<input name="to" placeholder="输入用户名称"></label>
+      <button class="btn ghost" type="submit">开始聊天</button>
+    </div>
+  </form>
+  <div class="dm-list">{rows}</div>
+</main>"""
+    return layout("私信", body, cfg, user, "dm")
+
+
+def dm_thread_page(cfg: dict, user: dict, peer: dict, messages) -> str:
+    msgs_html = []
+    for m in messages:
+        mine = str(m.get("from")) == str(user.get("id"))
+        msgs_html.append(
+            f'<div class="dm-msg{" me" if mine else ""}">'
+            f'<div class="dm-bubble">{escape(m.get("text", ""))}</div>'
+            f'<div class="dm-time">{_rel_time(m.get("created"))}</div></div>')
+    last_id = int(messages[-1]["id"]) if messages else 0
+    title = escape(peer.get("username") or "私信")
+    body = f"""<main class="wrap">
+  <section class="dm-head"><a class="dm-back" href="/dm">← 私信</a>
+    <a class="dm-peer" href="/user/{peer.get('id')}">{_avatar(peer, 30)}<span>{title}</span></a></section>
+  <div class="dm-thread" id="dmMsgs" data-peer="{peer.get('id')}" data-me="{user.get('id')}" data-last="{last_id}">
+    {''.join(msgs_html) if msgs_html else '<p class="small muted">还没有消息，打个招呼吧。</p>'}
+  </div>
+  <form class="dm-form" id="dmForm">
+    <input id="dmInput" maxlength="2000" placeholder="输入私信内容…" autocomplete="off">
+    <button class="btn" type="submit">发送</button>
+  </form>
+</main>{DM_JS}"""
+    return layout("私信 · " + (peer.get("username") or ""), body, cfg, user, "dm")
+
+
 def activities_page(cfg: dict, user: dict, items) -> str:
     cards = []
     for a in items:
@@ -3188,6 +3323,15 @@ def mobile_layout(title: str, body: str, cfg: dict, user: dict = None, tab: str 
               'stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>'
               '<path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>'
               f'{m_badge}</a>') if user else ""
+    dm_unread = DM.unread(user.get("id")) if user else 0
+    dm_badge = (f'<span class="bell-badge">{dm_unread if dm_unread < 100 else "99+"}</span>'
+                if dm_unread else "")
+    m_dm = (f'<a class="bell" href="/dm" title="私信" aria-label="私信">'
+            '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" '
+            'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
+            'stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/>'
+            '<path d="m3 7 9 6 9-6"/></svg>'
+            f'{dm_badge}</a>') if user else ""
 
     def nav(href, icon, label, key):
         on = ' class="on"' if tab == key else ""
@@ -3208,6 +3352,7 @@ def mobile_layout(title: str, body: str, cfg: dict, user: dict = None, tab: str 
 <div class="m-topbar"><a class="brand" href="/m"><span class="mark">M</span><span>{site}</span></a>
   <div class="spacer"></div>
   <button class="theme-toggle" type="button" id="themeToggle" title="切换亮色/暗色">☾</button>
+  {m_dm}
   {m_bell}
   {av}</div>
 <div class="m-wrap">{body}</div>

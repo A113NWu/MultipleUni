@@ -27,6 +27,7 @@ import aize as Z  # noqa: E402
 import blog as B  # noqa: E402
 import chatroom as R  # noqa: E402
 import cloud as CL  # noqa: E402
+import dm as DM  # noqa: E402
 import federation as FED  # noqa: E402
 import contest as K  # noqa: E402
 import mailer as M  # noqa: E402
@@ -980,6 +981,51 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/power-api/status":
             return self._json(200, power.status())
 
+        # 私信
+        if path == "/dm":
+            if not user:
+                return self._redirect("/login?next=/dm")
+            q = parse_qs(parsed.query)
+            to_name = (q.get("to", [""])[0] or "").strip()
+            if to_name:
+                rec = U.find(to_name)
+                if rec and rec.get("id") != user.get("id"):
+                    return self._redirect(f"/dm/{rec['id']}")
+            return self._send(200, ui.dm_page(cfg, user, DM.threads(user.get("id"))))
+        if path.startswith("/dm/"):
+            if not user:
+                return self._redirect("/login?next=/dm")
+            try:
+                peer_id = int(path[len("/dm/"):].strip("/"))
+            except ValueError:
+                peer_id = -1
+            peer = U.get(peer_id)
+            if not peer:
+                return self._send(404, "用户不存在", "text/plain; charset=utf-8")
+            msgs = DM.conversation(user.get("id"), peer_id, 200)
+            DM.mark_read(user.get("id"), peer_id)
+            return self._send(200, ui.dm_thread_page(cfg, user, peer, msgs))
+        if path == "/dm-api/thread":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            q = parse_qs(parsed.query)
+            try:
+                peer_id = int(q.get("id", ["0"])[0] or 0)
+            except ValueError:
+                peer_id = 0
+            try:
+                after = int(q.get("after", ["0"])[0] or 0)
+            except ValueError:
+                after = 0
+            msgs = DM.conversation(user.get("id"), peer_id, 200, after=after)
+            DM.mark_read(user.get("id"), peer_id)
+            return self._json(200, {"messages": msgs})
+        if path == "/dm-api/threads":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            return self._json(200, {"threads": DM.threads(user.get("id")),
+                                    "unread": DM.unread(user.get("id"))})
+
         # 收件箱
         if path == "/inbox":
             if not user:
@@ -1449,6 +1495,37 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"id": rec["id"], "code": rec["code"],
                                         "number": number,
                                         "expires_in": rec["expires"] - rec["created"]})
+            return self._json(404, {"error": "Not found"})
+
+        # 私信 API
+        if path.startswith("/dm-api/"):
+            if not user:
+                return self._json(401, {"error": "请先登录"})
+            data = _json_body(self)
+            if path == "/dm-api/send":
+                try:
+                    to_uid = int(data.get("to"))
+                except (TypeError, ValueError):
+                    return self._json(400, {"error": "收信人无效"})
+                if not U.get(to_uid):
+                    return self._json(404, {"error": "用户不存在"})
+                first = DM.unread_from(to_uid, user.get("id")) == 0
+                try:
+                    rec = DM.send(user.get("id"), to_uid, data.get("text", ""))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                if first:
+                    snippet = str(rec.get("text") or "")[:60]
+                    NT.add(to_uid, "dm",
+                           f"{user.get('username','成员')} 给你发了私信：{snippet}",
+                           f"/dm/{user.get('id')}", user.get("username", ""))
+                return self._json(200, {"ok": True, "id": rec["id"]})
+            if path == "/dm-api/read":
+                try:
+                    DM.mark_read(user.get("id"), int(data.get("uid")))
+                except (TypeError, ValueError):
+                    return self._json(400, {"error": "bad uid"})
+                return self._json(200, {"ok": True})
             return self._json(404, {"error": "Not found"})
 
         # 通知 API
@@ -2087,6 +2164,7 @@ class Handler(BaseHTTPRequestHandler):
                     S.delete_by_user(uid)
                     B.delete_by_user(uid)
                     NT.delete_by_user(uid)
+                    DM.delete_by_user(uid)
                     U.delete(uid)
                 return self._redirect(f"/admin?tab=users&ok={quote('用户已删除')}")
 
