@@ -99,6 +99,8 @@ DEFAULTS = {
         "enabled": True,
         "name": "",
         "public_url": "",
+        "auto_connect": True,
+        "share_storage": True,
     },
 }
 

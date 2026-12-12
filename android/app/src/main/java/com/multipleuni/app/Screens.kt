@@ -67,8 +67,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val TAB_LABELS = listOf("动态", "博客", "聊天", "消息", "网盘", "联邦", "我的")
-private val TAB_ICONS = listOf("◎", "▤", "✳", "✉", "☁", "⇄", "◔")
+private val TAB_LABELS = listOf("动态", "博客", "聊天", "网盘", "联邦", "我的")
+private val TAB_ICONS = listOf("◎", "▤", "✳", "☁", "⇄", "◔")
+private const val TAB_INBOX = 6
 
 @Composable
 fun MainScreen(
@@ -122,23 +123,66 @@ fun MainScreen(
 
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("MultipleUni", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("MultipleUni", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Text(shortServer(api.baseUrl), color = TextMuted, fontSize = 11.sp)
             }
-            TextButton(onClick = onLogout) { Text("退出", color = TextMuted, fontSize = 13.sp) }
+            Box {
+                TextButton(onClick = { tab = TAB_INBOX }) {
+                    Text("🔔", fontSize = 19.sp)
+                }
+                if (unread > 0) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd)
+                            .padding(top = 2.dp, end = 4.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color(0xFFF2685E))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            if (unread > 99) "99+" else unread.toString(),
+                            color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Surface)
+                    .clickable { tab = 5 }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Box(
+                    Modifier.size(26.dp).clip(RoundedCornerShape(13.dp)).background(Accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        (me.optString("username", "?").firstOrNull() ?: '?').toString(),
+                        color = Color(0xFF141420), fontSize = 12.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    me.optString("username", "成员"), color = TextMain, fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
                 0 -> SocialScreen(api)
                 1 -> BlogScreen(api)
                 2 -> ChatScreen(api)
-                3 -> InboxScreen(api) { unread = 0 }
-                4 -> CloudScreen(api)
-                5 -> FederationScreen(api, me) { tab = 2 }
+                3 -> CloudScreen(api)
+                4 -> FederationScreen(api, me) { tab = 2 }
+                TAB_INBOX -> InboxScreen(api) { unread = 0 }
                 else -> ProfileScreen(api, me, onLogout, onChangeServer)
             }
         }
@@ -148,12 +192,7 @@ fun MainScreen(
                     selected = tab == index,
                     onClick = { tab = index },
                     icon = { Text(TAB_ICONS[index], fontSize = 17.sp) },
-                    label = {
-                        Text(
-                            label + if (index == 3 && unread > 0) " ($unread)" else "",
-                            fontSize = 11.sp
-                        )
-                    }
+                    label = { Text(label, fontSize = 11.sp) }
                 )
             }
         }
@@ -251,6 +290,35 @@ fun FederationScreen(api: ApiClient, me: JSONObject, onOpenChat: () -> Unit) {
     var inviteToken by remember { mutableStateOf("") }
     var showJoin by remember { mutableStateOf(false) }
     var joinToken by remember { mutableStateOf("") }
+    var shared by remember { mutableStateOf<JSONObject?>(null) }
+    var sharedError by remember { mutableStateOf("") }
+    var uploadingShared by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf("") }
+    var uploadTip by remember { mutableStateOf("") }
+    val context = LocalContext.current
+
+    val sharedPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            uploadingShared = true
+            uploadTip = ""
+            try {
+                val name = displayName(context, uri)
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("无法读取文件")
+                }
+                if (bytes.size > 50 * 1024 * 1024) throw IllegalStateException("文件超过 50MB")
+                withContext(Dispatchers.IO) { api.uploadShared(name, bytes) }
+                uploadTip = "已上传 $name"
+                shared = withContext(Dispatchers.IO) { api.fedShared() }
+            } catch (e: Exception) {
+                uploadTip = e.message ?: "上传失败"
+            } finally {
+                uploadingShared = false
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -261,6 +329,15 @@ fun FederationScreen(api: ApiClient, me: JSONObject, onOpenChat: () -> Unit) {
                 throw e
             } catch (e: Exception) {
                 error = e.message ?: "联邦连接失败"
+            }
+            try {
+                shared = withContext(Dispatchers.IO) { api.fedShared() }
+                sharedError = ""
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                shared = null
+                sharedError = e.message ?: "共享存储不可用"
             }
             delay(8000)
         }
@@ -377,6 +454,108 @@ fun FederationScreen(api: ApiClient, me: JSONObject, onOpenChat: () -> Unit) {
                 "转发规则：优先选择实测延迟最低的在线节点；如果不可达，自动换下一快的节点。",
                 color = TextMuted, fontSize = 12.sp
             )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
+                .padding(14.dp)
+        ) {
+            Text("共享存储", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            val total = shared?.optJSONObject("total")
+            if (total != null) {
+                Text(
+                    "共 ${total.optInt("nodes", 0)} 个节点 · 共享 " +
+                        "${total.optInt("shared_files", 0)} 个文件（${fmtBytes(total.optLong("shared_bytes", 0L))}）" +
+                        " · 总容量 ${fmtBytes(total.optLong("disk_total", 0L))}" +
+                        " · 剩余 ${fmtBytes(total.optLong("disk_free", 0L))}",
+                    color = TextMuted, fontSize = 11.sp
+                )
+            } else {
+                Text(
+                    sharedError.ifBlank { "正在读取共享存储…" },
+                    color = if (sharedError.isBlank()) TextMuted else Color(0xFFFF8A8A),
+                    fontSize = 11.sp
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = { sharedPicker.launch(arrayOf("*/*")) },
+                    enabled = !uploadingShared
+                ) { Text(if (uploadingShared) "上传中…" else "上传到共享目录", fontSize = 12.sp) }
+                if (uploadTip.isNotBlank()) {
+                    Text(uploadTip, color = TextMuted, fontSize = 11.sp)
+                }
+            }
+            val nodes = shared?.optJSONArray("nodes") ?: JSONArray()
+            if (nodes.length() == 0 && shared != null) {
+                Spacer(Modifier.height(6.dp))
+                Text("还没有可用的共享节点", color = TextMuted, fontSize = 11.sp)
+            }
+            for (i in 0 until nodes.length()) {
+                val group = nodes.optJSONObject(i) ?: continue
+                val node = group.optJSONObject("node") ?: JSONObject()
+                val stats = group.optJSONObject("stats") ?: JSONObject()
+                val files = group.optJSONArray("files") ?: JSONArray()
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    (node.optString("name").ifBlank { node.optString("id") }) +
+                        if (group.optBoolean("local")) "（本机）" else "",
+                    color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "${files.length()} 个文件 · ${fmtBytes(stats.optLong("shared_bytes", 0L))}" +
+                        " · 剩余 ${fmtBytes(stats.optLong("disk_free", 0L))}",
+                    color = TextMuted, fontSize = 10.sp
+                )
+                for (j in 0 until minOf(files.length(), 40)) {
+                    val file = files.optJSONObject(j) ?: continue
+                    val fname = file.optString("name")
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            if (downloading.isBlank()) {
+                                scope.launch {
+                                    downloading = fname
+                                    try {
+                                        var saved: String? = null
+                                        withContext(Dispatchers.IO) {
+                                            api.downloadTo(
+                                                "/fed-storage/${ApiClient.enc(node.optString("id"))}/${ApiClient.enc(fname)}"
+                                            ) { input -> saved = saveDownload(context, fname, input) }
+                                        }
+                                        Toast.makeText(
+                                            context,
+                                            if (saved != null) "已保存到 $saved" else "保存失败",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, e.message ?: "下载失败", Toast.LENGTH_SHORT).show()
+                                    } finally {
+                                        downloading = ""
+                                    }
+                                }
+                            }
+                        }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("📄", fontSize = 15.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            fname, color = TextMain, fontSize = 12.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            if (downloading == fname) "下载中…" else fmtBytes(file.optLong("size", 0L)),
+                            color = TextMuted, fontSize = 10.sp
+                        )
+                    }
+                }
+                if (files.length() > 40) {
+                    Text("仅显示前 40 个文件", color = TextMuted, fontSize = 10.sp)
+                }
+            }
         }
     }
 
@@ -961,7 +1140,7 @@ fun SocialScreen(api: ApiClient) {
                     val body = post.optString("md")
                     if (body.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        Text(body, color = TextMain, fontSize = 14.sp)
+                        MarkdownText(body, baseSize = 14.sp)
                     }
                     Spacer(Modifier.height(6.dp))
                     TextButton(onClick = { like(post) }) {
@@ -1101,7 +1280,7 @@ fun BlogScreen(api: ApiClient) {
                         color = TextMuted, fontSize = 11.sp
                     )
                     Spacer(Modifier.height(12.dp))
-                    Text(p.optString("md"), color = TextMain, fontSize = 14.sp)
+                    MarkdownText(p.optString("md"), baseSize = 14.sp)
                 }
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
@@ -1196,4 +1375,41 @@ private fun displaySize(context: android.content.Context, uri: Uri): Long {
         if (idx >= 0 && cursor.moveToFirst() && !cursor.isNull(idx)) return cursor.getLong(idx)
     }
     return -1L
+}
+
+private fun saveDownload(
+    context: android.content.Context,
+    name: String,
+    input: java.io.InputStream
+): String? {
+    val safe = name.substringAfterLast('/').ifBlank { "download.bin" }
+    return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safe)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(
+                    android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_DOWNLOADS
+                )
+                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver
+                .insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+            context.contentResolver.openOutputStream(uri)?.use { out -> input.copyTo(out) } ?: return null
+            values.clear()
+            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+            context.contentResolver.update(uri, values, null, null)
+            "下载/" + safe
+        } else {
+            val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                ?: context.filesDir
+            if (!dir.exists()) dir.mkdirs()
+            val file = java.io.File(dir, safe)
+            file.outputStream().use { out -> input.copyTo(out) }
+            file.absolutePath
+        }
+    } catch (_: Exception) {
+        null
+    }
 }

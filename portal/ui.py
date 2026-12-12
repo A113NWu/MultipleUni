@@ -1868,7 +1868,9 @@ FEDERATION_JS = r"""<script>
     var relay = st.relay || null;
     $('fedNode').textContent = '节点 ' + (node.name||'') + ' · ' + (node.id||'') +
       ' · 已连接 ' + (st.peer_count||0) + ' 个服务器' +
+      (st.auto_connect === false ? ' · 自动互联已关闭' : ' · 自动互联已开启') +
       (relay ? ' · 最快转发 ' + relay.name + (relay.latency_ms ? '（'+relay.latency_ms+'ms）' : '') : '');
+    $('btnFedUp').style.display = st.share_storage === false ? 'none' : '';
     var list = $('peerList'); list.innerHTML = '';
     var peers = st.peers || [];
     if(!peers.length){
@@ -1909,6 +1911,98 @@ FEDERATION_JS = r"""<script>
       $('fedNode').textContent = '联邦状态不可用：' + e.message;
     });
   }
+  function fmtSize(n){
+    n = Number(n) || 0;
+    if(n >= 1073741824) return (n/1073741824).toFixed(1) + ' GB';
+    if(n >= 1048576) return (n/1048576).toFixed(1) + ' MB';
+    if(n >= 1024) return (n/1024).toFixed(1) + ' KB';
+    return n + ' B';
+  }
+  function renderShared(d){
+    var t = d.total || {};
+    var nodes = d.nodes || [];
+    if(!nodes.length){
+      $('storageStats').textContent = '本节点未开启共享存储，或没有可用节点。';
+      $('nodeStorage').innerHTML = '';
+      return;
+    }
+    $('storageStats').textContent = '共 ' + nodes.length + ' 个节点 · 共享文件 ' +
+      (t.shared_files||0) + ' 个（' + fmtSize(t.shared_bytes) + '） · 总容量 ' +
+      fmtSize(t.disk_total) + ' · 剩余 ' + fmtSize(t.disk_free);
+    var wrap = $('nodeStorage'); wrap.innerHTML = '';
+    nodes.forEach(function(n){
+      var node = n.node || {};
+      var stats = n.stats || {};
+      var box = document.createElement('div');
+      box.style.cssText = 'margin-top:14px;border-top:1px solid #2a2a2f;padding-top:10px';
+      var h = document.createElement('b');
+      h.textContent = (node.name||node.id||'节点') + (n.local ? '（本机）' : '');
+      var sub = document.createElement('div');
+      sub.className = 'small muted';
+      sub.textContent = (node.url||'') + ' · 共享 ' + (n.files||[]).length + ' 个文件（' +
+        fmtSize(stats.shared_bytes) + '） · 剩余 ' + fmtSize(stats.disk_free);
+      box.appendChild(h); box.appendChild(sub);
+      var files = n.files || [];
+      if(!files.length){
+        var empty = document.createElement('div');
+        empty.className = 'small muted';
+        empty.style.marginTop = '6px';
+        empty.textContent = '暂无共享文件';
+        box.appendChild(empty);
+      } else {
+        var list = document.createElement('div');
+        list.style.marginTop = '8px';
+        files.forEach(function(f){
+          var row = document.createElement('div');
+          row.style.cssText = 'display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #232328';
+          var nm = document.createElement('div');
+          nm.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+          nm.textContent = f.name;
+          var sz = document.createElement('span');
+          sz.className = 'small muted';
+          sz.textContent = fmtSize(f.size);
+          var a = document.createElement('a');
+          a.className = 'btn ghost sm';
+          a.textContent = '下载';
+          a.href = '/fed-storage/' + encodeURIComponent(node.id) + '/' + encodeURIComponent(f.name);
+          row.appendChild(nm); row.appendChild(sz); row.appendChild(a);
+          list.appendChild(row);
+        });
+        box.appendChild(list);
+      }
+      wrap.appendChild(box);
+    });
+  }
+  function loadShared(){
+    return api('/federation-api/shared').then(renderShared).catch(function(e){
+      $('storageStats').textContent = '共享存储不可用：' + e.message;
+      $('nodeStorage').innerHTML = '';
+    });
+  }
+  var upInput = $('fedUp');
+  $('btnFedUp').onclick = function(){ upInput.click(); };
+  upInput.onchange = function(){
+    var file = upInput.files && upInput.files[0];
+    if(!file) return;
+    $('fedUpTip').textContent = '正在上传 ' + file.name + '…';
+    fetch('/federation-api/shared-upload', {
+      method: 'POST',
+      headers: {'X-Filename': encodeURIComponent(file.name),
+                'Content-Type': 'application/octet-stream'},
+      body: file
+    }).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(d){
+        if(!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+        return d;
+      });
+    }).then(function(){
+      $('fedUpTip').textContent = '已上传到共享目录';
+      upInput.value = '';
+      loadShared();
+    }).catch(function(e){
+      $('fedUpTip').textContent = '上传失败：' + e.message;
+    });
+  };
   $('btnSync').onclick = function(){
     post('/federation-api/sync', {}).then(function(d){
       loadStatus();
@@ -1952,7 +2046,9 @@ FEDERATION_JS = r"""<script>
     $('btnJoin').style.display = 'none';
   }
   loadStatus();
+  loadShared();
   setInterval(loadStatus, 10000);
+  setInterval(loadShared, 60000);
 })();
 </script>"""
 
@@ -1982,6 +2078,18 @@ def federation_page(cfg: dict, user: dict, base_url: str = "") -> str:
     <h2 style="margin-top:0">已连接节点</h2>
     <p class="small muted" style="margin-top:0">发送消息时会按实测延迟选择最快节点作为主转发节点，失败会自动换下一台。</p>
     <div id="peerList"></div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0">共享存储</h2>
+    <p class="small muted" style="margin-top:0">开启共享后，联邦内的节点可以互相浏览并下载各自的共享目录，容量按节点汇总。</p>
+    <div id="storageStats" class="small muted">正在读取存储信息…</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+      <input type="file" id="fedUp" style="display:none">
+      <button class="btn sm" type="button" id="btnFedUp">上传到共享目录</button>
+      <span class="small muted" id="fedUpTip"></span>
+    </div>
+    <div id="nodeStorage"></div>
   </div>
 </main>""" + FEDERATION_JS.replace("__ME__", me_json)
     return layout("联邦", body, cfg, user, "federation")
@@ -2103,6 +2211,15 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
   <strong>{label}</strong><span class="small muted"> · {desc}</span>
   {chk(f'{key}_enabled', '上线此功能', m.get('enabled', True))}
   {chk(f'{key}_public', '公开访问（关闭则需登录）', m.get('public', False))}
+</div>"""
+
+    fed = cfg.get("federation") or {}
+    module_rows += f"""<div class="panel" style="margin-top:14px">
+  <strong>联邦互联</strong><span class="small muted"> · 新节点自动互联、跨节点共享存储</span>
+  {chk('fed_auto_connect', '自动与新节点互联（关闭后只能用邀请码手动加入）', fed.get('auto_connect', True))}
+  {chk('fed_share_storage', '共享存储空间（允许相邻节点浏览与下载共享目录）', fed.get('share_storage', True))}
+  <label class="field" style="margin-top:10px">本节点公开地址（用于自动互联，例如 https://your.domain）
+    <input name="fed_public_url" value="{escape(fed.get('public_url') or '')}"></label>
 </div>"""
 
     user_rows = ""

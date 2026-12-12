@@ -213,6 +213,35 @@ class ApiClient(private val prefs: SharedPreferences) {
     fun fedDeletePeer(id: String): JSONObject =
         post("/federation-api/peer-delete", JSONObject().put("id", id))
 
+    // ---------------- 联邦共享存储 ----------------
+
+    fun fedShared(): JSONObject = get("/federation-api/shared")
+
+    fun uploadShared(name: String, bytes: ByteArray): JSONObject {
+        val conn = open("/federation-api/shared-upload", "POST")
+        try {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/octet-stream")
+            conn.setRequestProperty("X-Filename", URLEncoder.encode(name, "UTF-8"))
+            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.outputStream.use { it.write(bytes) }
+            return read(conn)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun downloadTo(path: String, read: (InputStream) -> Unit) {
+        val conn = open(path, "GET")
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw ApiError(code, "下载失败（$code）")
+            conn.inputStream.use(read)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     companion object {
         fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
     }

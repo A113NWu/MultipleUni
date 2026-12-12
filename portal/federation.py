@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import secrets
+import shutil
 import threading
 import time
 import urllib.error
@@ -25,6 +26,9 @@ FED_DIR = os.path.join(ROOT, "data", "federation")
 IDENTITY_PATH = os.path.join(FED_DIR, "identity.json")
 PEERS_PATH = os.path.join(FED_DIR, "peers.json")
 INVITES_PATH = os.path.join(FED_DIR, "invites.json")
+SHARED_DIR = os.path.join(FED_DIR, "shared")
+SELF_URL_PATH = os.path.join(FED_DIR, "self_url.txt")
+MAX_SHARED = 50 * 1024 * 1024
 
 MAX_TEXT = 2000
 INVITE_TTL = 7 * 86400
@@ -289,6 +293,8 @@ def accept_join(cfg, token, payload, base_url):
             if inv.get("id") == data["iid"]:
                 inv["used"] = True
         _save(INVITES_PATH, invites)
+    if auto_connect_enabled(cfg):
+        threading.Thread(target=auto_discover, args=(cfg, base_url), daemon=True).start()
     return {"ok": True, "node_id": my["id"], "name": my.get("name") or "MultipleUni",
             "url": base_url}
 
@@ -333,6 +339,8 @@ def join(cfg, token, my_url):
         peers["peers"] = [p for p in peers.get("peers", []) if p.get("id") != peer["id"]]
         peers["peers"].append(peer)
         _save_peers(peers)
+    if auto_connect_enabled(cfg):
+        threading.Thread(target=auto_discover, args=(cfg, my_url), daemon=True).start()
     return {"peer": {k: v for k, v in peer.items() if k != "secret"}}
 
 
@@ -502,18 +510,27 @@ def ping_peer(peer):
 
 def heartbeat_loop(cfg_loader, interval=30):
     """周期性探活并更新到各节点的延迟，用于选择最快转发节点。"""
+    tick = 0
     while True:
         try:
             cfg = cfg_loader() or {}
             if (cfg.get("federation") or {}).get("enabled", True):
                 for peer in _peers().get("peers", []):
                     threading.Thread(target=ping_peer, args=(peer,), daemon=True).start()
+                tick += 1
+                if tick % 10 == 0 and auto_connect_enabled(cfg):
+                    threading.Thread(target=auto_discover, args=(cfg,), daemon=True).start()
         except Exception:
             pass
         time.sleep(interval)
 
 
 def status(cfg, base_url=""):
+    if base_url and not (cfg.get("federation") or {}).get("public_url"):
+        try:
+            _save_self_url(base_url)
+        except (OSError, ValueError):
+            pass
     ident = identity(cfg)
     peers = public_peers()
     ordered = _ordered_peers()
@@ -528,6 +545,8 @@ def status(cfg, base_url=""):
         }
     return {
         "enabled": bool((cfg.get("federation") or {}).get("enabled", True)),
+        "auto_connect": auto_connect_enabled(cfg),
+        "share_storage": share_storage_enabled(cfg),
         "node": {
             "id": ident["id"],
             "name": ident.get("name") or "MultipleUni",
@@ -537,4 +556,269 @@ def status(cfg, base_url=""):
         "peer_count": len(peers),
         "relay": relay,
         "message_count": len(federated_messages(0)),
+        "storage": storage_stats(),
     }
+
+
+# ---------------- 自动互联 ----------------
+
+_auto_lock = threading.Lock()
+_auto_attempts = {}
+AUTO_RETRY = 600
+
+
+def auto_connect_enabled(cfg):
+    return bool((cfg.get("federation") or {}).get("auto_connect", True))
+
+
+def share_storage_enabled(cfg):
+    return bool((cfg.get("federation") or {}).get("share_storage", True))
+
+
+def _save_self_url(url):
+    url = _norm_url(url)
+    if not url:
+        return
+    os.makedirs(FED_DIR, exist_ok=True)
+    with open(SELF_URL_PATH, "w", encoding="utf-8") as f:
+        f.write(url)
+
+
+def my_public_url(cfg, base_url=""):
+    fed = cfg.get("federation") or {}
+    url = str(fed.get("public_url") or "").strip().rstrip("/")
+    if url:
+        return url
+    if base_url:
+        return str(base_url).strip().rstrip("/")
+    try:
+        with open(SELF_URL_PATH, "r", encoding="utf-8") as f:
+            return f.read().strip().rstrip("/")
+    except OSError:
+        return ""
+
+
+def gossip_payload(cfg, base_url=""):
+    """返回本节点身份与已知节点，供邻居发现更多节点。"""
+    ident = identity(cfg)
+    return {
+        "node": {"id": ident["id"], "name": ident.get("name") or "MultipleUni",
+                 "url": my_public_url(cfg, base_url)},
+        "peers": [{"id": p.get("id"), "name": p.get("name"), "url": p.get("url")}
+                  for p in public_peers()],
+    }
+
+
+def autojoin_accept(cfg, payload, base_url=""):
+    """其他节点自动握手：对方主动提供共享密钥，本节点记录为邻居。"""
+    if not auto_connect_enabled(cfg):
+        raise ValueError("本节点已关闭自动互联")
+    remote_id = str((payload or {}).get("node_id") or "")[:64]
+    secret = str((payload or {}).get("secret") or "")
+    if not remote_id or len(secret) < 32:
+        raise ValueError("节点信息无效")
+    url = _norm_url((payload or {}).get("url"))
+    me = identity(cfg)
+    if remote_id == me["id"]:
+        raise ValueError("不能连接自己")
+    now = int(time.time())
+    peer = {
+        "id": remote_id,
+        "name": str((payload or {}).get("name") or remote_id)[:64],
+        "url": url,
+        "secret": secret,
+        "added": now,
+        "last_seen": now,
+        "latency_ms": None,
+        "auto": True,
+    }
+    with _lock:
+        peers = _peers()
+        peers["peers"] = [p for p in peers.get("peers", []) if p.get("id") != peer["id"]]
+        peers["peers"].append(peer)
+        _save_peers(peers)
+    threading.Thread(target=auto_discover, args=(cfg, base_url), daemon=True).start()
+    return {"ok": True, "node": {"id": me["id"], "name": me.get("name") or "MultipleUni",
+                                 "url": my_public_url(cfg, base_url)}}
+
+
+def _autojoin_one(cfg, target, my_url):
+    ident = identity(cfg)
+    secret = secrets.token_hex(24)
+    try:
+        result = _post(target["url"], "/federation/v1/autojoin", {
+            "node_id": ident["id"],
+            "name": ident.get("name") or "MultipleUni",
+            "url": my_url,
+            "secret": secret,
+        }, timeout=10)
+    except Exception:
+        return False
+    node = result.get("node") or {}
+    if not result.get("ok") or str(node.get("id") or "") != target["id"]:
+        return False
+    now = int(time.time())
+    peer = {
+        "id": target["id"],
+        "name": node.get("name") or target.get("name") or target["id"],
+        "url": _norm_url(node.get("url") or target["url"]),
+        "secret": secret,
+        "added": now,
+        "last_seen": now,
+        "latency_ms": None,
+        "auto": True,
+    }
+    with _lock:
+        peers = _peers()
+        peers["peers"] = [p for p in peers.get("peers", []) if p.get("id") != peer["id"]]
+        peers["peers"].append(peer)
+        _save_peers(peers)
+    return True
+
+
+def auto_discover(cfg, base_url=""):
+    """向邻居询问其节点列表，与未知节点自动建立双向连接。"""
+    if not auto_connect_enabled(cfg):
+        return 0
+    if not (cfg.get("federation") or {}).get("enabled", True):
+        return 0
+    my_url = my_public_url(cfg, base_url)
+    if not my_url:
+        return 0
+    me = identity(cfg)["id"]
+    known = {p.get("id") for p in _peers().get("peers", [])}
+    known.add(me)
+    candidates = {}
+    for peer in list(_peers().get("peers", [])):
+        try:
+            data = _post(peer["url"], "/federation/v1/gossip", {}, headers={
+                "X-Node-Id": _identity_id(),
+                "X-Node-Secret": peer.get("secret", ""),
+            }, timeout=8)
+        except Exception:
+            continue
+        for item in (data.get("peers") or [])[:80]:
+            try:
+                nid = str(item.get("id") or "")[:64]
+                if not nid or nid in known or nid in candidates:
+                    continue
+                candidates[nid] = {"id": nid, "name": item.get("name"),
+                                   "url": _norm_url(item.get("url"))}
+            except ValueError:
+                continue
+    added = 0
+    now = time.time()
+    with _auto_lock:
+        for nid, target in list(candidates.items())[:5]:
+            last = _auto_attempts.get(nid, 0)
+            if now - last < AUTO_RETRY:
+                continue
+            _auto_attempts[nid] = now
+            if _autojoin_one(cfg, target, my_url):
+                added += 1
+        if len(_auto_attempts) > 2000:
+            _auto_attempts.clear()
+    return added
+
+
+# ---------------- 存储共享 ----------------
+
+def _safe_rel(rel):
+    rel = str(rel or "").replace("\\", "/").strip("/")
+    if not rel or ".." in rel.split("/") or rel.startswith("."):
+        return ""
+    return rel
+
+
+def shared_add(name, raw):
+    """写入本节点共享目录；返回文件信息。"""
+    name = os.path.basename(str(name or "file")).replace("/", "_")[:120] or "file"
+    if len(raw) > MAX_SHARED:
+        raise ValueError("文件超过 50MB")
+    os.makedirs(SHARED_DIR, exist_ok=True)
+    stored = f"{int(time.time())}_{secrets.token_hex(4)}_{name}"
+    with open(os.path.join(SHARED_DIR, stored), "wb") as f:
+        f.write(raw)
+    return {"name": name, "stored": stored, "size": len(raw)}
+
+
+def shared_list():
+    os.makedirs(SHARED_DIR, exist_ok=True)
+    out = []
+    for entry in sorted(os.listdir(SHARED_DIR))[:500]:
+        path = os.path.join(SHARED_DIR, entry)
+        if not os.path.isfile(path):
+            continue
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        out.append({"name": entry, "size": st.st_size, "mtime": int(st.st_mtime)})
+    return out
+
+
+def shared_path(stored):
+    name = _safe_rel(stored)
+    if not name or "/" in name:
+        return None
+    path = os.path.join(SHARED_DIR, name)
+    return path if os.path.isfile(path) else None
+
+
+def storage_stats():
+    try:
+        os.makedirs(SHARED_DIR, exist_ok=True)
+        usage = shutil.disk_usage(ROOT)
+        total, used, free = usage.total, usage.used, usage.free
+    except OSError:
+        total = used = free = 0
+    files = shared_list()
+    return {
+        "disk_total": total,
+        "disk_used": used,
+        "disk_free": free,
+        "shared_files": len(files),
+        "shared_bytes": sum(int(f.get("size") or 0) for f in files),
+    }
+
+
+def _with_secret(peer):
+    if peer and not peer.get("secret"):
+        return next((p for p in _peers().get("peers", [])
+                     if p.get("id") == peer.get("id")), None)
+    return peer
+
+
+def fetch_peer_storage(cfg, peer, timeout=8):
+    peer = _with_secret(peer)
+    if not peer:
+        return None
+    try:
+        data = _post(peer["url"], "/federation/v1/storage/list", {}, headers={
+            "X-Node-Id": _identity_id(),
+            "X-Node-Secret": peer.get("secret", ""),
+        }, timeout=timeout)
+    except Exception:
+        return None
+    return {
+        "node": {"id": peer.get("id"), "name": peer.get("name") or peer.get("id"),
+                 "url": peer.get("url")},
+        "files": data.get("files") or [],
+        "stats": data.get("stats") or {},
+    }
+
+
+def fetch_peer_file(cfg, peer, stored, timeout=30):
+    peer = _with_secret(peer)
+    if not peer:
+        raise ValueError("节点不存在")
+    body = json.dumps({"path": stored}).encode("utf-8")
+    req = urllib.request.Request(
+        _norm_url(peer["url"]) + "/federation/v1/storage/get",
+        data=body, method="POST",
+        headers={"Content-Type": "application/json; charset=utf-8",
+                 "X-Node-Id": _identity_id(),
+                 "X-Node-Secret": peer.get("secret", "")},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read(), resp.headers.get("Content-Type") or "application/octet-stream"

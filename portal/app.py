@@ -753,7 +753,68 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     since = 0
                 return self._json(200, {"messages": FED.messages_since(since)})
+            if path == "/federation-api/shared":
+                if not FED.share_storage_enabled(cfg):
+                    return self._json(403, {"error": "本节点未开启存储共享"})
+                me = FED.identity(cfg)
+                nodes = [{
+                    "node": {"id": me["id"], "name": me.get("name") or "MultipleUni",
+                             "url": self._base_url(cfg)},
+                    "files": FED.shared_list(),
+                    "stats": FED.storage_stats(),
+                    "local": True,
+                }]
+                for peer in FED.public_peers():
+                    if not peer.get("online"):
+                        continue
+                    data = FED.fetch_peer_storage(cfg, peer)
+                    if data:
+                        data["local"] = False
+                        nodes.append(data)
+                total = {
+                    "nodes": len(nodes),
+                    "disk_total": sum(int(n.get("stats", {}).get("disk_total") or 0) for n in nodes),
+                    "disk_free": sum(int(n.get("stats", {}).get("disk_free") or 0) for n in nodes),
+                    "shared_files": sum(len(n.get("files") or []) for n in nodes),
+                    "shared_bytes": sum(int(n.get("stats", {}).get("shared_bytes") or 0) for n in nodes),
+                }
+                return self._json(200, {"nodes": nodes, "total": total})
             return self._json(404, {"error": "Not found"})
+
+        # 联邦共享文件下载（代理到对应节点）
+        if path.startswith("/fed-storage/"):
+            if not user:
+                return self._redirect("/login?next=/federation")
+            if not FED.share_storage_enabled(cfg):
+                return self._send(403, "本节点未开启存储共享", "text/plain; charset=utf-8")
+            rest = path[len("/fed-storage/"):]
+            peer_id, _, stored = rest.partition("/")
+            peer_id = unquote(peer_id)
+            stored = unquote(stored)
+            if not stored:
+                return self._send(404, "文件不存在", "text/plain; charset=utf-8")
+            if peer_id == FED.identity(cfg)["id"]:
+                fp = FED.shared_path(stored)
+                if not fp:
+                    return self._send(404, "文件不存在", "text/plain; charset=utf-8")
+                ctype = mimetypes.guess_type(fp)[0] or "application/octet-stream"
+                with open(fp, "rb") as f:
+                    data = f.read()
+                return self._send_bytes(200, data, ctype, {
+                    "Content-Disposition":
+                        "attachment; filename*=UTF-8''" + quote(os.path.basename(stored)),
+                })
+            peer = FED.peer_by_id(peer_id)
+            if not peer:
+                return self._send(404, "文件不存在", "text/plain; charset=utf-8")
+            try:
+                data, ctype = FED.fetch_peer_file(cfg, peer, stored)
+            except Exception:
+                return self._send(502, "对方节点暂时不可用", "text/plain; charset=utf-8")
+            return self._send_bytes(200, data, ctype, {
+                "Content-Disposition":
+                    "attachment; filename*=UTF-8''" + quote(os.path.basename(unquote(stored))),
+            })
 
         # 社交动态
         if path == "/social":
@@ -1265,6 +1326,13 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
                 return self._json(200, result)
+            if path == "/federation/v1/autojoin":
+                payload = _json_body(self)
+                try:
+                    result = FED.autojoin_accept(cfg, payload, self._base_url(cfg))
+                except ValueError as exc:
+                    return self._json(403 if "关闭" in str(exc) else 400, {"error": str(exc)})
+                return self._json(200, result)
             peer = FED.auth_peer(self.headers.get("X-Node-Id", ""),
                                  self.headers.get("X-Node-Secret", ""))
             if not peer:
@@ -1272,6 +1340,27 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/federation/v1/ping":
                 FED.touch_peer(peer.get("id"))
                 return self._json(200, {"ok": True, "node_id": FED.identity(cfg)["id"]})
+            if path == "/federation/v1/gossip":
+                return self._json(200, FED.gossip_payload(cfg, self._base_url(cfg)))
+            if path == "/federation/v1/storage/list":
+                if not FED.share_storage_enabled(cfg):
+                    return self._json(403, {"error": "本节点未开启存储共享"})
+                return self._json(200, {"files": FED.shared_list(),
+                                        "stats": FED.storage_stats()})
+            if path == "/federation/v1/storage/get":
+                if not FED.share_storage_enabled(cfg):
+                    return self._json(403, {"error": "本节点未开启存储共享"})
+                payload = _json_body(self)
+                fp = FED.shared_path(payload.get("path") or "")
+                if not fp:
+                    return self._json(404, {"error": "文件不存在"})
+                ctype = mimetypes.guess_type(fp)[0] or "application/octet-stream"
+                with open(fp, "rb") as f:
+                    data = f.read()
+                return self._send_bytes(200, data, ctype, {
+                    "Content-Disposition":
+                        "attachment; filename*=UTF-8''" + quote(os.path.basename(fp)),
+                })
             if path == "/federation/v1/push":
                 payload = _json_body(self)
                 added = FED.ingest(cfg, peer, payload.get("messages") or [])
@@ -1883,6 +1972,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(401, {"error": "auth"})
             if not (cfg.get("federation") or {}).get("enabled", True):
                 return self._json(403, {"error": "联邦未启用"})
+            if path == "/federation-api/shared-upload":
+                if not FED.share_storage_enabled(cfg):
+                    return self._json(403, {"error": "本节点未开启存储共享"})
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                if length <= 0:
+                    return self._json(400, {"error": "文件为空"})
+                if length > 50 * 1024 * 1024:
+                    return self._json(413, {"error": "文件超过 50MB"})
+                raw = self.rfile.read(length)
+                fname = unquote(self.headers.get("X-Filename", "file"))
+                try:
+                    info = FED.shared_add(fname, raw)
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, {"ok": True, "file": info})
             payload = _json_body(self)
             if path == "/federation-api/chat":
                 try:
@@ -1936,6 +2040,16 @@ class Handler(BaseHTTPRequestHandler):
                         cfg["modules"][key]["public"] = f"{key}_public" in form
                     cfg["modules"].setdefault("chat", {})["public"] = False
                     cfg["modules"].setdefault("intro", {})["public"] = True
+                    fed_cfg = cfg.setdefault("federation", {})
+                    fed_cfg["auto_connect"] = "fed_auto_connect" in form
+                    fed_cfg["share_storage"] = "fed_share_storage" in form
+                    fed_cfg["public_url"] = (form.get("fed_public_url") or "").strip().rstrip("/")
+                    fed_url = fed_cfg["public_url"]
+                    if fed_url:
+                        try:
+                            FED._save_self_url(fed_url)
+                        except Exception:
+                            pass
                 C.save_config(cfg)
                 return self._redirect(f"/admin?tab={tab}&ok={quote('已保存')}")
 
