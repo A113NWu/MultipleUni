@@ -83,15 +83,45 @@ _fb_synced = set()
 
 # ---------------- 小工具 ----------------
 
+def _read_body(handler):
+    """读取请求体，兼容 Content-Length 与 chunked 分块传输，并缓存结果。"""
+    cached = getattr(handler, "_raw_body", None)
+    if cached is not None:
+        return cached
+    transfer = (handler.headers.get("Transfer-Encoding") or "").lower()
+    if "chunked" in transfer:
+        chunks = []
+        while True:
+            line = handler.rfile.readline(65536).strip()
+            if not line:
+                continue
+            try:
+                size = int(line.split(b";")[0], 16)
+            except ValueError:
+                break
+            if size == 0:
+                while True:
+                    tail = handler.rfile.readline(65536)
+                    if tail in (b"\r\n", b"\n", b""):
+                        break
+                break
+            chunks.append(handler.rfile.read(size))
+            handler.rfile.read(2)
+        raw = b"".join(chunks)
+    else:
+        length = int(handler.headers.get("Content-Length", "0") or 0)
+        raw = handler.rfile.read(length) if length > 0 else b""
+    handler._raw_body = raw
+    return raw
+
+
 def _qs(handler):
-    length = int(handler.headers.get("Content-Length", "0") or 0)
-    raw = handler.rfile.read(length).decode("utf-8", "replace") if length else ""
+    raw = _read_body(handler).decode("utf-8", "replace")
     return {k: v[-1] for k, v in parse_qs(raw, keep_blank_values=True).items()}
 
 
 def _json_body(handler):
-    length = int(handler.headers.get("Content-Length", "0") or 0)
-    raw = handler.rfile.read(length) if length else b""
+    raw = _read_body(handler)
     try:
         return json.loads(raw or b"{}")
     except Exception:
@@ -370,6 +400,12 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "MultipleUni/2.0"
 
     # ---------- 输出 ----------
+    def _close_after(self):
+        """经反代/隧道转发时，POST 连接可能被复用导致请求体粘连；写完即关闭。"""
+        if self.command not in ("GET", "HEAD"):
+            self.close_connection = True
+            self.send_header("Connection", "close")
+
     def _send(self, status, body: str, ctype="text/html; charset=utf-8", extra=None, cookie=None):
         data = body.encode("utf-8")
         self.send_response(status)
@@ -380,6 +416,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", cookie)
         for k, v in (extra or {}).items():
             self.send_header(k, v)
+        self._close_after()
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -391,6 +428,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
+        self._close_after()
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -1314,6 +1352,9 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed.path
         power.touch()
 
+        # 先把请求体完整读入并缓存，避免分块/未读余量污染后续请求行
+        _read_body(self)
+
         # 节点间协议：无 Cookie，使用节点身份与共享密钥认证
         if path.startswith("/federation/v1/"):
             if not (cfg.get("federation") or {}).get("enabled", True):
@@ -1494,10 +1535,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/settings/avatar":
             if not user:
                 return self._json(401, {"error": "auth"})
-            length = int(self.headers.get("Content-Length", "0") or 0)
+            length = len(_read_body(self))
             if length <= 0 or length > 6 * 1024 * 1024:
                 return self._json(400, {"error": "bad size"})
-            raw = self.rfile.read(length)
+            raw = _read_body(self)
             fname = unquote(self.headers.get("X-Filename", "avatar.png"))
             U.save_avatar(user["id"], raw, fname)
             return self._json(200, {"ok": True})
@@ -1521,11 +1562,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(403, {"error": "活动尚未开始"})
             if ended:
                 return self._json(403, {"error": "活动已结束"})
-            length = int(self.headers.get("Content-Length", "0") or 0)
+            length = len(_read_body(self))
             if length <= 0:
                 return self._json(400, {"error": "empty"})
             title = q.get("title", [""])[0]
-            raw = self.rfile.read(length)
+            raw = _read_body(self)
             fname = unquote(self.headers.get("X-Filename", "photo.jpg"))
             try:
                 eid = K.add_entry(user["id"], user.get("username", ""), title, raw, fname,
@@ -1691,12 +1732,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/blog-api/upload":
                 if not user:
                     return self._json(401, {"error": "请先登录"})
-                length = int(self.headers.get("Content-Length", "0") or 0)
+                length = len(_read_body(self))
                 if length <= 0:
                     return self._json(400, {"error": "empty"})
                 if length > B.MAX_UPLOAD:
                     return self._json(413, {"error": "文件超过 25MB"})
-                raw = self.rfile.read(length)
+                raw = _read_body(self)
                 fname = unquote(self.headers.get("X-Filename", "file"))
                 mime = self.headers.get("Content-Type", "application/octet-stream")
                 try:
@@ -1761,12 +1802,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(401, {"error": "auth"})
 
             if path == "/social-api/upload":
-                length = int(self.headers.get("Content-Length", "0") or 0)
+                length = len(_read_body(self))
                 if length <= 0:
                     return self._json(400, {"error": "empty"})
                 if length > S.MAX_UPLOAD:
                     return self._json(413, {"error": "文件超过 20MB"})
-                raw = self.rfile.read(length)
+                raw = _read_body(self)
                 fname = unquote(self.headers.get("X-Filename", "file"))
                 mime = self.headers.get("Content-Type", "application/octet-stream")
                 try:
@@ -1902,12 +1943,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/chat-api/upload":
             if not user:
                 return self._json(401, {"error": "auth"})
-            length = int(self.headers.get("Content-Length", "0") or 0)
+            length = len(_read_body(self))
             if length <= 0:
                 return self._json(400, {"error": "empty"})
             if length > R.MAX_UPLOAD:
                 return self._json(413, {"error": "too large"})
-            raw = self.rfile.read(length)
+            raw = _read_body(self)
             fname = unquote(self.headers.get("X-Filename", "file"))
             mime = self.headers.get("Content-Type", "application/octet-stream")
             try:
@@ -1975,12 +2016,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/federation-api/shared-upload":
                 if not FED.share_storage_enabled(cfg):
                     return self._json(403, {"error": "本节点未开启存储共享"})
-                length = int(self.headers.get("Content-Length", "0") or 0)
+                length = len(_read_body(self))
                 if length <= 0:
                     return self._json(400, {"error": "文件为空"})
                 if length > 50 * 1024 * 1024:
                     return self._json(413, {"error": "文件超过 50MB"})
-                raw = self.rfile.read(length)
+                raw = _read_body(self)
                 fname = unquote(self.headers.get("X-Filename", "file"))
                 try:
                     info = FED.shared_add(fname, raw)
@@ -2438,10 +2479,8 @@ class Handler(BaseHTTPRequestHandler):
             headers["X-Forwarded-Host"] = self.headers.get("Host", "")
             headers["X-Forwarded-Proto"] = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
 
-            body = None
-            length = self.headers.get("Content-Length")
-            if length:
-                body = self.rfile.read(int(length))
+            raw_body = _read_body(self)
+            body = raw_body if raw_body else None
 
             def attempt(tok):
                 h = dict(headers)
