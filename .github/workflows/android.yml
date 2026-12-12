@@ -43,14 +43,20 @@ jobs:
       - name: Build debug APK
         run: gradle -p src/android assembleDebug
 
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp src/android/app/build/outputs/apk/debug/app-debug.apk \
+             "out/MultipleUni-${GITHUB_REF_NAME#v}-debug.apk"
+
       - uses: actions/upload-artifact@v4
         with:
           name: multipleuni-android
-          path: src/android/app/build/outputs/apk/debug/*.apk
+          path: out/*.apk
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           name: MultipleUni ${{ github.ref_name }}
-          files: src/android/app/build/outputs/apk/debug/*.apk
+          files: out/*.apk
