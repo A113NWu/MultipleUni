@@ -72,6 +72,8 @@ a:hover{color:#c3caff}
 .card.disabled{opacity:.5;pointer-events:none}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block}
 .dot.off{background:var(--danger)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{padding:3px 9px;border:1px solid var(--border);border-radius:999px;font-size:11px;color:var(--muted)}
 .panel{background:var(--bg-elev);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
 .panel h2{margin:0 0 6px;font-size:18px}
 .muted{color:var(--muted)}
@@ -513,6 +515,18 @@ CSS += r"""
 .blog-card-body h3{margin:0;font-size:17px;line-height:1.45}
 .blog-card-body p{margin:0;color:var(--muted);font-size:13px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .blog-card-meta{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:var(--muted);margin-top:auto}
+.blog-card-stats{display:flex;gap:12px;font-size:11.5px;color:var(--muted)}
+.blog-tabs{display:flex;gap:8px;margin-top:10px}
+.blog-tabs a{padding:5px 12px;border-radius:999px;border:1px solid var(--border);font-size:12px;color:var(--muted)}
+.blog-tabs a.on{background:var(--bg-hover);color:var(--text);border-color:var(--border-strong)}
+.blog-actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 4px}
+.blog-comments{max-width:860px;margin:0 auto}
+.blog-comment{border-top:1px solid var(--border);padding:14px 0}
+.blog-comment-head{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-size:13px}
+.blog-comment-head .linklike{margin-left:auto;font-size:12px}
+.blog-comment-body{font-size:13.5px;margin-top:2px}
+.blog-comment-form{margin-top:16px}
+.blog-comment-form textarea{width:100%;border-radius:10px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);padding:10px 12px;font-family:inherit;font-size:13.5px;resize:vertical}
 .blog-detail{max-width:860px;margin:0 auto}
 .blog-detail-cover{aspect-ratio:2.2/1;overflow:hidden;border-radius:16px;border:1px solid var(--border);margin-top:10px}
 .blog-detail-cover img{width:100%;height:100%;object-fit:cover;display:block}
@@ -1029,6 +1043,7 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
     {nav("/", "首页", "home")}
     {nav("/social", "动态", "social")}
     {nav("/blog", "博客", "blog")}
+    {nav("/MC-Server", "MC", "mc")}
     {nav("/activities", "活动", "activities")}
     {nav("/chat-room", "聊天室", "chat")}
     {nav("/federation", "联邦", "federation")}
@@ -3004,6 +3019,69 @@ BLOG_JS = r"""<script>
 </script>"""
 
 
+BLOG_DETAIL_JS = r"""<script>
+(function(){
+  function loginGate(){
+    location.href='/login?next='+encodeURIComponent(location.pathname);
+  }
+  var like=document.getElementById('blogLike');
+  if(like) like.onclick=async function(){
+    var r=await fetch('/blog-api/like',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id:parseInt(like.dataset.id)})});
+    if(r.status===401){ loginGate(); return; }
+    var d={}; try{ d=await r.json(); }catch(e){}
+    if(!r.ok){ PortalUI.toast(d.error||'操作失败','err'); return; }
+    like.classList.toggle('on', !!d.liked);
+    var h=like.querySelector('.heart'); if(h) h.textContent=d.liked?'♥':'♡';
+    var c=document.getElementById('blogLikeCount'); if(c) c.textContent=d.count;
+  };
+  var fav=document.getElementById('blogFav');
+  if(fav) fav.onclick=async function(){
+    var r=await fetch('/blog-api/favorite',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id:parseInt(fav.dataset.id)})});
+    if(r.status===401){ loginGate(); return; }
+    var d={}; try{ d=await r.json(); }catch(e){}
+    if(!r.ok){ PortalUI.toast(d.error||'操作失败','err'); return; }
+    fav.classList.toggle('on', !!d.favorited);
+    var s=fav.querySelector('.star'); if(s) s.textContent=d.favorited?'★':'☆';
+    var c=document.getElementById('blogFavCount'); if(c) c.textContent=d.count;
+    PortalUI.toast(d.favorited?'已加入收藏':'已取消收藏','ok');
+  };
+  var send=document.getElementById('blogCommentSend');
+  var input=document.getElementById('blogCommentInput');
+  if(send&&input){
+    var submit=async function(){
+      var md=(input.value||'').trim();
+      if(!md){ PortalUI.toast('评论不能为空','err'); return; }
+      send.disabled=true; send.textContent='发送中…';
+      var r=await fetch('/blog-api/comment',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:parseInt(send.dataset.id),md:md})});
+      var d={}; try{ d=await r.json(); }catch(e){}
+      send.disabled=false; send.textContent='发表评论';
+      if(r.status===401){ loginGate(); return; }
+      if(!r.ok){ PortalUI.toast(d.error||'评论失败','err'); return; }
+      input.value='';
+      location.reload();
+    };
+    send.onclick=submit;
+    input.addEventListener('keydown',function(e){
+      if((e.ctrlKey||e.metaKey)&&e.key==='Enter') submit();
+    });
+  }
+  document.querySelectorAll('[data-cdel]').forEach(function(b){
+    b.onclick=async function(){
+      if(!(await PortalUI.confirm('删除这条评论？',{danger:true}))) return;
+      var r=await fetch('/blog-api/comment-delete',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:parseInt(b.dataset.pid),cid:parseInt(b.dataset.cdel)})});
+      var d={}; try{ d=await r.json(); }catch(e){}
+      if(r.ok){ var row=b.closest('.blog-comment'); if(row) row.remove(); PortalUI.toast('已删除','ok'); }
+      else PortalUI.toast(d.error||'删除失败','err');
+    };
+  });
+})();
+</script>"""
+
+
 def _blog_cards(posts):
     cards = []
     for p in posts:
@@ -3017,18 +3095,32 @@ def _blog_cards(posts):
     <p>{escape(p.get('excerpt', ''))}</p>
     <div class="blog-card-meta"><span>{escape(p.get('username', '成员'))}</span>
     <span>{_rel_time(p.get('created'))} · {p.get('views', 0)} 次阅读</span></div>
+    <div class="blog-card-stats">
+      <span>♥ {p.get('like_count', 0)}</span>
+      <span>💬 {p.get('comment_count', 0)}</span>
+      <span>★ {p.get('favorite_count', 0)}</span>
+    </div>
   </div></a>""")
     return "".join(cards)
 
 
-def blog_page(cfg: dict, user: dict, posts, author_uid=None) -> str:
-    intro = ("TA 的博客文章" if author_uid else "Markdown 长文 · 封面 · 文件附件")
+def blog_page(cfg: dict, user: dict, posts, author_uid=None, only_fav=False) -> str:
+    if only_fav:
+        intro = "我收藏的文章"
+    else:
+        intro = ("TA 的博客文章" if author_uid else "Markdown 长文 · 封面 · 文件附件")
     editor_btn = '<a class="btn" href="/blog/new">写文章</a>' if user else \
         '<a class="btn" href="/login?next=/blog/new">登录后写文章</a>'
-    grid = _blog_cards(posts) if posts else '<div class="panel muted">还没有文章，来写第一篇吧。</div>'
+    tabs = ""
+    if user and not author_uid:
+        tabs = (f'<div class="blog-tabs">'
+                f'<a class="{"on" if not only_fav else ""}" href="/blog">全部</a>'
+                f'<a class="{"on" if only_fav else ""}" href="/blog?fav=1">我的收藏</a></div>')
+    empty = "还没有收藏的文章。" if only_fav else "还没有文章，来写第一篇吧。"
+    grid = _blog_cards(posts) if posts else f'<div class="panel muted">{empty}</div>'
     body = f"""<main class="wrap">
   <section class="blog-hero">
-    <div><div class="sec-kicker">BLOG</div><h1>博客</h1><p>{intro}</p></div>
+    <div><div class="sec-kicker">BLOG</div><h1>{'我的收藏' if only_fav else '博客'}</h1><p>{intro}</p>{tabs}</div>
     <div>{editor_btn}</div>
   </section>
   <div class="blog-grid">{grid}</div>
@@ -3091,6 +3183,37 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
                      f'data-id="{post.get("id")}">分享到动态</button>' if user else ""))
     author_link = (f'<a href="/user/{post.get("uid")}">{_avatar(author, 26)}<span>{escape(post.get("username", ""))}</span></a>'
                    if post.get("uid") is not None else f'<span>{escape(post.get("username", ""))}</span>')
+    liked = bool(post.get("liked"))
+    favorited = bool(post.get("favorited"))
+    like_count = int(post.get("like_count") or 0)
+    fav_count = int(post.get("favorite_count") or 0)
+    comments = post.get("comments") or []
+    can_mod = bool(user and (user.get("is_admin") or post.get("uid") == user.get("id")))
+
+    comment_rows = ""
+    for c in comments:
+        del_c = ""
+        if user and (user.get("is_admin") or c.get("mine") or can_mod):
+            del_c = (f'<button class="linklike" type="button" data-cdel="{c.get("id")}" '
+                     f'data-pid="{post.get("id")}">删除</button>')
+        comment_rows += f"""<div class="blog-comment" data-cid="{c.get('id')}">
+  <div class="blog-comment-head"><b>{escape(c.get('username') or '成员')}</b>
+    <span class="small muted">{_rel_time(c.get('created'))}</span>{del_c}</div>
+  <div class="article blog-comment-body">{C.render_markdown(c.get('md', ''))}</div>
+</div>"""
+    if not comment_rows:
+        comment_rows = '<p class="small muted">还没有评论，来说两句吧。</p>'
+    if user:
+        comment_form = f"""<div class="panel blog-comment-form">
+  <textarea id="blogCommentInput" placeholder="写下你的评论…支持 Markdown" style="min-height:96px"></textarea>
+  <div style="display:flex;justify-content:flex-end;margin-top:10px">
+    <button class="btn" type="button" id="blogCommentSend" data-id="{post.get('id')}">发表评论</button>
+  </div>
+</div>"""
+    else:
+        comment_form = ('<div class="panel muted">'
+                        '<a href="/login?next=/blog/' + str(post.get('id')) + '">登录</a> 后可以评论、点赞和收藏。</div>')
+
     body = f"""<main class="wrap">
   <article class="blog-detail">
     {cover_html}
@@ -3100,6 +3223,13 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
       <div class="blog-detail-meta"><span class="author">{author_link}</span>
         <span class="small muted">{post.get('views', 0)} 次阅读</span>{edit_btn}{del_btn}{share_btns}</div>
     </div>
+    <div class="blog-actions">
+      <button class="act-btn{' on' if liked else ''}" type="button" id="blogLike" data-id="{post.get('id')}">
+        <span class="heart">{'♥' if liked else '♡'}</span><span id="blogLikeCount">{like_count}</span> 赞</button>
+      <button class="act-btn{' on' if favorited else ''}" type="button" id="blogFav" data-id="{post.get('id')}">
+        <span class="star">{'★' if favorited else '☆'}</span><span id="blogFavCount">{fav_count}</span> 收藏</button>
+      <a class="act-btn" href="#comments">💬 <span id="blogCommentCount">{len(comments)}</span> 评论</a>
+    </div>
     <div class="chapter-body article blog-body">{C.render_markdown(post.get('md', ''))}</div>
     {media_html}
     <div style="margin-top:24px;display:flex;gap:10px;flex-wrap:wrap">
@@ -3107,12 +3237,102 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
       {f'<a class="btn ghost" href="/user/{post.get("uid")}">查看作者主页</a>' if post.get('uid') is not None else ''}
     </div>
   </article>
-</main>{BLOG_JS}{SOCIAL_JS}"""
+
+  <section id="comments" class="blog-comments">
+    <h2 style="margin:24px 0 12px">评论</h2>
+    {comment_rows}
+    {comment_form}
+  </section>
+</main>{BLOG_JS}{SOCIAL_JS}{BLOG_DETAIL_JS}"""
     return layout(post.get("title", "文章"), body, cfg, user, "blog")
 
 
-OPS_JS = r"""<script>
+MC_JS = r"""<script>
 (function(){
+  var btn=document.getElementById('mcCopy');
+  if(btn) btn.onclick=function(){
+    var text=btn.dataset.addr||'';
+    if(navigator.clipboard){
+      navigator.clipboard.writeText(text).then(function(){ PortalUI.toast('地址已复制：'+text,'ok'); })
+        .catch(function(){ PortalUI.alert(text,{title:'复制地址'}); });
+    } else PortalUI.alert(text,{title:'复制地址'});
+  };
+  function refresh(){
+    fetch('/MC-Server-api/status',{headers:{'Accept':'application/json'}}).then(function(r){return r.json();})
+      .then(function(d){
+        var dot=document.getElementById('mcDot');
+        if(dot){ dot.className='dot'+(d.online?'':' off'); }
+        var s=document.getElementById('mcState');
+        if(s) s.textContent=d.online?'在线':'离线';
+        var p=document.getElementById('mcPlayers');
+        if(p) p.textContent='('+d.players_online+' / '+d.players_max+')';
+      }).catch(function(){});
+  }
+  setInterval(refresh, 20000);
+})();
+</script>"""
+
+
+def minecraft_page(cfg: dict, user: dict, st: dict) -> str:
+    online = bool(st.get("online"))
+    addr = str(st.get("address") or "25565")
+    host = cfg.get("federation", {}).get("public_url", "").strip() or ""
+    host = host.replace("https://", "").replace("http://", "").rstrip("/")
+    if host:
+        join_addr = f"{host}:{addr}"
+    else:
+        join_addr = f"服务器地址:端口 = {addr}"
+
+    favicon = st.get("favicon") or ""
+    favicon_html = (f'<img src="{escape(favicon)}" alt="" '
+                    'style="width:64px;height:64px;border-radius:12px;image-rendering:pixelated">'
+                    if favicon else
+                    '<div style="width:64px;height:64px;border-radius:12px;background:var(--bg-input);'
+                    'display:flex;align-items:center;justify-content:center;font-size:26px">⛏</div>')
+
+    sample = st.get("sample") or []
+    players_html = ("".join(
+        f'<span class="tag">{escape(p.get("name", ""))}</span>' for p in sample)
+        if sample else '<span class="small muted">当前没有玩家在线</span>')
+
+    mods = st.get("mod_names") or []
+    mods_html = "".join(f'<span class="tag">{escape(m)}</span>' for m in mods[:60])
+
+    body = f"""<main class="wrap">
+  <div class="panel" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+    {favicon_html}
+    <div style="flex:1;min-width:220px">
+      <div class="sec-kicker">MINECRAFT · FORGE 1.20.1</div>
+      <h1 style="margin:6px 0 4px">{escape(st.get("motd") or "Minecraft 服务器")}</h1>
+      <div class="small muted">服务器状态 <span id="mcDot" class="dot{"" if online else " off"}"></span>
+        <b id="mcState">{'在线' if online else '离线'}</b>
+        <span id="mcPlayers">({st.get('players_online', 0)} / {st.get('players_max', 0)})</span>
+        · 版本 {escape(st.get('version') or '未知')} · 模组 {st.get('mods', 0)} 个</div>
+    </div>
+    <div style="text-align:right">
+      <div class="small muted">加入地址</div>
+      <div style="font-family:ui-monospace,Menlo,monospace;font-size:13px">{escape(join_addr)}</div>
+      <button class="btn ghost sm" type="button" id="mcCopy" data-addr="{escape(join_addr)}"
+        style="margin-top:8px">复制地址</button>
+      <div class="small muted" style="margin-top:6px">端口 {escape(addr)} 需在服务器侧开通 TCP 隧道后才能从外网加入</div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0">在线玩家</h2>
+    {players_html}
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0">模组列表（{st.get('mods', 0)}）</h2>
+    <p class="small muted" style="margin-top:0">这是 Forge 1.20.1 整合服，客户端需要安装同样的模组才能进入。</p>
+    <div class="tags">{mods_html}</div>
+  </div>
+</main>{MC_JS}"""
+    return layout("MC 服务器", body, cfg, user, "mc")
+
+
+OPS_JS = r"""<script>(function(){
   var form=document.getElementById('opsRequestForm');
   if(form) form.onsubmit=async function(e){
     e.preventDefault();

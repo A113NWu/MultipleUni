@@ -22,7 +22,7 @@ _lock = threading.Lock()
 
 
 def _default():
-    return {"next_id": 1, "posts": []}
+    return {"next_id": 1, "next_comment": 1, "posts": []}
 
 
 def _load():
@@ -36,6 +36,7 @@ def _load():
         return _default()
     d.setdefault("posts", [])
     d.setdefault("next_id", 1)
+    d.setdefault("next_comment", 1)
     return d
 
 
@@ -167,7 +168,7 @@ def update_post(pid, uid, title=None, md=None, cover=None, media=None, admin=Fal
         return True
 
 
-def get_post(pid, count_view=False):
+def get_post(pid, count_view=False, viewer=None):
     with _lock:
         d = _load()
         target = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
@@ -178,7 +179,10 @@ def get_post(pid, count_view=False):
             target["views"] = int(target.get("views") or 0) + 1
             rec["views"] = target["views"]
             _save(d)
-        return rec
+        out = _card(rec, detail=True, viewer=viewer)
+        out["views"] = rec.get("views", 0)
+        out["updated"] = rec.get("updated", 0)
+        return out
 
 
 def delete_post(pid, uid=None, admin=False):
@@ -201,26 +205,55 @@ def delete_by_user(uid):
         _save(d)
 
 
-def _card(p, detail=False):
+def _card(p, detail=False, viewer=None):
+    likes = p.get("likes") or []
+    comments = p.get("comments") or []
+    favs = p.get("favorites") or []
     return {
         "id": p.get("id"), "uid": p.get("uid"), "username": p.get("username", ""),
         "title": p.get("title", ""), "cover": p.get("cover", ""),
         "created": p.get("created", 0), "updated": p.get("updated", 0),
         "views": int(p.get("views") or 0),
+        "like_count": len(likes),
+        "comment_count": len(comments),
+        "favorite_count": len(favs),
+        "liked": bool(viewer and viewer in likes),
+        "favorited": bool(viewer and viewer in favs),
         "excerpt": _excerpt(p.get("md")),
         "media": p.get("media", []) if detail else [],
         "md": p.get("md", "") if detail else "",
+        "comments": [_comment_view(c, viewer) for c in comments] if detail else [],
     }
 
 
-def list_posts(limit=60, author_uid=None):
+def _comment_view(c, viewer=None):
+    return {
+        "id": c.get("id"), "uid": c.get("uid"),
+        "username": c.get("username", ""), "md": c.get("md", ""),
+        "created": c.get("created", 0),
+        "mine": bool(viewer and c.get("uid") is not None
+                     and viewer == f"u{c.get('uid')}"),
+    }
+
+
+def list_posts(limit=60, author_uid=None, viewer=None):
     with _lock:
         d = _load()
         posts = [dict(p) for p in d["posts"]]
     if author_uid is not None:
         posts = [p for p in posts if p.get("uid") == author_uid]
     posts.sort(key=lambda p: -int(p.get("created") or 0))
-    return [_card(p) for p in posts[:limit]]
+    return [_card(p, viewer=viewer) for p in posts[:limit]]
+
+
+def favorites_of(voter, limit=60):
+    if not voter:
+        return []
+    with _lock:
+        d = _load()
+        posts = [dict(p) for p in d["posts"] if voter in (p.get("favorites") or [])]
+    posts.sort(key=lambda p: -int(p.get("created") or 0))
+    return [_card(p, viewer=voter) for p in posts[:limit]]
 
 
 def all_posts_simple(limit=200):
@@ -238,3 +271,91 @@ def counts(uid):
     with _lock:
         d = _load()
     return sum(1 for p in d["posts"] if p.get("uid") == uid)
+
+
+# ---------------- 互动：点赞 / 收藏 / 评论 ----------------
+
+def post_brief(pid):
+    """取文章作者与标题，用于通知。"""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return None
+    with _lock:
+        d = _load()
+        for p in d["posts"]:
+            if p.get("id") == pid:
+                return {"uid": p.get("uid"), "title": p.get("title", "")}
+    return None
+
+
+def toggle_like(pid, voter):
+    if not voter:
+        return None
+    with _lock:
+        d = _load()
+        post = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
+        if not post:
+            return None
+        likes = post.setdefault("likes", [])
+        if voter in likes:
+            likes.remove(voter)
+            liked = False
+        else:
+            likes.append(voter)
+            liked = True
+        _save(d)
+        return {"liked": liked, "count": len(likes)}
+
+
+def toggle_favorite(pid, voter):
+    if not voter:
+        return None
+    with _lock:
+        d = _load()
+        post = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
+        if not post:
+            return None
+        favs = post.setdefault("favorites", [])
+        if voter in favs:
+            favs.remove(voter)
+            favorited = False
+        else:
+            favs.append(voter)
+            favorited = True
+        _save(d)
+        return {"favorited": favorited, "count": len(favs)}
+
+
+def add_comment(pid, uid, username, md):
+    md = str(md or "").strip()[:2000]
+    if not md:
+        raise ValueError("评论不能为空")
+    with _lock:
+        d = _load()
+        post = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
+        if not post:
+            return None
+        cid = int(d.get("next_comment", 1))
+        d["next_comment"] = cid + 1
+        rec = {"id": cid, "uid": uid, "username": username,
+               "md": md, "created": int(time.time())}
+        post.setdefault("comments", []).append(rec)
+        _save(d)
+        return rec
+
+
+def delete_comment(pid, cid, uid=None, admin=False):
+    with _lock:
+        d = _load()
+        post = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
+        if not post:
+            return False
+        target = next((c for c in post.get("comments", []) if c.get("id") == int(cid)), None)
+        if not target:
+            return False
+        if not admin and target.get("uid") != uid and post.get("uid") != uid:
+            return False
+        post["comments"] = [c for c in post.get("comments", []) if c.get("id") != int(cid)]
+        _save(d)
+    return True

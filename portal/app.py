@@ -29,6 +29,7 @@ import chatroom as R  # noqa: E402
 import cloud as CL  # noqa: E402
 import dm as DM  # noqa: E402
 import federation as FED  # noqa: E402
+import minecraft as MC  # noqa: E402
 import contest as K  # noqa: E402
 import mailer as M  # noqa: E402
 import notify as NT  # noqa: E402
@@ -889,7 +890,13 @@ class Handler(BaseHTTPRequestHandler):
                 author = int(q.get("author", ["0"])[0] or 0)
             except ValueError:
                 author = 0
-            return self._json(200, {"posts": B.list_posts(limit=80, author_uid=author or None)})
+            viewer = f"u{user['id']}" if user else None
+            return self._json(200, {"posts": B.list_posts(limit=80, author_uid=author or None,
+                                                          viewer=viewer)})
+        if path == "/blog-api/favorites":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            return self._json(200, {"posts": B.favorites_of(f"u{user['id']}")})
         if path == "/blog-api/get":
             if not self._blog_ok(cfg, user):
                 return self._json(401, {"error": "auth"})
@@ -897,10 +904,17 @@ class Handler(BaseHTTPRequestHandler):
                 pid = int(parse_qs(parsed.query).get("id", ["0"])[0] or 0)
             except ValueError:
                 pid = 0
-            post = B.get_post(pid, count_view=True)
+            viewer = f"u{user['id']}" if user else None
+            post = B.get_post(pid, count_view=True, viewer=viewer)
             if not post:
                 return self._json(404, {"error": "文章不存在"})
             return self._json(200, {"post": post})
+
+        # Minecraft 服务器状态页
+        if path in ("/MC-Server", "/MC-Server/"):
+            return self._send(200, ui.minecraft_page(cfg, user, MC.status()))
+        if path == "/MC-Server-api/status":
+            return self._json(200, MC.status())
 
         # 博客
         if path in ("/blog", "/blog/"):
@@ -911,9 +925,15 @@ class Handler(BaseHTTPRequestHandler):
                 author = int(q.get("author", ["0"])[0] or 0)
             except ValueError:
                 author = 0
-            posts = B.list_posts(limit=80, author_uid=author or None)
+            viewer = f"u{user['id']}" if user else None
+            only_fav = q.get("fav", ["0"])[0] in ("1", "true", "on")
+            if only_fav and viewer:
+                posts = B.favorites_of(viewer)
+            else:
+                posts = B.list_posts(limit=80, author_uid=author or None, viewer=viewer)
             return self._send(200, ui.blog_page(cfg, user, posts,
-                                                 author_uid=author or None))
+                                                 author_uid=author or None,
+                                                 only_fav=only_fav and bool(viewer)))
         if path == "/blog/new":
             if not user:
                 return self._redirect("/login?next=/blog/new")
@@ -940,7 +960,8 @@ class Handler(BaseHTTPRequestHandler):
                 pid = int(path[len("/blog/"):].strip("/"))
             except ValueError:
                 pid = -1
-            post = B.get_post(pid, count_view=True)
+            post = B.get_post(pid, count_view=True,
+                              viewer=f"u{user['id']}" if user else None)
             if not post:
                 return self._send(404, "文章不存在", "text/plain; charset=utf-8")
             if not self._blog_ok(cfg, user):
@@ -1791,6 +1812,58 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     ok = B.delete_post(int(data.get("id")), uid=user.get("id"),
                                        admin=bool(user.get("is_admin")))
+                except (TypeError, ValueError):
+                    ok = False
+                return self._json(200 if ok else 403, {"ok": ok})
+            if path == "/blog-api/like":
+                try:
+                    res = B.toggle_like(int(data.get("id")), "u%d" % user["id"])
+                except (TypeError, ValueError):
+                    res = None
+                if res is None:
+                    return self._json(404, {"error": "文章不存在"})
+                if res.get("liked"):
+                    brief = B.post_brief(data.get("id")) or {}
+                    if brief.get("uid") and brief["uid"] != user.get("id"):
+                        NT.add(brief["uid"], "like",
+                               f"{user.get('username','成员')} 赞了你的文章：{brief.get('title','')}",
+                               f"/blog/{data.get('id')}",
+                               user.get("username", ""))
+                return self._json(200, res)
+            if path == "/blog-api/favorite":
+                try:
+                    res = B.toggle_favorite(int(data.get("id")), "u%d" % user["id"])
+                except (TypeError, ValueError):
+                    res = None
+                if res is None:
+                    return self._json(404, {"error": "文章不存在"})
+                return self._json(200, res)
+            if path == "/blog-api/comment":
+                try:
+                    pid_val = int(data.get("id"))
+                except (TypeError, ValueError):
+                    return self._json(400, {"error": "文章无效"})
+                try:
+                    rec = B.add_comment(pid_val, user.get("id"),
+                                        user.get("username", "成员"),
+                                        data.get("md", ""))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                if not rec:
+                    return self._json(404, {"error": "文章不存在"})
+                brief = B.post_brief(pid_val) or {}
+                if brief.get("uid") and brief["uid"] != user.get("id"):
+                    snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
+                    NT.add(brief["uid"], "comment",
+                           f"{user.get('username','成员')} 评论了你的文章：{snippet}",
+                           f"/blog/{pid_val}", user.get("username", ""))
+                return self._json(200, {"ok": True, "id": rec["id"],
+                                        "comment": B._comment_view(rec, f"u{user['id']}")})
+            if path == "/blog-api/comment-delete":
+                try:
+                    ok = B.delete_comment(int(data.get("id")), int(data.get("cid")),
+                                          uid=user.get("id"),
+                                          admin=bool(user.get("is_admin")))
                 except (TypeError, ValueError):
                     ok = False
                 return self._json(200 if ok else 403, {"ok": ok})
