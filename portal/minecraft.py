@@ -107,6 +107,18 @@ def mods_list():
     return [n[:-4] for n in names]
 
 
+def lan_ip():
+    """取本机局域网 IP（用于同一网络内直连）。"""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("223.5.5.5", 80))
+        return sock.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        sock.close()
+
+
 def status():
     """聚合状态；10 秒内复用缓存。"""
     now = time.time()
@@ -128,6 +140,7 @@ def status():
         data = {
             "online": True,
             "address": f"{port}",
+            "lan": f"{lan_ip()}:{port}",
             "version": ((raw.get("version") or {}).get("name") or ""),
             "protocol": ((raw.get("version") or {}).get("protocol") or 0),
             "motd": _clean_motd(raw.get("description")),
@@ -142,6 +155,7 @@ def status():
         data = {
             "online": False,
             "address": f"{port}",
+            "lan": f"{lan_ip()}:{port}",
             "version": "",
             "protocol": 0,
             "motd": props.get("motd", ""),

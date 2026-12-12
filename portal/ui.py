@@ -3249,14 +3249,15 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
 
 MC_JS = r"""<script>
 (function(){
-  var btn=document.getElementById('mcCopy');
-  if(btn) btn.onclick=function(){
-    var text=btn.dataset.addr||'';
-    if(navigator.clipboard){
-      navigator.clipboard.writeText(text).then(function(){ PortalUI.toast('地址已复制：'+text,'ok'); })
-        .catch(function(){ PortalUI.alert(text,{title:'复制地址'}); });
-    } else PortalUI.alert(text,{title:'复制地址'});
-  };
+  document.querySelectorAll('[data-copyaddr]').forEach(function(btn){
+    btn.onclick=function(){
+      var text=btn.dataset.copyaddr||'';
+      if(navigator.clipboard){
+        navigator.clipboard.writeText(text).then(function(){ PortalUI.toast('已复制：'+text,'ok'); })
+          .catch(function(){ PortalUI.alert(text,{title:'复制地址'}); });
+      } else PortalUI.alert(text,{title:'复制地址'});
+    };
+  });
   function refresh(){
     fetch('/MC-Server-api/status',{headers:{'Accept':'application/json'}}).then(function(r){return r.json();})
       .then(function(d){
@@ -3276,12 +3277,10 @@ MC_JS = r"""<script>
 def minecraft_page(cfg: dict, user: dict, st: dict) -> str:
     online = bool(st.get("online"))
     addr = str(st.get("address") or "25565")
+    lan_addr = str(st.get("lan") or f"127.0.0.1:{addr}")
     host = cfg.get("federation", {}).get("public_url", "").strip() or ""
     host = host.replace("https://", "").replace("http://", "").rstrip("/")
-    if host:
-        join_addr = f"{host}:{addr}"
-    else:
-        join_addr = f"服务器地址:端口 = {addr}"
+    ext_addr = f"{host}:{addr}" if host else ""
 
     favicon = st.get("favicon") or ""
     favicon_html = (f'<img src="{escape(favicon)}" alt="" '
@@ -3298,6 +3297,22 @@ def minecraft_page(cfg: dict, user: dict, st: dict) -> str:
     mods = st.get("mod_names") or []
     mods_html = "".join(f'<span class="tag">{escape(m)}</span>' for m in mods[:60])
 
+    def addr_box(label, value, hint=""):
+        return f"""<div style="margin-top:10px">
+      <div class="small muted">{escape(label)}</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">
+        <code style="font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--bg-input);
+          padding:6px 10px;border-radius:8px">{escape(value)}</code>
+        <button class="btn ghost sm" type="button" data-copyaddr="{escape(value)}">复制</button>
+      </div>
+      {f'<div class="small muted" style="margin-top:4px">{escape(hint)}</div>' if hint else ''}
+    </div>"""
+
+    ext_html = (addr_box("外网地址（需服务器侧 TCP 隧道已开启）", ext_addr)
+                if ext_addr else
+                '<div class="small muted" style="margin-top:10px">外网地址尚未配置，'
+                '当前只能在同一局域网内直连。</div>')
+
     body = f"""<main class="wrap">
   <div class="panel" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
     {favicon_html}
@@ -3309,13 +3324,23 @@ def minecraft_page(cfg: dict, user: dict, st: dict) -> str:
         <span id="mcPlayers">({st.get('players_online', 0)} / {st.get('players_max', 0)})</span>
         · 版本 {escape(st.get('version') or '未知')} · 模组 {st.get('mods', 0)} 个</div>
     </div>
-    <div style="text-align:right">
-      <div class="small muted">加入地址</div>
-      <div style="font-family:ui-monospace,Menlo,monospace;font-size:13px">{escape(join_addr)}</div>
-      <button class="btn ghost sm" type="button" id="mcCopy" data-addr="{escape(join_addr)}"
-        style="margin-top:8px">复制地址</button>
-      <div class="small muted" style="margin-top:6px">端口 {escape(addr)} 需在服务器侧开通 TCP 隧道后才能从外网加入</div>
-    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0">加入地址</h2>
+    <p class="small muted" style="margin-top:0">Minecraft 客户端只认「主机:端口」，不能直接用网页地址进服。
+      下面的地址复制后填到游戏里的「多人游戏 → 添加服务器」即可。</p>
+    {addr_box("局域网直连（同一 WiFi 下可用）", lan_addr)}
+    {ext_html}
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0">怎么加入</h2>
+    <ol class="small" style="line-height:1.9;margin:0;padding-left:18px">
+      <li>安装 <b>Forge 1.20.1</b> 并导入与本服相同的模组（见下方列表，缺模组会被拒绝进入）</li>
+      <li>启动游戏 → 多人游戏 → 添加服务器</li>
+      <li>服务器地址填上面复制到的「主机:端口」，然后双击进入</li>
+    </ol>
   </div>
 
   <div class="panel" style="margin-top:16px">
