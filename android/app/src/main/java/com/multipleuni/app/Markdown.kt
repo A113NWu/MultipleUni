@@ -34,8 +34,11 @@ private data class MdBlock(
     val size: TextUnit,
     val weight: FontWeight = FontWeight.Normal,
     val code: Boolean = false,
-    val muted: Boolean = false
+    val muted: Boolean = false,
+    val image: String? = null
 )
+
+private val IMAGE_RE = Regex("""!\[([^\]]*)]\(([^)\s]+)\)""")
 
 private val INLINE_RE = Regex(
     """!\[[^\]]*]\([^)\s]+\)""" + "|" +
@@ -109,7 +112,16 @@ private fun parseMarkdown(source: String): List<MdBlock> {
 
     fun flushParagraph() {
         if (paragraph.isNotEmpty()) {
-            blocks.add(MdBlock(inline(paragraph.toString()), 14.sp))
+            val raw = paragraph.toString()
+            var last = 0
+            for (match in IMAGE_RE.findAll(raw)) {
+                val before = raw.substring(last, match.range.first).trim()
+                if (before.isNotEmpty()) blocks.add(MdBlock(inline(before), 14.sp))
+                blocks.add(MdBlock(AnnotatedString(""), 14.sp, image = match.groupValues[2]))
+                last = match.range.last + 1
+            }
+            val rest = raw.substring(last).trim()
+            if (rest.isNotEmpty()) blocks.add(MdBlock(inline(rest), 14.sp))
             paragraph.clear()
         }
     }
@@ -178,13 +190,17 @@ fun MarkdownText(
     md: String,
     modifier: Modifier = Modifier,
     color: Color = TextMain,
-    baseSize: TextUnit = 14.sp
+    baseSize: TextUnit = 14.sp,
+    baseUrl: String = ""
 ) {
     val blocks = remember(md) { parseMarkdown(md) }
     val uriHandler = LocalUriHandler.current
     Column(modifier) {
         blocks.forEach { block ->
-            if (block.code) {
+            val image = block.image
+            if (image != null) {
+                RemoteImage(image, baseUrl = baseUrl)
+            } else if (block.code) {
                 Text(
                     block.text.text.trimEnd(),
                     color = Color(0xFFB9C0D4),

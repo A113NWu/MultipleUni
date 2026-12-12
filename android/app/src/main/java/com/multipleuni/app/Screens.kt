@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -52,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -121,6 +124,11 @@ fun MainScreen(
         }
     }
 
+    val profile = me.optJSONObject("user") ?: me
+    val username = profile.optString("name").ifBlank { profile.optString("username") }
+        .ifBlank { "成员" }
+    val avatar = profile.optString("avatar")
+
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -131,8 +139,20 @@ fun MainScreen(
                 Text(shortServer(api.baseUrl), color = TextMuted, fontSize = 11.sp)
             }
             Box {
-                TextButton(onClick = { tab = TAB_INBOX }) {
-                    Text("🔔", fontSize = 19.sp)
+                Box(
+                    Modifier.size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(InputBg)
+                        .border(1.dp, Border, RoundedCornerShape(10.dp))
+                        .clickable { tab = TAB_INBOX },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_bell),
+                        contentDescription = "消息中心",
+                        tint = TextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 if (unread > 0) {
                     Box(
@@ -149,7 +169,7 @@ fun MainScreen(
                     }
                 }
             }
-            Spacer(Modifier.width(2.dp))
+            Spacer(Modifier.width(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -158,18 +178,10 @@ fun MainScreen(
                     .clickable { tab = 5 }
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                Box(
-                    Modifier.size(26.dp).clip(RoundedCornerShape(13.dp)).background(Accent),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        (me.optString("username", "?").firstOrNull() ?: '?').toString(),
-                        color = Color(0xFF141420), fontSize = 12.sp, fontWeight = FontWeight.Bold
-                    )
-                }
+                RemoteAvatar(avatar, 26.dp, api.baseUrl, username)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    me.optString("username", "成员"), color = TextMain, fontSize = 12.sp,
+                    username, color = TextMain, fontSize = 12.sp,
                     fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -279,7 +291,7 @@ fun InboxScreen(api: ApiClient, onRead: () -> Unit) {
 
 @Composable
 fun FederationScreen(api: ApiClient, me: JSONObject, onOpenChat: () -> Unit) {
-    val isAdmin = me.optBoolean("is_admin")
+    val isAdmin = (me.optJSONObject("user") ?: me).optBoolean("is_admin")
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
 
@@ -948,14 +960,24 @@ fun ProfileScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
-        Text(
-            user?.optString("name") ?: "成员",
-            color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold
-        )
-        Text(
-            if (user?.optBoolean("is_admin") == true) "管理员" else "成员",
-            color = Accent, fontSize = 12.sp
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RemoteAvatar(
+                user?.optString("avatar") ?: "",
+                46.dp, api.baseUrl,
+                user?.optString("name") ?: "成员"
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    user?.optString("name") ?: "成员",
+                    color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (user?.optBoolean("is_admin") == true) "管理员" else "成员",
+                    color = Accent, fontSize = 12.sp
+                )
+            }
+        }
         if (!user?.optString("signature").isNullOrBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(user?.optString("signature") ?: "", color = TextMuted, fontSize = 13.sp)
@@ -1140,7 +1162,7 @@ fun SocialScreen(api: ApiClient) {
                     val body = post.optString("md")
                     if (body.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        MarkdownText(body, baseSize = 14.sp)
+                        MarkdownText(body, baseSize = 14.sp, baseUrl = api.baseUrl)
                     }
                     Spacer(Modifier.height(6.dp))
                     TextButton(onClick = { like(post) }) {
@@ -1280,7 +1302,7 @@ fun BlogScreen(api: ApiClient) {
                         color = TextMuted, fontSize = 11.sp
                     )
                     Spacer(Modifier.height(12.dp))
-                    MarkdownText(p.optString("md"), baseSize = 14.sp)
+                    MarkdownText(p.optString("md"), baseSize = 14.sp, baseUrl = api.baseUrl)
                 }
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
