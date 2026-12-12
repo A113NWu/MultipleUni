@@ -1,0 +1,16 @@
+[Unit]
+Description=Homeserver Minecraft (Forge 1.20.1)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/allenwu/homeserver/Minecraft
+ExecStart=/home/allenwu/homeserver/Minecraft/run.sh nogui
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=90
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=default.target
