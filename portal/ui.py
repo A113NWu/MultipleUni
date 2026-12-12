@@ -116,6 +116,8 @@ textarea{min-height:160px;resize:vertical;line-height:1.6}
 .article pre code{border:0;background:none;padding:0}
 .article blockquote{border-left:3px solid var(--accent-deep);margin:14px 0;padding:4px 14px;color:var(--muted)}
 .article a{border-bottom:1px solid rgba(169,180,255,.35)}
+.article img{max-width:100%;height:auto;border-radius:10px;margin:12px 0}
+.article del{text-decoration:line-through;opacity:.72}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px;border-bottom:1px solid var(--border);padding-bottom:12px}
 .tabs button{background:none;border:1px solid transparent;color:var(--muted);padding:8px 14px;border-radius:9px;cursor:pointer;font-size:13px}
 .tabs button.on{background:var(--bg-hover);color:var(--text);border-color:var(--border)}
@@ -518,6 +520,10 @@ CSS += r"""
 .blog-detail-head h1{font-size:clamp(26px,4vw,38px);margin:8px 0 12px;letter-spacing:-.02em;line-height:1.25}
 .blog-detail-meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .blog-body{margin-top:18px}
+.blog-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.blog-preview-panel{position:sticky;top:76px;max-height:calc(100vh - 100px);overflow:auto}
+.blog-preview-panel #blogPreview{margin-top:6px}
+@media(max-width:900px){.blog-editor{grid-template-columns:1fr}.blog-preview-panel{position:static;max-height:none}}
 .blog-cover-pick{display:flex;align-items:center;justify-content:center;gap:10px;min-height:140px;border:1px dashed var(--border-strong);border-radius:12px;margin-top:14px;color:var(--muted);font-size:13px;overflow:hidden;cursor:pointer}
 .blog-cover-pick img{width:100%;max-height:280px;object-fit:cover;display:block}
 .blog-cover-pick button{position:absolute;margin:10px;align-self:flex-start;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:8px;padding:4px 9px;font-size:11px;cursor:pointer}
@@ -2767,7 +2773,8 @@ def social_page(cfg: dict, user: dict, feed, following_count=0) -> str:
 BLOG_JS = r"""<script>
 (function(){
   function $(s,r){return (r||document).querySelector(s);}
-  var cover=null, picked=[];
+  var init=window.BLOG_INIT||{};
+  var cover=init.cover||null, picked=init.media||[];
   var coverInput=document.getElementById('blogCoverFile');
   var attachInput=document.getElementById('blogAttachFile');
   var coverBox=document.getElementById('blogCoverBox');
@@ -2818,12 +2825,16 @@ BLOG_JS = r"""<script>
     var md=$('#blogMd').value.trim();
     if(!title){ PortalUI.toast('请填写标题','err'); return; }
     if(!md && !picked.length){ PortalUI.toast('正文不能为空','err'); return; }
-    go.disabled=true; go.textContent='发布中…';
+    var label=go.dataset.label||go.textContent;
+    go.disabled=true; go.textContent='保存中…';
+    var payload={title:title,md:md,cover:cover?cover.url:'',media:picked};
+    if(init.id) payload.id=parseInt(init.id,10);
     var r=await fetch('/blog-api/save',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({title:title,md:md,cover:cover?cover.url:'',media:picked})});
+      body:JSON.stringify(payload)});
     if(r.ok){ var d=await r.json(); location.href='/blog/'+d.id; return; }
-    go.disabled=false; go.textContent='发布文章';
-    PortalUI.toast('发布失败','err');
+    go.disabled=false; go.textContent=label;
+    var err={}; try{ err=await r.json(); }catch(e){}
+    PortalUI.toast(err.error||'保存失败','err');
   };
   var del=document.getElementById('blogDelete');
   if(del) del.onclick=async function(){
@@ -2832,6 +2843,45 @@ BLOG_JS = r"""<script>
       body:JSON.stringify({id:parseInt(del.dataset.id)})});
     if(r.ok){ location.href='/blog'; } else PortalUI.toast('删除失败','err');
   };
+  var share=document.getElementById('blogShare');
+  if(share) share.onclick=async function(){
+    var url=location.href;
+    if(navigator.share){
+      try{ await navigator.share({title:document.title,url:url}); return; }catch(e){}
+    }
+    try{ await navigator.clipboard.writeText(url); PortalUI.toast('链接已复制','ok'); }
+    catch(e){ PortalUI.alert(url,{title:'复制链接'}); }
+  };
+  var sharePost=document.getElementById('blogSharePost');
+  if(sharePost) sharePost.onclick=async function(){
+    sharePost.disabled=true;
+    var r=await fetch('/blog-api/share',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id:parseInt(sharePost.dataset.id)})});
+    sharePost.disabled=false;
+    var d={}; try{ d=await r.json(); }catch(e){}
+    if(r.ok) PortalUI.toast('已分享到动态','ok');
+    else PortalUI.toast(d.error||'分享失败','err');
+  };
+  var pv=document.getElementById('blogPreview'), mdEl=document.getElementById('blogMd');
+  if(pv&&mdEl){
+    var timer=null;
+    var renderPreview=function(){
+      var md=mdEl.value;
+      fetch('/blog-api/preview',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({md:md})}).then(function(r){ return r.json(); }).then(function(d){
+        if(d && typeof d.html==='string'){
+          pv.innerHTML=d.html || '<p class="muted small">输入正文后这里会实时显示渲染效果。</p>';
+        }
+      }).catch(function(){});
+    };
+    var pvTitle=document.getElementById('blogPreviewTitle');
+    var titleEl=document.getElementById('blogTitle');
+    if(pvTitle&&titleEl) titleEl.addEventListener('input',function(){
+      pvTitle.textContent=titleEl.value.trim()||'标题预览';
+    });
+    mdEl.addEventListener('input',function(){ clearTimeout(timer); timer=setTimeout(renderPreview,350); });
+    renderPreview();
+  }
   renderCover(); renderAttach();
 })();
 </script>"""
@@ -2869,25 +2919,43 @@ def blog_page(cfg: dict, user: dict, posts, author_uid=None) -> str:
     return layout("博客", body, cfg, user, "blog")
 
 
-def blog_editor_page(cfg: dict, user: dict) -> str:
+def blog_editor_page(cfg: dict, user: dict, post: dict = None) -> str:
+    post = post or {}
+    editing = bool(post.get("id"))
+    init = {
+        "id": post.get("id") or 0,
+        "cover": ({"url": post.get("cover"), "name": "封面"} if post.get("cover") else None),
+        "media": post.get("media") or [],
+    }
+    init_json = json.dumps(init, ensure_ascii=False).replace("</", "<\\/")
+    heading = "编辑文章" if editing else "写文章"
+    kicker = "EDIT ARTICLE" if editing else "NEW ARTICLE"
+    btn_label = "保存修改" if editing else "发布文章"
     body = f"""<main class="wrap">
-  <section class="hero" style="padding-bottom:14px"><div class="sec-kicker">NEW ARTICLE</div>
-  <h1>写文章</h1><p>支持 Markdown、封面、图片与文件附件；链接会自动渲染。</p></section>
-  <div class="panel">
-    <label class="field">标题<input id="blogTitle" maxlength="80" placeholder="给文章起个标题"></label>
-    <div class="blog-cover-pick" id="blogCoverBox"></div>
-    <input type="file" id="blogCoverFile" accept="image/*" hidden>
-    <label class="field">正文（Markdown）<textarea id="blogMd" style="min-height:420px" placeholder="开始写正文…支持 # 标题、**加粗**、[链接](https://…)、![图片](https://…)"></textarea></label>
-    <div class="attach-list" id="blogAttachList"></div>
-    <div class="composer-tools">
-      <button class="chip-pick" type="button" onclick="document.getElementById('blogCoverFile').click()">🖼 封面</button>
-      <button class="chip-pick" type="button" onclick="document.getElementById('blogAttachFile').click()">📎 附件</button>
-      <input type="file" id="blogAttachFile" multiple hidden>
-      <button class="btn" type="button" id="blogGo">发布文章</button>
+  <section class="hero" style="padding-bottom:14px"><div class="sec-kicker">{kicker}</div>
+  <h1>{heading}</h1><p>支持 Markdown、封面、图片与文件附件；右侧实时预览。</p></section>
+  <div class="blog-editor">
+    <div class="panel">
+      <label class="field">标题<input id="blogTitle" maxlength="80" placeholder="给文章起个标题" value="{escape(post.get('title', ''))}"></label>
+      <div class="blog-cover-pick" id="blogCoverBox"></div>
+      <input type="file" id="blogCoverFile" accept="image/*" hidden>
+      <label class="field">正文（Markdown）<textarea id="blogMd" style="min-height:420px" placeholder="开始写正文…支持 # 标题、**加粗**、~~删除线~~、[链接](https://…)、![图片](https://…)">{escape(post.get('md', ''))}</textarea></label>
+      <div class="attach-list" id="blogAttachList"></div>
+      <div class="composer-tools">
+        <button class="chip-pick" type="button" onclick="document.getElementById('blogCoverFile').click()">🖼 封面</button>
+        <button class="chip-pick" type="button" onclick="document.getElementById('blogAttachFile').click()">📎 附件</button>
+        <input type="file" id="blogAttachFile" multiple hidden>
+        <button class="btn" type="button" id="blogGo" data-label="{btn_label}">{btn_label}</button>
+      </div>
     </div>
+    <aside class="panel blog-preview-panel">
+      <div class="sec-kicker">PREVIEW</div>
+      <h2 id="blogPreviewTitle" style="margin:8px 0 4px">{escape(post.get('title', '')) or '标题预览'}</h2>
+      <div class="article" id="blogPreview"><p class="muted small">输入正文后这里会实时显示渲染效果。</p></div>
+    </aside>
   </div>
-</main>{BLOG_JS}"""
-    return layout("写文章", body, cfg, user, "blog")
+</main><script>window.BLOG_INIT={init_json};</script>{BLOG_JS}"""
+    return layout(heading, body, cfg, user, "blog")
 
 
 def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> str:
@@ -2899,6 +2967,11 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
     can_del = bool(user and (user.get("id") == post.get("uid") or user.get("is_admin")))
     del_btn = (f'<button class="btn danger" type="button" id="blogDelete" data-id="{post.get("id")}">删除文章</button>'
                if can_del else "")
+    edit_btn = (f'<a class="btn ghost" href="/blog/{post.get("id")}/edit">编辑文章</a>'
+                if can_del else "")
+    share_btns = ('<button class="btn ghost" type="button" id="blogShare">分享</button>'
+                  + (f'<button class="btn ghost" type="button" id="blogSharePost" '
+                     f'data-id="{post.get("id")}">分享到动态</button>' if user else ""))
     author_link = (f'<a href="/user/{post.get("uid")}">{_avatar(author, 26)}<span>{escape(post.get("username", ""))}</span></a>'
                    if post.get("uid") is not None else f'<span>{escape(post.get("username", ""))}</span>')
     body = f"""<main class="wrap">
@@ -2908,7 +2981,7 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
       <div class="sec-kicker">BLOG · {_rel_time(post.get('created'))}</div>
       <h1>{escape(post.get('title', ''))}</h1>
       <div class="blog-detail-meta"><span class="author">{author_link}</span>
-        <span class="small muted">{post.get('views', 0)} 次阅读</span>{del_btn}</div>
+        <span class="small muted">{post.get('views', 0)} 次阅读</span>{edit_btn}{del_btn}{share_btns}</div>
     </div>
     <div class="chapter-body article blog-body">{C.render_markdown(post.get('md', ''))}</div>
     {media_html}

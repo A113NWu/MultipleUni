@@ -821,6 +821,21 @@ class Handler(BaseHTTPRequestHandler):
             if not self._blog_ok(cfg, user):
                 return self._send(404, "博客未开放", "text/plain; charset=utf-8")
             return self._send(200, ui.blog_editor_page(cfg, user))
+        if path.startswith("/blog/") and path.endswith("/edit"):
+            if not user:
+                return self._redirect("/login?next=" + quote(path))
+            try:
+                pid = int(path[len("/blog/"):-len("/edit")].strip("/"))
+            except ValueError:
+                pid = -1
+            post = B.get_post(pid)
+            if not post:
+                return self._send(404, "文章不存在", "text/plain; charset=utf-8")
+            if not (user.get("is_admin") or post.get("uid") == user.get("id")):
+                return self._send(403, "无权编辑这篇文章", "text/plain; charset=utf-8")
+            if not self._blog_ok(cfg, user):
+                return self._send(404, "博客未开放", "text/plain; charset=utf-8")
+            return self._send(200, ui.blog_editor_page(cfg, user, post))
         if path.startswith("/blog/"):
             try:
                 pid = int(path[len("/blog/"):].strip("/"))
@@ -1602,14 +1617,46 @@ class Handler(BaseHTTPRequestHandler):
             if not user:
                 return self._json(401, {"error": "请先登录"})
             data = _json_body(self)
+            if path == "/blog-api/preview":
+                return self._json(200, {"html": C.render_markdown(str(data.get("md") or ""))})
             if path == "/blog-api/save":
+                title = str(data.get("title") or "").strip()
+                if not title:
+                    return self._json(400, {"error": "请填写文章标题"})
+                if data.get("id"):
+                    try:
+                        pid = int(data.get("id"))
+                    except (TypeError, ValueError):
+                        return self._json(400, {"error": "文章无效"})
+                    ok = B.update_post(pid, user.get("id"), title=title,
+                                       md=data.get("md", ""), cover=data.get("cover", ""),
+                                       media=data.get("media"),
+                                       admin=bool(user.get("is_admin")))
+                    if not ok:
+                        return self._json(403, {"error": "无权修改这篇文章"})
+                    return self._json(200, {"ok": True, "id": pid})
                 try:
                     pid = B.add_post(user.get("id"), user.get("username", "成员"),
-                                     data.get("title", ""), data.get("md", ""),
+                                     title, data.get("md", ""),
                                      data.get("cover", ""), data.get("media"))
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
                 return self._json(200, {"ok": True, "id": pid})
+            if path == "/blog-api/share":
+                try:
+                    pid = int(data.get("id"))
+                except (TypeError, ValueError):
+                    return self._json(400, {"error": "文章无效"})
+                post = B.get_post(pid)
+                if not post:
+                    return self._json(404, {"error": "文章不存在"})
+                title = str(post.get("title") or "无标题").replace("\n", " ")[:80]
+                md = f"分享博客：**{title}**\n\n[阅读全文](/blog/{pid})"
+                try:
+                    sid = S.add_post(user.get("id"), user.get("username", "成员"), md, [])
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, {"ok": True, "social_id": sid})
             if path == "/blog-api/delete":
                 try:
                     ok = B.delete_post(int(data.get("id")), uid=user.get("id"),
