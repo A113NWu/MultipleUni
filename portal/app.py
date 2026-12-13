@@ -29,6 +29,7 @@ import chatroom as R  # noqa: E402
 import cloud as CL  # noqa: E402
 import dm as DM  # noqa: E402
 import federation as FED  # noqa: E402
+import i18n as L  # noqa: E402
 import minecraft as MC  # noqa: E402
 import contest as K  # noqa: E402
 import mailer as M  # noqa: E402
@@ -131,6 +132,21 @@ def _json_body(handler):
 
 def _wants_json(handler):
     return "application/json" in (handler.headers.get("Content-Type") or "")
+
+
+def _apply_lang(handler, parsed):
+    """按 ?lang= 或 mu_lang Cookie 设定本次请求的界面语言。"""
+    q = parse_qs(parsed.query)
+    want = (q.get("lang", [""])[0] or "").strip().lower()
+    if want in L.SUPPORTED:
+        L.set_lang(want)
+        return
+    try:
+        ck = SimpleCookie(handler.headers.get("Cookie") or "")
+        jar = ck.get("mu_lang")
+        L.set_lang(jar.value if jar else "zh")
+    except Exception:
+        L.set_lang("zh")
 
 
 def list_music():
@@ -673,8 +689,17 @@ class Handler(BaseHTTPRequestHandler):
         user = self._current_user(cfg)
         parsed = urlsplit(self.path)
         path = parsed.path
+        _apply_lang(self, parsed)
         if path not in ("/health", "/power-api/status"):
             power.touch()
+
+        if path.startswith("/lang/"):
+            code = L.set_lang(path[len("/lang/"):].strip("/"))
+            ref = self.headers.get("Referer") or ""
+            back = urlsplit(ref).path or "/"
+            if not back.startswith("/"):
+                back = "/"
+            return self._redirect(back, cookie=f"mu_lang={code}; Path=/; Max-Age=31536000; SameSite=Lax")
 
         if path == "/health":
             return self._send(200, "ok", "text/plain; charset=utf-8")
@@ -1824,7 +1849,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(404, {"error": "文章不存在"})
                 if res.get("liked"):
                     brief = B.post_brief(data.get("id")) or {}
-                    if brief.get("uid") and brief["uid"] != user.get("id"):
+                    if brief.get("uid") is not None and brief["uid"] != user.get("id"):
                         NT.add(brief["uid"], "like",
                                f"{user.get('username','成员')} 赞了你的文章：{brief.get('title','')}",
                                f"/blog/{data.get('id')}",
@@ -1852,7 +1877,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not rec:
                     return self._json(404, {"error": "文章不存在"})
                 brief = B.post_brief(pid_val) or {}
-                if brief.get("uid") and brief["uid"] != user.get("id"):
+                if brief.get("uid") is not None and brief["uid"] != user.get("id"):
                     snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
                     NT.add(brief["uid"], "comment",
                            f"{user.get('username','成员')} 评论了你的文章：{snippet}",
@@ -1910,7 +1935,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(404, {"error": "not found"})
                 if res.get("liked"):
                     brief = S.post_brief(data.get("id")) or {}
-                    if brief.get("uid") and brief["uid"] != user.get("id"):
+                    if brief.get("uid") is not None and brief["uid"] != user.get("id"):
                         NT.add(brief["uid"], "like",
                                f"{user.get('username','成员')} 赞了你的动态：{brief.get('title','')}",
                                "/social", user.get("username", ""))
@@ -1928,7 +1953,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not rec:
                     return self._json(404, {"error": "not found"})
                 brief = S.post_brief(data.get("id")) or {}
-                if brief.get("uid") and brief["uid"] != user.get("id"):
+                if brief.get("uid") is not None and brief["uid"] != user.get("id"):
                     snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
                     NT.add(brief["uid"], "comment",
                            f"{user.get('username','成员')} 评论了你的动态：{snippet}",

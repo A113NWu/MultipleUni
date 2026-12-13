@@ -37,7 +37,7 @@ def _save(d):
 
 def add(uid, kind, text, link="", actor=""):
     """给 uid 增加一条通知；自己触发自己的操作会跳过。"""
-    if not uid:
+    if uid is None:
         return None
     with _lock:
         d = _load()
@@ -64,7 +64,7 @@ def list_for(uid, limit=50):
 
 
 def unread_count(uid):
-    if not uid:
+    if uid is None:
         return 0
     with _lock:
         d = _load()

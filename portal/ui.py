@@ -7,6 +7,7 @@ import time
 
 import config as C
 import dm as DM
+import i18n as L
 import notify as NT
 
 CSS = r"""
@@ -998,11 +999,15 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
         cls = ' class="on"' if active == key else ""
         return f'<a href="{href}"{cls}>{label}</a>'
 
+    lang_toggle = (f'<a class="theme-toggle" href="/lang/{"zh" if L.is_en() else "en"}" '
+                   f'title="{L.tx("切换到英文", "nav.lang")}">{"中" if L.is_en() else "EN"}</a>')
+
     if user:
         unread = NT.unread_count(user.get("id"))
         badge = (f'<span class="bell-badge">{unread if unread < 100 else "99+"}</span>'
                  if unread else "")
-        bell = (f'<a class="bell" href="/inbox" title="消息中心" aria-label="消息中心">'
+        bell = (f'<a class="bell" href="/inbox" title="{L.tx("消息中心", "nav.inbox")}" '
+                f'aria-label="{L.tx("消息中心", "nav.inbox")}">'
                 '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" '
                 'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
                 'stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>'
@@ -1011,44 +1016,49 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
         dm_unread = DM.unread(user.get("id"))
         dm_badge = (f'<span class="bell-badge">{dm_unread if dm_unread < 100 else "99+"}</span>'
                     if dm_unread else "")
-        dm_link = (f'<a class="bell" href="/dm" title="私信" aria-label="私信">'
+        dm_link = (f'<a class="bell" href="/dm" title="{L.tx("私信", "nav.dm")}" '
+                   f'aria-label="{L.tx("私信", "nav.dm")}">'
                    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" '
                    'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
                    'stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/>'
                    '<path d="m3 7 9 6 9-6"/></svg>'
                    f'{dm_badge}</a>')
         right = (
-            '<button class="theme-toggle" type="button" id="themeToggle" title="切换亮色/暗色">☾</button>'
-            + dm_link + bell
+            '<button class="theme-toggle" type="button" id="themeToggle" '
+            f'title="{L.tx("切换亮色/暗色", "nav.theme")}">☾</button>'
+            + lang_toggle + dm_link + bell
             + f'<a class="uchip" href="/settings">{_avatar(user)}<span>{escape(user.get("username",""))}</span></a>'
-            + ('<a class="pill" href="/admin">管理</a>' if user.get("is_admin") else "")
-            + '<a class="pill" href="/logout">退出</a>'
+            + (f'<a class="pill" href="/admin">{L.tx("管理", "nav.admin")}</a>' if user.get("is_admin") else "")
+            + f'<a class="pill" href="/logout">{L.tx("退出", "nav.logout")}</a>'
         )
     else:
         right = (
             '<div class="auth-actions">'
-            '<button class="theme-toggle" type="button" id="themeToggle" title="切换亮色/暗色">☾</button>'
-            '<button class="pill" type="button" data-modal="login">登录</button>'
-            '<button class="btn sm" type="button" data-modal="reg">注册</button></div>'
+            '<button class="theme-toggle" type="button" id="themeToggle" '
+            f'title="{L.tx("切换亮色/暗色", "nav.theme")}">☾</button>'
+            + lang_toggle +
+            f'<button class="pill" type="button" data-modal="login">{L.tx("登录", "nav.login")}</button>'
+            f'<button class="btn sm" type="button" data-modal="reg">{L.tx("注册", "nav.register")}</button></div>'
         )
     return f"""<!doctype html>
-<html lang="zh-CN"><head>
+<html lang="{'en' if L.is_en() else 'zh-CN'}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(title)} · {site}</title><link rel="stylesheet" href="/portal.css">
 <script>(function(){{try{{var t=localStorage.getItem('mu_theme');if(!t){{t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}}document.documentElement.setAttribute('data-theme',t);}}catch(e){{}}}})();</script>
+<script>window.MU_LANG={'"en"' if L.is_en() else '"zh"'};</script>
 </head><body>
 <div class="topbar">
   <a class="brand" href="/"><span class="mark">M</span><span>{site}</span></a>
   <nav class="nav">
-    {nav("/", "首页", "home")}
-    {nav("/social", "动态", "social")}
-    {nav("/blog", "博客", "blog")}
-    {nav("/MC-Server", "MC", "mc")}
-    {nav("/activities", "活动", "activities")}
-    {nav("/chat-room", "聊天室", "chat")}
-    {nav("/federation", "联邦", "federation")}
-    {(nav("/ops", "运维", "ops") if user.get("is_admin") else nav("/feedback", "反馈", "feedback")) if user else ""}
-    {nav("/files", "云盘", "cloud")}
+    {nav("/", L.tx("首页", "nav.home"), "home")}
+    {nav("/social", L.tx("动态", "nav.social"), "social")}
+    {nav("/blog", L.tx("博客", "nav.blog"), "blog")}
+    {nav("/MC-Server", L.tx("MC", "nav.mc"), "mc")}
+    {nav("/activities", L.tx("活动", "nav.activities"), "activities")}
+    {nav("/chat-room", L.tx("聊天室", "nav.chat"), "chat")}
+    {nav("/federation", L.tx("联邦", "nav.federation"), "federation")}
+    {(nav("/ops", L.tx("运维", "nav.ops"), "ops") if user.get("is_admin") else nav("/feedback", L.tx("反馈", "nav.feedback"), "feedback")) if user else ""}
+    {nav("/files", L.tx("云盘", "nav.files"), "cloud")}
   </nav>
   <div class="spacer"></div>
   {right}
@@ -1161,56 +1171,64 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str, activ
     tagline = escape(cfg.get("tagline", ""))
     activities = activities or []
     cards = [
-        _module_card("social", "◎", "社交动态", "用 Markdown 发帖，图片、文件、点赞与评论；关注的人优先。",
+        _module_card("social", "◎", L.tx("社交动态", "card.social"),
+                     L.tx("用 Markdown 发帖，图片、文件、点赞与评论；关注的人优先。", "card.social_desc"),
                      mods.get("social", {}).get("enabled", True), bool(user) or bool(mods.get("social", {}).get("public")),
-                     "/social", "动态在线"),
-        _module_card("blog", "▤", "博客", "Markdown 长文、封面与附件，点击卡片阅读全文。",
+                     "/social", L.tx("动态在线", "card.social")),
+        _module_card("blog", "▤", L.tx("博客", "card.blog"),
+                     L.tx("Markdown 长文、封面与附件，点击卡片阅读全文。", "card.blog_desc"),
                      mods.get("blog", {}).get("enabled", True), bool(user) or bool(mods.get("blog", {}).get("public")),
-                     "/blog", "博客在线"),
-        _module_card("chat", "✳", "聊天室", "群组聊天：文字、图片、文件、表情，Aize 也会参与。",
-                     mods.get("chat", {}).get("enabled", True), bool(user), "/chat-room", "群聊在线"),
-        _module_card("cloud", "☁", "云盘", "私有文件管理，上传、预览、分享一键完成。",
-                     mods.get("cloud", {}).get("enabled", True), bool(user), "/files", "FileBrowser 在线"),
-        _module_card("federation", "⇄", "联邦节点", "邀请其他 MultipleUni 服务器入网；聊天消息会并入聊天室，按最快节点转发。",
+                     "/blog", L.tx("博客在线", "card.blog")),
+        _module_card("chat", "✳", L.tx("聊天室", "card.chat"),
+                     L.tx("群组聊天：文字、图片、文件、表情，Aize 也会参与。", "card.chat_desc"),
+                     mods.get("chat", {}).get("enabled", True), bool(user), "/chat-room", L.tx("群聊在线", "card.chat")),
+        _module_card("cloud", "☁", L.tx("云盘", "card.cloud"),
+                     L.tx("私有文件管理，上传、预览、分享一键完成。", "card.cloud_desc"),
+                     mods.get("cloud", {}).get("enabled", True), bool(user), "/files", L.tx("FileBrowser 在线", "card.cloud")),
+        _module_card("federation", "⇄", L.tx("联邦节点", "card.fed"),
+                     L.tx("邀请其他 MultipleUni 服务器入网；聊天消息会并入聊天室，按最快节点转发。", "card.fed_desc"),
                      (cfg.get("federation") or {}).get("enabled", True), bool(user),
-                     "/federation", "联邦在线"),
+                     "/federation", L.tx("联邦在线", "card.fed")),
     ]
     for a in activities[:3]:
         kind = a.get("kind")
-        desc = escape(a.get("subtitle") or ("摄影投稿与投票" if kind == "photo" else "图文活动"))
+        desc = escape(a.get("subtitle") or L.tx("摄影投稿与投票" if kind == "photo" else "图文活动",
+                                               "home.event_desc"))
         cards.append(f"""<a class="card" href="/activity/{a['id']}"><div class="icon">{"🚉" if kind == "photo" else "◆"}</div>
     <h3>{escape(a.get('title', '活动'))}</h3><p>{desc}</p>
-    <div class="foot"><span class="dot"></span>活动 · {escape(activities_state_text(a))}</div></a>""")
+    <div class="foot"><span class="dot"></span>{L.tx("活动", "home.event")} · {escape(activities_state_text(a))}</div></a>""")
     if activities:
-        cards.append("""<a class="card" href="/activities"><div class="icon">≡</div>
-    <h3>全部活动</h3><p>查看全部进行中与已结束的活动。</p>
-    <div class="foot"><span class="dot"></span>活动中心</div></a>""")
+        cards.append(f"""<a class="card" href="/activities"><div class="icon">≡</div>
+    <h3>{L.tx("全部活动", "home.all_events")}</h3><p>{L.tx("查看全部进行中与已结束的活动。", "home.all_events_desc")}</p>
+    <div class="foot"><span class="dot"></span>{L.tx("活动中心", "home.events_center")}</div></a>""")
     hero_primary = activities[0] if activities else None
-    hero_btn = (f'<a class="btn" href="/activity/{hero_primary["id"]}">参加{escape(hero_primary.get("title", "活动"))}</a>'
-                if hero_primary else '<a class="btn" href="/social">去动态看看</a>')
+    hero_btn = (f'<a class="btn" href="/activity/{hero_primary["id"]}">'
+                f'{L.tx("参加{title}", "home.join", title=escape(hero_primary.get("title", "活动")))}</a>'
+                if hero_primary else
+                f'<a class="btn" href="/social">{L.tx("去动态看看", "home.look")}</a>')
     body = f"""<main class="wrap">
   <section class="hero">
-    <h1>你好，我是 {owner}</h1>
+    <h1>{L.tx(f"你好，我是 {owner}", "home.hi", name=owner)}</h1>
     <p>{tagline}</p>
     <div class="hero-actions">
       {hero_btn}
-      <a class="btn ghost" href="/social">进入社交动态</a>
-      <a class="btn ghost" href="/chat-room">进入聊天室</a>
+      <a class="btn ghost" href="/social">{L.tx("进入社交动态", "home.enter_social")}</a>
+      <a class="btn ghost" href="/chat-room">{L.tx("进入聊天室", "home.enter_chat")}</a>
     </div>
   </section>
 
   <section class="chapter" id="about">
-    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 01</span><h2>关于我</h2></div><span class="sec-line"></span></div>
+    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 01</span><h2>{L.tx("关于我", "home.about")}</h2></div><span class="sec-line"></span></div>
     <article class="chapter-body article">{intro_html}</article>
   </section>
 
   <section class="chapter" id="humanaize">
-    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 02</span><h2>关于 Humanaize</h2></div><span class="sec-line"></span></div>
+    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 02</span><h2>{L.tx("关于 Humanaize", "home.about_ai")}</h2></div><span class="sec-line"></span></div>
     <article class="chapter-body article">{humanaize_html}</article>
   </section>
 
   <section class="music-sec">
-    <div class="sec-head"><div><span class="sec-kicker">LATEST RELEASE</span><h2>聆听最新单曲</h2></div><span class="sec-line"></span></div>
+    <div class="sec-head"><div><span class="sec-kicker">LATEST RELEASE</span><h2>{L.tx("聆听最新单曲", "home.listen")}</h2></div><span class="sec-line"></span></div>
     <div class="player">
       <div class="disc" id="disc"><div class="disc-core">A</div></div>
       <div class="player-main">
@@ -2114,18 +2132,18 @@ def login_page(cfg: dict, error: str = "", next_url: str = "/") -> str:
     err = (f'<div id="pageNotice" data-type="err" data-msg="{escape(error)}" hidden></div>'
            if error else "")
     body = f"""<div class="login-wrap"><form class="login-card" method="post" action="/login">
-  <h1>登录</h1><div class="sub">聊天室、云盘、博客与活动需要登录后使用</div>
+  <h1>{L.tx("登录", "login.title")}</h1><div class="sub">{L.tx("聊天室、云盘、博客与活动需要登录后使用", "login.sub")}</div>
   {err}
   <input type="hidden" name="next" value="{escape(next_url)}">
-  <label class="field">账号<input name="identifier" autocomplete="username" placeholder="邮箱 / 手机号 / 用户名称" required></label>
-  <label class="field">密码<input name="password" type="password" autocomplete="current-password" required></label>
-  <div style="margin-top:22px"><button class="btn" type="submit" style="width:100%">登录</button></div>
+  <label class="field">{L.tx("账号", "login.account")}<input name="identifier" autocomplete="username" placeholder="{L.tx("邮箱 / 手机号 / 用户名称", "login.account_ph")}" required></label>
+  <label class="field">{L.tx("密码", "login.password")}<input name="password" type="password" autocomplete="current-password" required></label>
+  <div style="margin-top:22px"><button class="btn" type="submit" style="width:100%">{L.tx("登录", "login.btn")}</button></div>
   {_oauth_buttons(cfg)}
-  <p class="small muted" style="margin:16px 0 0"><a href="/">返回首页</a> · 还没有账号？回首页点「注册」。</p>
+  <p class="small muted" style="margin:16px 0 0"><a href="/">{L.tx("返回首页", "login.back")}</a> · {L.tx("还没有账号？回首页点「注册」。", "login.no_account")}</p>
 </form></div>"""
-    return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>登录 · {escape(cfg.get('site_title',''))}</title>
-<link rel="stylesheet" href="/portal.css"></head><body>{body}{UI_MODALS}{UI_JS}</body></html>"""
+    return f"""<!doctype html><html lang="{'en' if L.is_en() else 'zh-CN'}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{L.tx("登录", "login.title")} · {escape(cfg.get('site_title',''))}</title>
+<link rel="stylesheet" href="/portal.css"><script>window.MU_LANG={'"en"' if L.is_en() else '"zh"'};</script></head><body>{body}{UI_MODALS}{UI_JS}</body></html>"""
 
 
 def verify_result_page(ok: bool, message: str, next_url: str = "/", cookie: str = "") -> str:
@@ -3106,21 +3124,23 @@ def _blog_cards(posts):
 
 def blog_page(cfg: dict, user: dict, posts, author_uid=None, only_fav=False) -> str:
     if only_fav:
-        intro = "我收藏的文章"
+        intro = L.tx("我收藏的文章", "blog.fav_sub")
     else:
-        intro = ("TA 的博客文章" if author_uid else "Markdown 长文 · 封面 · 文件附件")
-    editor_btn = '<a class="btn" href="/blog/new">写文章</a>' if user else \
-        '<a class="btn" href="/login?next=/blog/new">登录后写文章</a>'
+        intro = (L.tx("TA 的博客文章", "blog.sub") if author_uid
+                 else L.tx("Markdown 长文 · 封面 · 文件附件", "blog.sub"))
+    editor_btn = (f'<a class="btn" href="/blog/new">{L.tx("写文章", "blog.write")}</a>' if user else
+                  f'<a class="btn" href="/login?next=/blog/new">{L.tx("登录后写文章", "blog.login_write")}</a>')
     tabs = ""
     if user and not author_uid:
         tabs = (f'<div class="blog-tabs">'
-                f'<a class="{"on" if not only_fav else ""}" href="/blog">全部</a>'
-                f'<a class="{"on" if only_fav else ""}" href="/blog?fav=1">我的收藏</a></div>')
-    empty = "还没有收藏的文章。" if only_fav else "还没有文章，来写第一篇吧。"
+                f'<a class="{"on" if not only_fav else ""}" href="/blog">{L.tx("全部", "blog.all")}</a>'
+                f'<a class="{"on" if only_fav else ""}" href="/blog?fav=1">{L.tx("我的收藏", "blog.favorites")}</a></div>')
+    empty = (L.tx("还没有收藏的文章。", "blog.fav_empty") if only_fav
+             else L.tx("还没有文章，来写第一篇吧。", "blog.empty"))
     grid = _blog_cards(posts) if posts else f'<div class="panel muted">{empty}</div>'
     body = f"""<main class="wrap">
   <section class="blog-hero">
-    <div><div class="sec-kicker">BLOG</div><h1>{'我的收藏' if only_fav else '博客'}</h1><p>{intro}</p>{tabs}</div>
+    <div><div class="sec-kicker">BLOG</div><h1>{L.tx("我的收藏", "blog.fav_title") if only_fav else L.tx("博客", "blog.title")}</h1><p>{intro}</p>{tabs}</div>
     <div>{editor_btn}</div>
   </section>
   <div class="blog-grid">{grid}</div>
@@ -3174,13 +3194,15 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
                   if cover else "")
     media_html = _media_html(post.get("media"))
     can_del = bool(user and (user.get("id") == post.get("uid") or user.get("is_admin")))
-    del_btn = (f'<button class="btn danger" type="button" id="blogDelete" data-id="{post.get("id")}">删除文章</button>'
+    del_btn = (f'<button class="btn danger" type="button" id="blogDelete" data-id="{post.get("id")}">'
+               f'{L.tx("删除文章", "blog.delete")}</button>'
                if can_del else "")
-    edit_btn = (f'<a class="btn ghost" href="/blog/{post.get("id")}/edit">编辑文章</a>'
+    edit_btn = (f'<a class="btn ghost" href="/blog/{post.get("id")}/edit">'
+                f'{L.tx("编辑文章", "blog.edit")}</a>'
                 if can_del else "")
-    share_btns = ('<button class="btn ghost" type="button" id="blogShare">分享</button>'
+    share_btns = (f'<button class="btn ghost" type="button" id="blogShare">{L.tx("分享", "blog.share")}</button>'
                   + (f'<button class="btn ghost" type="button" id="blogSharePost" '
-                     f'data-id="{post.get("id")}">分享到动态</button>' if user else ""))
+                     f'data-id="{post.get("id")}">{L.tx("分享到动态", "blog.share_post")}</button>' if user else ""))
     author_link = (f'<a href="/user/{post.get("uid")}">{_avatar(author, 26)}<span>{escape(post.get("username", ""))}</span></a>'
                    if post.get("uid") is not None else f'<span>{escape(post.get("username", ""))}</span>')
     liked = bool(post.get("liked"))
@@ -3195,24 +3217,26 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
         del_c = ""
         if user and (user.get("is_admin") or c.get("mine") or can_mod):
             del_c = (f'<button class="linklike" type="button" data-cdel="{c.get("id")}" '
-                     f'data-pid="{post.get("id")}">删除</button>')
+                     f'data-pid="{post.get("id")}">{L.tx("删除", "blog.delete")}</button>')
         comment_rows += f"""<div class="blog-comment" data-cid="{c.get('id')}">
   <div class="blog-comment-head"><b>{escape(c.get('username') or '成员')}</b>
     <span class="small muted">{_rel_time(c.get('created'))}</span>{del_c}</div>
   <div class="article blog-comment-body">{C.render_markdown(c.get('md', ''))}</div>
 </div>"""
     if not comment_rows:
-        comment_rows = '<p class="small muted">还没有评论，来说两句吧。</p>'
+        comment_rows = (f'<p class="small muted">'
+                        f'{L.tx("还没有评论，来说两句吧。", "blog.comment_empty")}</p>')
     if user:
         comment_form = f"""<div class="panel blog-comment-form">
-  <textarea id="blogCommentInput" placeholder="写下你的评论…支持 Markdown" style="min-height:96px"></textarea>
+  <textarea id="blogCommentInput" placeholder="{L.tx("写下你的评论…支持 Markdown", "blog.comment_ph")}" style="min-height:96px"></textarea>
   <div style="display:flex;justify-content:flex-end;margin-top:10px">
-    <button class="btn" type="button" id="blogCommentSend" data-id="{post.get('id')}">发表评论</button>
+    <button class="btn" type="button" id="blogCommentSend" data-id="{post.get('id')}">{L.tx("发表评论", "blog.comment_send")}</button>
   </div>
 </div>"""
     else:
         comment_form = ('<div class="panel muted">'
-                        '<a href="/login?next=/blog/' + str(post.get('id')) + '">登录</a> 后可以评论、点赞和收藏。</div>')
+                        f'<a href="/login?next=/blog/{post.get("id")}">{L.tx("登录", "nav.login")}</a> '
+                        f'{L.tx("后可以评论、点赞和收藏。", "blog.login_hint")}</div>')
 
     body = f"""<main class="wrap">
   <article class="blog-detail">
@@ -3221,25 +3245,25 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
       <div class="sec-kicker">BLOG · {_rel_time(post.get('created'))}</div>
       <h1>{escape(post.get('title', ''))}</h1>
       <div class="blog-detail-meta"><span class="author">{author_link}</span>
-        <span class="small muted">{post.get('views', 0)} 次阅读</span>{edit_btn}{del_btn}{share_btns}</div>
+        <span class="small muted">{L.tx(f"{post.get('views', 0)} 次阅读", "blog.views", n=post.get('views', 0))}</span>{edit_btn}{del_btn}{share_btns}</div>
     </div>
     <div class="blog-actions">
       <button class="act-btn{' on' if liked else ''}" type="button" id="blogLike" data-id="{post.get('id')}">
-        <span class="heart">{'♥' if liked else '♡'}</span><span id="blogLikeCount">{like_count}</span> 赞</button>
+        <span class="heart">{'♥' if liked else '♡'}</span><span id="blogLikeCount">{like_count}</span> {L.tx("赞", "blog.like")}</button>
       <button class="act-btn{' on' if favorited else ''}" type="button" id="blogFav" data-id="{post.get('id')}">
-        <span class="star">{'★' if favorited else '☆'}</span><span id="blogFavCount">{fav_count}</span> 收藏</button>
-      <a class="act-btn" href="#comments">💬 <span id="blogCommentCount">{len(comments)}</span> 评论</a>
+        <span class="star">{'★' if favorited else '☆'}</span><span id="blogFavCount">{fav_count}</span> {L.tx("收藏", "blog.fav")}</button>
+      <a class="act-btn" href="#comments">💬 <span id="blogCommentCount">{len(comments)}</span> {L.tx("评论", "blog.comment")}</a>
     </div>
     <div class="chapter-body article blog-body">{C.render_markdown(post.get('md', ''))}</div>
     {media_html}
     <div style="margin-top:24px;display:flex;gap:10px;flex-wrap:wrap">
-      <a class="btn ghost" href="/blog">返回博客</a>
-      {f'<a class="btn ghost" href="/user/{post.get("uid")}">查看作者主页</a>' if post.get('uid') is not None else ''}
+      <a class="btn ghost" href="/blog">{L.tx("返回博客", "blog.back")}</a>
+      {f'<a class="btn ghost" href="/user/{post.get("uid")}">{L.tx("查看作者主页", "blog.author_home")}</a>' if post.get('uid') is not None else ''}
     </div>
   </article>
 
   <section id="comments" class="blog-comments">
-    <h2 style="margin:24px 0 12px">评论</h2>
+    <h2 style="margin:24px 0 12px">{L.tx("评论", "blog.comments")}</h2>
     {comment_rows}
     {comment_form}
   </section>
@@ -3249,13 +3273,15 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
 
 MC_JS = r"""<script>
 (function(){
+  var EN = window.MU_LANG === 'en';
   document.querySelectorAll('[data-copyaddr]').forEach(function(btn){
     btn.onclick=function(){
       var text=btn.dataset.copyaddr||'';
       if(navigator.clipboard){
-        navigator.clipboard.writeText(text).then(function(){ PortalUI.toast('已复制：'+text,'ok'); })
-          .catch(function(){ PortalUI.alert(text,{title:'复制地址'}); });
-      } else PortalUI.alert(text,{title:'复制地址'});
+        navigator.clipboard.writeText(text).then(function(){
+          PortalUI.toast((EN?'Copied: ':'已复制：')+text,'ok'); })
+          .catch(function(){ PortalUI.alert(text,{title:EN?'Copy address':'复制地址'}); });
+      } else PortalUI.alert(text,{title:EN?'Copy address':'复制地址'});
     };
   });
   function refresh(){
@@ -3264,7 +3290,7 @@ MC_JS = r"""<script>
         var dot=document.getElementById('mcDot');
         if(dot){ dot.className='dot'+(d.online?'':' off'); }
         var s=document.getElementById('mcState');
-        if(s) s.textContent=d.online?'在线':'离线';
+        if(s) s.textContent=d.online?(EN?'Online':'在线'):(EN?'Offline':'离线');
         var p=document.getElementById('mcPlayers');
         if(p) p.textContent='('+d.players_online+' / '+d.players_max+')';
       }).catch(function(){});
@@ -3303,15 +3329,20 @@ def minecraft_page(cfg: dict, user: dict, st: dict) -> str:
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">
         <code style="font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--bg-input);
           padding:6px 10px;border-radius:8px">{escape(value)}</code>
-        <button class="btn ghost sm" type="button" data-copyaddr="{escape(value)}">复制</button>
+        <button class="btn ghost sm" type="button" data-copyaddr="{escape(value)}">{L.tx("复制", "mc.copy")}</button>
       </div>
       {f'<div class="small muted" style="margin-top:4px">{escape(hint)}</div>' if hint else ''}
     </div>"""
 
-    ext_html = (addr_box("外网地址（需服务器侧 TCP 隧道已开启）", ext_addr)
+    ext_html = (addr_box(L.tx("外网地址（需服务器侧 TCP 隧道已开启）", "mc.ext"), ext_addr)
                 if ext_addr else
-                '<div class="small muted" style="margin-top:10px">外网地址尚未配置，'
-                '当前只能在同一局域网内直连。</div>')
+                f'<div class="small muted" style="margin-top:10px">'
+                f'{L.tx("外网地址尚未配置，当前只能在同一局域网内直连。", "mc.ext_missing")}</div>')
+
+    players_empty = L.tx("当前没有玩家在线", "mc.nobody")
+    players_html = ("".join(
+        f'<span class="tag">{escape(p.get("name", ""))}</span>' for p in sample)
+        if sample else f'<span class="small muted">{players_empty}</span>')
 
     body = f"""<main class="wrap">
   <div class="panel" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
@@ -3319,38 +3350,37 @@ def minecraft_page(cfg: dict, user: dict, st: dict) -> str:
     <div style="flex:1;min-width:220px">
       <div class="sec-kicker">MINECRAFT · FORGE 1.20.1</div>
       <h1 style="margin:6px 0 4px">{escape(st.get("motd") or "Minecraft 服务器")}</h1>
-      <div class="small muted">服务器状态 <span id="mcDot" class="dot{"" if online else " off"}"></span>
-        <b id="mcState">{'在线' if online else '离线'}</b>
+      <div class="small muted">{L.tx("服务器状态", "mc.status")} <span id="mcDot" class="dot{"" if online else " off"}"></span>
+        <b id="mcState">{L.tx("在线", "mc.online") if online else L.tx("离线", "mc.offline")}</b>
         <span id="mcPlayers">({st.get('players_online', 0)} / {st.get('players_max', 0)})</span>
-        · 版本 {escape(st.get('version') or '未知')} · 模组 {st.get('mods', 0)} 个</div>
+        · {L.tx("版本", "mc.status")} {escape(st.get('version') or L.tx('未知', 'mc.unknown'))} · {L.tx("模组", "mc.mods")} {st.get('mods', 0)}</div>
     </div>
   </div>
 
   <div class="panel" style="margin-top:16px">
-    <h2 style="margin-top:0">加入地址</h2>
-    <p class="small muted" style="margin-top:0">Minecraft 客户端只认「主机:端口」，不能直接用网页地址进服。
-      下面的地址复制后填到游戏里的「多人游戏 → 添加服务器」即可。</p>
-    {addr_box("局域网直连（同一 WiFi 下可用）", lan_addr)}
+    <h2 style="margin-top:0">{L.tx("加入地址", "mc.join")}</h2>
+    <p class="small muted" style="margin-top:0">{L.tx("Minecraft 客户端只认「主机:端口」，不能直接用网页地址进服。下面的地址复制后填到游戏里的「多人游戏 → 添加服务器」即可。", "mc.join_note")}</p>
+    {addr_box(L.tx("局域网直连（同一 WiFi 下可用）", "mc.lan"), lan_addr)}
     {ext_html}
   </div>
 
   <div class="panel" style="margin-top:16px">
-    <h2 style="margin-top:0">怎么加入</h2>
+    <h2 style="margin-top:0">{L.tx("怎么加入", "mc.steps")}</h2>
     <ol class="small" style="line-height:1.9;margin:0;padding-left:18px">
-      <li>安装 <b>Forge 1.20.1</b> 并导入与本服相同的模组（见下方列表，缺模组会被拒绝进入）</li>
-      <li>启动游戏 → 多人游戏 → 添加服务器</li>
-      <li>服务器地址填上面复制到的「主机:端口」，然后双击进入</li>
+      <li>{L.tx("安装 Forge 1.20.1 并导入与本服相同的模组（见下方列表，缺模组会被拒绝进入）", "mc.step1")}</li>
+      <li>{L.tx("启动游戏 → 多人游戏 → 添加服务器", "mc.step2")}</li>
+      <li>{L.tx("服务器地址填上面复制到的「主机:端口」，然后双击进入", "mc.step3")}</li>
     </ol>
   </div>
 
   <div class="panel" style="margin-top:16px">
-    <h2 style="margin-top:0">在线玩家</h2>
+    <h2 style="margin-top:0">{L.tx("在线玩家", "mc.players")}</h2>
     {players_html}
   </div>
 
   <div class="panel" style="margin-top:16px">
-    <h2 style="margin-top:0">模组列表（{st.get('mods', 0)}）</h2>
-    <p class="small muted" style="margin-top:0">这是 Forge 1.20.1 整合服，客户端需要安装同样的模组才能进入。</p>
+    <h2 style="margin-top:0">{L.tx("模组列表", "mc.mods")}（{st.get('mods', 0)}）</h2>
+    <p class="small muted" style="margin-top:0">{L.tx("这是 Forge 1.20.1 整合服，客户端需要安装同样的模组才能进入。", "mc.mods_note")}</p>
     <div class="tags">{mods_html}</div>
   </div>
 </main>{MC_JS}"""
