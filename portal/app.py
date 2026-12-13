@@ -25,6 +25,7 @@ import activities as A  # noqa: E402
 import afdian  # noqa: E402
 import aize as Z  # noqa: E402
 import blog as B  # noqa: E402
+import content_en as CE  # noqa: E402
 import chatroom as R  # noqa: E402
 import cloud as CL  # noqa: E402
 import dm as DM  # noqa: E402
@@ -73,7 +74,30 @@ def _enrich_feed(feed):
             c["avatar"] = (crec or {}).get("avatar", "")
             c["is_ai"] = bool((crec or {}).get("system"))
             c["is_admin"] = bool((crec or {}).get("is_admin"))
+    if L.is_en():
+        CE.localize_feed(feed)
     return feed
+
+
+_en_job = {"running": False, "last": None}
+
+
+def _run_en_sync(force=False):
+    """后台把全站内容翻成英文；同一时间只跑一个任务。"""
+    if _en_job["running"]:
+        return False
+    _en_job["running"] = True
+
+    def work():
+        try:
+            _en_job["last"] = CE.sync(force=force)
+        except Exception as exc:
+            _en_job["last"] = {"error": str(exc)}
+        finally:
+            _en_job["running"] = False
+
+    threading.Thread(target=work, daemon=True, name="EnSync").start()
+    return True
 
 
 _fb_token = {"v": "", "t": 0.0}
@@ -938,6 +962,13 @@ class Handler(BaseHTTPRequestHandler):
         # Minecraft 服务器状态页
         if path in ("/MC-Server", "/MC-Server/"):
             return self._send(200, ui.minecraft_page(cfg, user, MC.status()))
+        if path == "/content-en-api/stats":
+            if not user or not user.get("is_admin"):
+                return self._json(403, {"error": "auth"})
+            out = CE.stats()
+            out["running"] = bool(_en_job.get("running"))
+            out["last"] = _en_job.get("last")
+            return self._json(200, out)
         if path == "/MC-Server-api/status":
             return self._json(200, MC.status())
 
@@ -956,6 +987,8 @@ class Handler(BaseHTTPRequestHandler):
                 posts = B.favorites_of(viewer)
             else:
                 posts = B.list_posts(limit=80, author_uid=author or None, viewer=viewer)
+            if L.is_en():
+                CE.localize_blog_cards(posts)
             return self._send(200, ui.blog_page(cfg, user, posts,
                                                  author_uid=author or None,
                                                  only_fav=only_fav and bool(viewer)))
@@ -991,6 +1024,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, "文章不存在", "text/plain; charset=utf-8")
             if not self._blog_ok(cfg, user):
                 return self._redirect("/login?next=/blog")
+            if L.is_en():
+                CE.localize_blog_post(post)
             author = U.get(post.get("uid")) if post.get("uid") is not None else None
             return self._send(200, ui.blog_detail_page(cfg, user, post, author))
         if path.startswith("/blog-file/"):
@@ -1044,8 +1079,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(401, {"error": "auth"})
 
         if path in ("/", "/home"):
-            intro = C.render_markdown(C.load_intro())
-            hum = C.render_markdown(C.load_humanaize())
+            intro_md = C.load_intro()
+            hum_md = C.load_humanaize()
+            if L.is_en():
+                intro_md = CE.text("intro", intro_md)
+                hum_md = CE.text("humanaize", hum_md)
+            intro = C.render_markdown(intro_md)
+            hum = C.render_markdown(hum_md)
             return self._send(200, ui.home_page(cfg, user, intro, hum, A.home_items()))
         if path == "/intro":
             return self._redirect("/#about")
@@ -1810,6 +1850,8 @@ class Handler(BaseHTTPRequestHandler):
                                        admin=bool(user.get("is_admin")))
                     if not ok:
                         return self._json(403, {"error": "无权修改这篇文章"})
+                    CE.translate_async(f"blog:{pid}:title", title)
+                    CE.translate_async(f"blog:{pid}:md", data.get("md", ""))
                     return self._json(200, {"ok": True, "id": pid})
                 try:
                     pid = B.add_post(user.get("id"), user.get("username", "成员"),
@@ -1817,6 +1859,8 @@ class Handler(BaseHTTPRequestHandler):
                                      data.get("cover", ""), data.get("media"))
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
+                CE.translate_async(f"blog:{pid}:title", title)
+                CE.translate_async(f"blog:{pid}:md", data.get("md", ""))
                 return self._json(200, {"ok": True, "id": pid})
             if path == "/blog-api/share":
                 try:
@@ -1876,6 +1920,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(400, {"error": str(exc)})
                 if not rec:
                     return self._json(404, {"error": "文章不存在"})
+                CE.translate_async(f"blog:{pid_val}:c:{rec['id']}", data.get("md", ""))
                 brief = B.post_brief(pid_val) or {}
                 if brief.get("uid") is not None and brief["uid"] != user.get("id"):
                     snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
@@ -1922,6 +1967,7 @@ class Handler(BaseHTTPRequestHandler):
                                      data.get("md", ""), data.get("media"))
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
+                CE.translate_async(f"social:{pid}:md", data.get("md", ""))
                 return self._json(200, {"ok": True, "id": pid})
 
             if path == "/social-api/like":
@@ -1952,6 +1998,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(400, {"error": str(exc) or "bad"})
                 if not rec:
                     return self._json(404, {"error": "not found"})
+                CE.translate_async(f"social:{data.get('id')}:c:{rec['id']}", data.get("md", ""))
                 brief = S.post_brief(data.get("id")) or {}
                 if brief.get("uid") is not None and brief["uid"] != user.get("id"):
                     snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
@@ -2166,6 +2213,11 @@ class Handler(BaseHTTPRequestHandler):
                                          C.csrf_token("admin", cfg.get("secret", ""))):
                 return self._json(403, {"error": "csrf"})
             tab = form.get("tab") or "modules"
+
+            if path == "/admin/translate-en":
+                started = _run_en_sync(force=form.get("force") == "1")
+                return self._json(200, {"ok": True, "started": started,
+                                        "stats": CE.stats()})
 
             if path == "/admin/save":
                 if "site_title" in form:
