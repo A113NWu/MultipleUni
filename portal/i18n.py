@@ -30,6 +30,37 @@ STRINGS = {
     "nav.dm": "Messages",
     "nav.theme": "Toggle light/dark",
     "nav.lang": "中文",
+    "nav.settings": "Settings",
+
+    # 页脚与公告
+    "footer.notice": "Server notice",
+    "footer.events": "Events",
+    "footer.mobile": "Mobile",
+    "notice.kicker": "SERVER NOTICE",
+    "notice.title": "About server uptime and power cost",
+    "notice.p1": "Hi friend — our budget is not enough to keep the server running 24/7, "
+                 "and we are truly sorry about that. Thank you for understanding.",
+    "notice.p2": "From now on the server is online on weekdays only during 08:00–12:00 and "
+                 "14:00–18:00, and sleeps the rest of the time to save power; "
+                 "on weekends (Saturday and Sunday) it runs continuously for 48 hours. "
+                 "We are sorry for the inconvenience.",
+    "notice.p3": "If you would like to help with the electricity bill, any sponsorship is "
+                 "deeply appreciated, even a tiny amount.",
+    "notice.note": "This notice is shown automatically once; you can reopen it from the "
+                   "footer link “Server notice”.",
+    "notice.donate": "Donate · Support the server",
+    "notice.ok": "Got it",
+
+    # 聊天室
+    "chat.title": "Chat",
+    "chat.room": "# Lobby · Local + Federation",
+    "chat.aize": "Ask Aize to speak",
+    "chat.typing": "Aize is typing…",
+    "chat.placeholder": "Type a message, @Aize to get a reply…",
+    "chat.send": "Send",
+    "chat.emoji": "Emoji",
+    "chat.image": "Image",
+    "chat.file": "File",
 
     # 首页
     "home.hi": "Hi, I'm {name}",

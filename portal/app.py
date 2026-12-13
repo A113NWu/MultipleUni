@@ -1084,6 +1084,8 @@ class Handler(BaseHTTPRequestHandler):
             if L.is_en():
                 intro_md = CE.text("intro", intro_md)
                 hum_md = CE.text("humanaize", hum_md)
+                cfg = dict(cfg)
+                cfg["tagline"] = CE.text("tagline", cfg.get("tagline", ""))
             intro = C.render_markdown(intro_md)
             hum = C.render_markdown(hum_md)
             return self._send(200, ui.home_page(cfg, user, intro, hum, A.home_items()))
@@ -1342,6 +1344,8 @@ class Handler(BaseHTTPRequestHandler):
                 title = U.sponsor_state(rec)["title"] if rec else ""
                 if title:
                     m["title"] = title
+            if L.is_en():
+                CE.localize_chat(msgs)
             return self._json(200, {"messages": msgs})
         if path.startswith("/chat-file/"):
             if not user:
@@ -2074,6 +2078,8 @@ class Handler(BaseHTTPRequestHandler):
                 R.trigger_ai(text, user.get("username", "成员"), mode="mention")
             elif R.choose_ambient(text):
                 R.trigger_ai(text, user.get("username", "成员"), mode="ambient")
+            if isinstance(msg, dict) and msg.get("id") and text:
+                CE.translate_async(f"chat:{msg.get('id')}:text", text)
             title = U.sponsor_state(user)["title"]
             if title:
                 msg["title"] = title
@@ -2779,6 +2785,21 @@ def main():
     OPS.start()
     try:
         threading.Thread(target=FED.heartbeat_loop, args=(C.load_config,), daemon=True).start()
+    except Exception:
+        pass
+
+    def _en_loop():
+        """定期把新增内容补译成英文（已缓存的条目会被跳过）。"""
+        time.sleep(180)
+        while True:
+            try:
+                CE.sync()
+            except Exception:
+                pass
+            time.sleep(900)
+
+    try:
+        threading.Thread(target=_en_loop, daemon=True, name="EnSyncLoop").start()
     except Exception:
         pass
     httpd = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)

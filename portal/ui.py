@@ -1250,21 +1250,21 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str, activ
   <div class="grid">{''.join(cards)}</div>
   <footer class="site">
     <span>私人服务器 · 本地模型 · 数据留在自己手中</span>
-    <span><button class="linklike" type="button" data-modal="serverNotice">服务器公告</button> · <a href="/activities">活动中心</a> · <a href="/m">手机版</a></span>
+    <span><button class="linklike" type="button" data-modal="serverNotice">{L.tx("服务器公告", "footer.notice")}</button> · <a href="/activities">{L.tx("活动中心", "footer.events")}</a> · <a href="/m">{L.tx("手机版", "footer.mobile")}</a></span>
   </footer>
 </main>
 <div class="modal-bg" id="serverNoticeModal"><div class="modal wide notice-modal">
   <button class="close" type="button" data-close>&times;</button>
-  <div class="sec-kicker">SERVER NOTICE</div>
-  <h2>关于服务器运行时间与电费</h2>
-  <p>朋友您好：由于我们的经济实力不足以支持服务器 24 小时运行的电费，真的非常抱歉，希望您能够理解。</p>
-  <p>从即日起，工作日服务器仅在 <b>08:00–12:00</b>、<b>14:00–18:00</b> 在线，其余时间休眠省电；<b>周末（周六、周日）连续 48 小时运行</b>。给您带来的不便，敬请谅解。</p>
-  <p>如果你愿意支持服务器的电费，欢迎赞助我们；哪怕一点点，也会非常感谢。</p>
+  <div class="sec-kicker">{L.tx("SERVER NOTICE", "notice.kicker")}</div>
+  <h2>{L.tx("关于服务器运行时间与电费", "notice.title")}</h2>
+  <p>{L.tx("朋友您好：由于我们的经济实力不足以支持服务器 24 小时运行的电费，真的非常抱歉，希望您能够理解。", "notice.p1")}</p>
+  <p>{L.tx("从即日起，工作日服务器仅在 08:00–12:00、14:00–18:00 在线，其余时间休眠省电；周末（周六、周日）连续 48 小时运行。给您带来的不便，敬请谅解。", "notice.p2")}</p>
+  <p>{L.tx("如果你愿意支持服务器的电费，欢迎赞助我们；哪怕一点点，也会非常感谢。", "notice.p3")}</p>
   <div class="announce-actions">
-    <button class="btn" type="button" data-modal="donate" id="noticeDonate">Donate · 赞助服务器</button>
-    <button class="btn ghost" type="button" data-close>我知道了</button>
+    <button class="btn" type="button" data-modal="donate" id="noticeDonate">{L.tx("Donate · 赞助服务器", "notice.donate")}</button>
+    <button class="btn ghost" type="button" data-close>{L.tx("我知道了", "notice.ok")}</button>
   </div>
-  <p class="small muted" style="margin-top:10px">此公告只自动显示一次；之后可以在页脚「服务器公告」重新查看。</p>
+  <p class="small muted" style="margin-top:10px">{L.tx("此公告只自动显示一次；之后可以在页脚「服务器公告」重新查看。", "notice.note")}</p>
 </div></div>
 <div class="modal-bg" id="donateModal"><div class="modal">
   <button class="close" type="button" data-close>&times;</button>
@@ -1857,25 +1857,25 @@ def chatroom_page(cfg: dict, user: dict) -> str:
     emoji_html = "".join(f"<button type='button' data-e='{e}'>{e}</button>" for e in emojis)
     body = f"""<main class="chat-shell">
   <div class="room">
-    <div class="room-head"><span class="t"># 大厅 · 本机 + 联邦</span><span class="s" id="who"></span>
-      <div class="spacer"></div><button class="pill" type="button" id="btnAize">让 Aize 发言</button>
-      <a class="pill" href="/settings">个人设置</a></div>
+    <div class="room-head"><span class="t">{L.tx("# 大厅 · 本机 + 联邦", "chat.room")}</span><span class="s" id="who"></span>
+      <div class="spacer"></div><button class="pill" type="button" id="btnAize">{L.tx("让 Aize 发言", "chat.aize")}</button>
+      <a class="pill" href="/settings">{L.tx("个人设置", "nav.settings")}</a></div>
     <div class="msgs" id="msgs"></div>
-    <div class="typing" id="typing">Aize 正在输入…</div>
+    <div class="typing" id="typing">{L.tx("Aize 正在输入…", "chat.typing")}</div>
     <div class="emoji-bar" id="emojiBar">{emoji_html}</div>
     <div class="composer">
       <div class="mention-pop" id="mentionPop"></div>
-      <button class="tool" type="button" id="btnEmoji" title="表情">🙂</button>
-      <button class="tool" type="button" id="btnImg" title="图片">🖼</button>
-      <button class="tool" type="button" id="btnFile" title="文件">📎</button>
-      <textarea id="input" placeholder="输入消息，@Aize 让 AI 回你…" rows="1"></textarea>
-      <button class="btn" type="button" id="btnSend">发送</button>
+      <button class="tool" type="button" id="btnEmoji" title="{L.tx("表情", "chat.emoji")}">🙂</button>
+      <button class="tool" type="button" id="btnImg" title="{L.tx("图片", "chat.image")}">🖼</button>
+      <button class="tool" type="button" id="btnFile" title="{L.tx("文件", "chat.file")}">📎</button>
+      <textarea id="input" placeholder="{L.tx("输入消息，@Aize 让 AI 回你…", "chat.placeholder")}" rows="1"></textarea>
+      <button class="btn" type="button" id="btnSend">{L.tx("发送", "chat.send")}</button>
     </div>
     <input type="file" id="imgInput" accept="image/*" multiple hidden>
     <input type="file" id="fileInput" multiple hidden>
   </div>
 </main>""" + CHAT_JS.replace("__ME__", me_json)
-    return layout("群聊", body, cfg, user, "chat")
+    return layout(L.tx("群聊", "chat.title"), body, cfg, user, "chat")
 
 
 FEDERATION_JS = r"""<script>

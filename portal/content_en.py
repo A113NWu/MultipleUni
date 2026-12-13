@@ -216,6 +216,13 @@ def localize_blog_post(post):
     return post
 
 
+def localize_chat(msgs):
+    for m in msgs or []:
+        if m.get("text"):
+            m["text"] = text(f"chat:{m.get('id')}:text", m["text"])
+    return msgs
+
+
 # ---------------- 批量翻译 ----------------
 
 def sync(force=False, progress=None):
@@ -266,6 +273,19 @@ def sync(force=False, progress=None):
         one(f"social:{pid}:md", p.get("md", ""), f"动态#{pid}")
         for c in p.get("comments") or []:
             one(f"social:{pid}:c:{c.get('id')}", c.get("md", ""), f"动态#{pid} 评论#{c.get('id')}")
+
+    try:
+        import chatroom as R
+        for m in R.messages_since(0):
+            one(f"chat:{m.get('id')}:text", m.get("text", ""), f"聊天#{m.get('id')}")
+    except Exception:
+        pass
+
+    try:
+        import config as C
+        one("tagline", C.load_config().get("tagline", ""), "站点简介")
+    except Exception:
+        pass
 
     d = _load()
     d["updated"] = int(time.time())
