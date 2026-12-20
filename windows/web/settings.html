@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>切换服务器地址 - MultipleUni</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="card settings">
+      <h1>切换服务器地址</h1>
+      <p class="muted">选择要连接的 MultipleUni 服务器，保存后会立即在主窗口中打开。</p>
+      <form id="form">
+        <label for="url">服务器地址</label>
+        <input id="url" name="url" type="text" inputmode="url" placeholder="https://a113ntechnology.us.ci" autocomplete="off" spellcheck="false" />
+        <p class="hint">支持 http 和 https，例如公共服务器 https://a113ntechnology.us.ci，或局域网服务器 http://192.168.1.10:8081。</p>
+        <p id="error" class="error" role="alert"></p>
+        <div class="actions">
+          <button id="default" type="button" class="secondary">恢复默认</button>
+          <span class="spacer"></span>
+          <button id="cancel" type="button" class="secondary">取消</button>
+          <button id="save" type="submit" class="primary">保存并连接</button>
+        </div>
+      </form>
+    </main>
+    <script src="./settings.js"></script>
+  </body>
+</html>

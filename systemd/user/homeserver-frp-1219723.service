@@ -1,5 +1,5 @@
 [Unit]
-Description=OpenFrp tunnel 1219723 (Humanaize2 -> RDP 3389)
+Description=OpenFrp tunnel 1219723 (Minecraft -> 22565)
 After=network-online.target
 Wants=network-online.target
 

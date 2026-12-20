@@ -5,6 +5,8 @@ After=network-online.target
 [Service]
 Type=simple
 ExecStart=/home/allenwu/homeserver/scripts/start-llama.sh
+StandardOutput=append:/home/allenwu/homeserver/logs/llama.log
+StandardError=append:/home/allenwu/homeserver/logs/llama.log
 Restart=always
 RestartSec=10
 

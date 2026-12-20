@@ -1,0 +1,14 @@
+[Unit]
+Description=Humanaize aesthetic training (Aize looks at images 09:00-15:00)
+After=homeserver-vision.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/allenwu/Humanaize2-Project/src/core/aesthetic_trainer.py --minutes 360 --interval 40 --stop-flag /tmp/stop-aesthetic
+WorkingDirectory=/home/allenwu/Humanaize2-Project
+StandardOutput=append:/home/allenwu/homeserver/logs/aesthetic.log
+StandardError=append:/home/allenwu/homeserver/logs/aesthetic.log
+Restart=no
+
+[Install]
+WantedBy=default.target

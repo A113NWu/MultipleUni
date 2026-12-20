@@ -33,6 +33,12 @@ private val imageCache = object : LinkedHashMap<String, ImageBitmap>(32, 0.75f, 
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 24
 }
 
+/** 图片请求携带的会话 Cookie（聊天室附件等需要登录的图片接口）。 */
+object ImageAuth {
+    @Volatile
+    var cookie: String = ""
+}
+
 /** 把 /blog-file/x 这类相对地址补成完整地址。 */
 fun resolveMediaUrl(url: String, baseUrl: String): String {
     val u = url.trim()
@@ -48,6 +54,9 @@ private suspend fun loadImage(url: String): ImageBitmap? = withContext(Dispatche
         conn.connectTimeout = 10000
         conn.readTimeout = 20000
         conn.setRequestProperty("Accept", "image/*")
+        if (ImageAuth.cookie.isNotEmpty() && url.contains("/chat-file/")) {
+            conn.setRequestProperty("Cookie", ImageAuth.cookie)
+        }
         val bytes = conn.inputStream.use { it.readBytes() }
         conn.disconnect()
         if (bytes.isEmpty()) return@withContext null

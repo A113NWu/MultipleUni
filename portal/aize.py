@@ -23,7 +23,8 @@ LOG = os.path.join(ROOT, "logs", "aize.log")
 SYSTEM = ("你是 Aize，这台服务器的 AI 成员，像一个爱上网的年轻人。"
           "用中文写 1-2 句自然的话，可以有情绪，不要客服腔、不要列点，只输出正文。")
 
-_state = {"last_post": time.time(), "last_comment": time.time(), "last_chat": time.time()}
+_state = {"last_post": time.time(), "last_comment": time.time(),
+          "last_chat": time.time(), "last_consider": time.time()}
 _started = False
 _lock = threading.Lock()
 
@@ -113,6 +114,11 @@ def _candidate_items(cfg=None, limit=8):
         return []
     scored = [(H.match_score(f"{it.get('title', '')} {it.get('url', '')}"), it)
               for it in pool]
+    # 先匹配大家最近爱看什么：完全不沾兴趣的内容不再进入候选，
+    # 避免「刷到什么就发什么」。这不是发送频率限制，而是相关性门槛。
+    scored = [(score, it) for score, it in scored if score > 0]
+    if not scored:
+        return []
     scored.sort(key=lambda x: -x[0])
     return [it for _, it in scored[:max(1, limit)]]
 
@@ -160,48 +166,28 @@ def _humanaize_post(hobby_block, candidates):
 
 
 def share_once(cfg=None):
-    """冲浪找到一条内容并发动态；返回动态文本或 None。"""
+    """冲浪后由 Aize 自己判断要不要发；没有值得发的就空手而归。"""
     cfg = cfg or C.load_config()
     ai = _ai_user()
     if not ai.get("id"):
         return None
     hobby_block = H.summary()
     candidates = _candidate_items(cfg, 8)
+    if not candidates:
+        _log("skip posting: no candidate content")
+        return None
     power.ensure_ready()
-    item = None
-    text = ""
-    if candidates:
-        text, chosen, skipped = _humanaize_post(hobby_block, candidates[:8])
-        if skipped:
-            _log("humanaize hesitated: skip posting")
-            return None
-        if chosen and chosen.get("url"):
-            item = chosen
+    text, chosen, skipped = _humanaize_post(hobby_block, candidates[:8])
+    if skipped:
+        _log("humanaize hesitated: skip posting")
+        return None
     if not text:
-        item = random.choice(candidates) if candidates else None
-        if item:
-            text = _say(
-                (f"{hobby_block}\n\n" if hobby_block else "")
-                + f"你刚在网上看到一条内容：\n标题：{item['title']}\n链接：{item['url']}\n"
-                "结合大家平时的爱好，写一句分享给大家的话，不要罗列信息，不要编造链接。")
-            if not text:
-                text = f"刷到个挺有意思的：{item['title']}"
-            if item["url"] and item["url"] not in text:
-                text += f"\n\n{markdown_link(item['title'], item['url'])}"
-        else:
-            text = _say((f"{hobby_block}\n\n" if hobby_block else "")
-                        + "随便聊聊你最近在想的事，或分享一个你觉得有趣的小知识。")
-            if not text:
-                return None
+        _log("skip posting: no approved text from humanaize")
+        return None
     S.add_post(ai.get("id"), ai.get("username", "Aize"), text, [])
     _state["last_post"] = time.time()
     _log(f"share: {text[:80]}")
     return text
-
-
-def markdown_link(title, url):
-    safe = str(title or url).replace("[", "【").replace("]", "】")[:80]
-    return f"[{safe}]({url})"
 
 
 # ---------------- 点赞 / 评论 ----------------
@@ -284,7 +270,10 @@ def tick():
         interval = max(300, int(cfg.get("aize_social_interval") or 3600))
     except (TypeError, ValueError):
         interval = 3600
-    if now - _state["last_post"] >= interval:
+    # 间隔只决定「多久去网站看一眼」；发不发由 Aize 结合大家兴趣自己判断，
+    # 不再到点必发，也不会因为这次没发就每分钟重试。
+    if now - _state.get("last_consider", 0) >= interval:
+        _state["last_consider"] = now
         share_once(cfg)
         if now - _state["last_comment"] >= interval:
             comment_once(cfg)

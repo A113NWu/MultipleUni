@@ -30,6 +30,7 @@ import chatroom as R  # noqa: E402
 import cloud as CL  # noqa: E402
 import dm as DM  # noqa: E402
 import federation as FED  # noqa: E402
+import hobbies as H  # noqa: E402
 import i18n as L  # noqa: E402
 import minecraft as MC  # noqa: E402
 import contest as K  # noqa: E402
@@ -51,6 +52,9 @@ VOTER_COOKIE = "portal_voter"
 MUSIC_DIR = os.path.join(C.ROOT, "data", "files", "New Music")
 AUDIO_EXT = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma"}
 CLOUD_PREFIX = "/files"
+ONLINE_TTL = 300
+_online_users = {}
+_online_lock = threading.Lock()
 
 
 def _fmt_bytes(n):
@@ -60,6 +64,43 @@ def _fmt_bytes(n):
             return (f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}")
         n /= 1024
     return f"{n:.1f} GB"
+
+
+def _touch_online(uid):
+    if uid is None:
+        return
+    now = time.time()
+    with _online_lock:
+        _online_users[uid] = now
+        expired = [key for key, seen in _online_users.items() if now - seen > ONLINE_TTL]
+        for key in expired:
+            _online_users.pop(key, None)
+
+
+def _online_count():
+    now = time.time()
+    with _online_lock:
+        return sum(1 for seen in _online_users.values() if now - seen <= ONLINE_TTL)
+
+
+def _home_side_data(user):
+    viewer = f"u{user['id']}" if user else None
+    blogs = B.list_posts(limit=200, viewer=viewer)
+    hot_blog = None
+    if blogs:
+        hot_blog = max(blogs, key=lambda p: int(p.get("views") or 0)
+                       + int(p.get("like_count") or 0) * 8
+                       + int(p.get("comment_count") or 0) * 5
+                       + int(p.get("favorite_count") or 0) * 6)
+        if L.is_en():
+            CE.localize_blog_cards([hot_blog])
+    return {
+        "online": _online_count(),
+        "topics": H.learn().get("top", [])[:5],
+        "server": MC.status(),
+        "notifications": NT.list_for(user.get("id"), 20),
+        "blog": hot_blog,
+    }
 
 
 def _enrich_feed(feed):
@@ -448,6 +489,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
 
     def _send(self, status, body: str, ctype="text/html; charset=utf-8", extra=None, cookie=None):
+        if L.is_en() and ctype.startswith(("text/html", "text/plain")):
+            body = L.localize(body)
         data = body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", ctype)
@@ -460,7 +503,10 @@ class Handler(BaseHTTPRequestHandler):
         self._close_after()
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(data)
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True
 
     def _send_bytes(self, status, data: bytes, ctype: str, extra=None):
         self.send_response(status)
@@ -472,12 +518,17 @@ class Handler(BaseHTTPRequestHandler):
         self._close_after()
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(data)
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True
 
     def _redirect(self, location, cookie=None):
         self._send(302, "", extra={"Location": location}, cookie=cookie)
 
     def _json(self, status, payload):
+        if L.is_en():
+            payload = L.localize_value(payload)
         self._send(status, json.dumps(payload, ensure_ascii=False),
                    "application/json; charset=utf-8")
 
@@ -513,15 +564,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command == "HEAD":
             return
-        with open(fp, "rb") as f:
-            f.seek(start)
-            remain = length
-            while remain > 0:
-                chunk = f.read(min(65536, remain))
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-                remain -= len(chunk)
+        try:
+            with open(fp, "rb") as f:
+                f.seek(start)
+                remain = length
+                while remain > 0:
+                    chunk = f.read(min(65536, remain))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remain -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # 浏览器拖动进度条/切歌时会主动断开 Range 请求，属于正常现象
+            self.close_connection = True
 
     # ---------- 会话 ----------
     def _session_id(self):
@@ -602,6 +657,7 @@ class Handler(BaseHTTPRequestHandler):
             rec = U.ensure_admin(cfg)
             rec.update({"username": cfg.get("admin_user", rec.get("username", "A113N")),
                         "is_admin": True})
+            _touch_online(rec.get("id"))
             return rec
         if sess.startswith("u"):
             try:
@@ -611,6 +667,7 @@ class Handler(BaseHTTPRequestHandler):
             rec = U.get(uid)
             if rec:
                 rec["is_admin"] = bool(rec.get("is_admin"))
+                _touch_online(rec.get("id"))
                 return rec
         return None
 
@@ -657,7 +714,7 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 try:
                     self.wfile.write(chunk)
-                except (BrokenPipeError, ConnectionResetError):
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                     self.close_connection = True
                     return
 
@@ -685,6 +742,8 @@ class Handler(BaseHTTPRequestHandler):
         return bool(mod.get("enabled", True)) and (bool(mod.get("public")) or bool(user))
 
     def _activity_response(self, cfg, user, item, mobile=False):
+        if L.is_en():
+            CE.localize_activity(item)
         aid = int(item["id"])
         if item.get("kind") == "photo":
             voter = ("u%d" % user["id"]) if user else self._voter()[0]
@@ -694,7 +753,9 @@ class Handler(BaseHTTPRequestHandler):
                 rec = U.get(e.get("uid")) if e.get("uid") is not None else None
                 e["avatar"] = (rec or {}).get("avatar", "")
             win = K.winner(aid, ended)
-            rules_html = C.render_markdown(item.get("rules") or C.load_rules())
+            rules_src = item.get("rules") or (
+                CE.text("contest_rules", C.load_rules()) if L.is_en() else C.load_rules())
+            rules_html = C.render_markdown(rules_src)
             page = ui.contest_page(
                 cfg, user, entries, item.get("start", ""), item.get("deadline", ""),
                 started, ended, win, rules_html, K.my_vote_id(voter, aid),
@@ -729,17 +790,49 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, "ok", "text/plain; charset=utf-8")
         if path == "/portal.css":
             return self._send(200, ui.CSS, "text/css; charset=utf-8")
+        if path.startswith("/fonts/"):
+            fname = unquote(path[len("/fonts/"):])
+            if ("/" in fname or "\\" in fname or fname.startswith(".")
+                    or not fname.lower().endswith((".ttf", ".otf", ".woff2", ".woff"))):
+                return self._json(404, {"error": "not found"})
+            fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", fname)
+            if not os.path.isfile(fp):
+                return self._json(404, {"error": "not found"})
+            mime = {".ttf": "font/ttf", ".otf": "font/otf",
+                    ".woff2": "font/woff2", ".woff": "font/woff"}[os.path.splitext(fname)[1].lower()]
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self._send_bytes(200, data, mime)
         if path == "/favicon.ico":
+            logo_name = cfg.get("site_logo") or ""
+            fp = C.brand_path(logo_name) if logo_name else None
+            if fp:
+                with open(fp, "rb") as f:
+                    data = f.read()
+                return self._send_bytes(200, data, C.brand_mime(fp))
             self.send_response(204)
             self.end_headers()
             return
+        if path.startswith("/brand/"):
+            fp = C.brand_path(unquote(path[len("/brand/"):]))
+            if not fp:
+                return self._json(404, {"error": "not found"})
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self._send_bytes(200, data, C.brand_mime(fp))
         if path == "/manifest.webmanifest":
+            logo_name = cfg.get("site_logo") or ""
+            logo_fp = C.brand_path(logo_name) if logo_name else None
+            icons = ([{"src": f"/brand/{quote(logo_name)}", "sizes": "any",
+                       "type": C.brand_mime(logo_fp)}]
+                     if logo_fp else
+                     [{"src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml"}])
             manifest = {
                 "name": cfg.get("site_title", "个人空间"),
                 "short_name": cfg.get("owner_name", "空间"),
                 "start_url": "/m", "scope": "/", "display": "standalone",
                 "background_color": "#0e0e10", "theme_color": "#0e0e10",
-                "icons": [{"src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml"}],
+                "icons": icons,
             }
             return self._send(200, json.dumps(manifest, ensure_ascii=False),
                               "application/manifest+json; charset=utf-8")
@@ -775,6 +868,18 @@ class Handler(BaseHTTPRequestHandler):
                 },
                 "federation": FED.status(cfg, self._base_url(cfg)),
             })
+
+        # 原生客户端首页侧栏（在线人数、话题热度、服务器、通知、最火博客）
+        if path == "/api/sidebar":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _home_side_data(user)
+            if L.is_en():
+                CE.localize_notifications(data.get("notifications") or [])
+            return self._json(200, data)
+
+        if path == "/download":
+            return self._send(200, ui.download_page(cfg, user))
 
         # 原生网盘 API
         if path == "/cloud-api/list":
@@ -904,6 +1009,11 @@ class Handler(BaseHTTPRequestHandler):
                     "attachment; filename*=UTF-8''" + quote(os.path.basename(unquote(stored))),
             })
 
+        if path == "/home-api/sidebar":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            return self._json(200, {"html": ui.home_rail(_home_side_data(user))})
+
         # 社交动态
         if path == "/social":
             if not self._social_ok(cfg, user):
@@ -940,12 +1050,17 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 author = 0
             viewer = f"u{user['id']}" if user else None
-            return self._json(200, {"posts": B.list_posts(limit=80, author_uid=author or None,
-                                                          viewer=viewer)})
+            posts = B.list_posts(limit=80, author_uid=author or None, viewer=viewer)
+            if L.is_en():
+                CE.localize_blog_cards(posts)
+            return self._json(200, {"posts": posts})
         if path == "/blog-api/favorites":
             if not user:
                 return self._json(401, {"error": "auth"})
-            return self._json(200, {"posts": B.favorites_of(f"u{user['id']}")})
+            posts = B.favorites_of(f"u{user['id']}")
+            if L.is_en():
+                CE.localize_blog_cards(posts)
+            return self._json(200, {"posts": posts})
         if path == "/blog-api/get":
             if not self._blog_ok(cfg, user):
                 return self._json(401, {"error": "auth"})
@@ -957,6 +1072,8 @@ class Handler(BaseHTTPRequestHandler):
             post = B.get_post(pid, count_view=True, viewer=viewer)
             if not post:
                 return self._json(404, {"error": "文章不存在"})
+            if L.is_en():
+                CE.localize_blog_post(post)
             return self._json(200, {"post": post})
 
         # Minecraft 服务器状态页
@@ -1042,7 +1159,17 @@ class Handler(BaseHTTPRequestHandler):
 
         # 活动
         if path == "/activities":
-            return self._send(200, ui.activities_page(cfg, user, A.enabled_items()))
+            items = A.enabled_items()
+            if L.is_en():
+                for a in items:
+                    CE.localize_activity(a)
+            return self._send(200, ui.activities_page(cfg, user, items))
+        if path == "/activities-api/list":
+            items = A.enabled_items()
+            if L.is_en():
+                for a in items:
+                    CE.localize_activity(a)
+            return self._json(200, {"items": items})
         if path.startswith("/activity/"):
             try:
                 aid = int(path[len("/activity/"):].strip("/"))
@@ -1060,7 +1187,11 @@ class Handler(BaseHTTPRequestHandler):
             feed = _enrich_feed(S.feed(user.get("id") if user else None))
             return self._send(200, ui.mobile_social_page(cfg, user, feed))
         if path in ("/m/activity", "/m/activity/"):
-            return self._send(200, ui.mobile_activities_page(cfg, user, A.enabled_items()))
+            items = A.enabled_items()
+            if L.is_en():
+                for a in items:
+                    CE.localize_activity(a)
+            return self._send(200, ui.mobile_activities_page(cfg, user, items))
         if path.startswith("/m/activity/"):
             try:
                 aid = int(path[len("/m/activity/"):].strip("/"))
@@ -1079,6 +1210,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(401, {"error": "auth"})
 
         if path in ("/", "/home"):
+            if user and self._social_ok(cfg, user):
+                feed = _enrich_feed(S.feed(user.get("id")))
+                follow_n = len(S.following(user.get("id")))
+                return self._send(200, ui.social_page(
+                    cfg, user, feed, follow_n, home=True, rail=_home_side_data(user)))
             intro_md = C.load_intro()
             hum_md = C.load_humanaize()
             if L.is_en():
@@ -1088,7 +1224,11 @@ class Handler(BaseHTTPRequestHandler):
                 cfg["tagline"] = CE.text("tagline", cfg.get("tagline", ""))
             intro = C.render_markdown(intro_md)
             hum = C.render_markdown(hum_md)
-            return self._send(200, ui.home_page(cfg, user, intro, hum, A.home_items()))
+            home_items = A.home_items()
+            if L.is_en():
+                for a in home_items:
+                    CE.localize_activity(a)
+            return self._send(200, ui.home_page(cfg, user, intro, hum, home_items))
         if path == "/intro":
             return self._redirect("/#about")
         if path == "/register":
@@ -1112,6 +1252,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"id": rec["id"], "status": rec["status"]})
         if path == "/terms-api":
             terms = C.load_terms()
+            if L.is_en():
+                terms = CE.text("terms", terms)
             return self._json(200, {"markdown": terms,
                                     "html": C.render_markdown(terms)})
         if path == "/verify":
@@ -1233,11 +1375,15 @@ class Handler(BaseHTTPRequestHandler):
             if not user:
                 return self._redirect("/login?next=/inbox")
             items = NT.list_for(user.get("id"), 80)
-            return self._send(200, ui.inbox_page(cfg, user, items))
+            if L.is_en():
+                CE.localize_notifications(items)
+            return self._send(200, ui.inbox_page(cfg, user, items, DM.threads(user.get("id"))))
         if path == "/notify-api/list":
             if not user:
                 return self._json(401, {"error": "auth"})
             items = NT.list_for(user.get("id"), 80)
+            if L.is_en():
+                CE.localize_notifications(items)
             return self._json(200, {"items": items,
                                     "unread": NT.unread_count(user.get("id"))})
         if path == "/notify-api/unread":
@@ -1382,11 +1528,20 @@ class Handler(BaseHTTPRequestHandler):
                 aid = 0
             if aid:
                 edit_item = A.get(aid) or {}
+            social_list = S.all_posts_simple()
+            blog_list = B.all_posts_simple()
+            if L.is_en():
+                for p in social_list:
+                    if p.get("md"):
+                        en = CE.text_loose(f"social:{p.get('id')}:md", "")
+                        if en:
+                            p["md"] = en.replace("\n", " ")
+                CE.localize_blog_cards(blog_list)
             return self._send(200, ui.admin_page(
                 view, user, notice=notice, tab=tab,
                 users_list=U.all_users(), entries_list=K.entries(),
-                activities_list=A.all_items(), social_list=S.all_posts_simple(),
-                blog_list=B.all_posts_simple(),
+                activities_list=A.all_items(), social_list=social_list,
+                blog_list=blog_list,
                 edit_item=edit_item, pending_list=U.list_pending(),
                 sms_pending=SMS.list_pending()))
 
@@ -1406,6 +1561,10 @@ class Handler(BaseHTTPRequestHandler):
             blog_posts = B.list_posts(limit=30, author_uid=uid)
             social_posts = _enrich_feed([p for p in S.feed(viewer_uid, 200)
                                          if p.get("uid") == uid][:20])
+            if L.is_en():
+                rec = dict(rec)
+                CE.localize_profile(rec)
+                CE.localize_blog_cards(blog_posts)
             return self._send(200, ui.profile_page(
                 cfg, user, rec, works,
                 is_following=is_following,
@@ -1865,6 +2024,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(400, {"error": str(exc)})
                 CE.translate_async(f"blog:{pid}:title", title)
                 CE.translate_async(f"blog:{pid}:md", data.get("md", ""))
+                for follower in S.followers(user.get("id")):
+                    if follower != user.get("id"):
+                        NT.add(follower, "follow_update",
+                               f"{user.get('username', '成员')} 发布了新博客：{title}",
+                               f"/blog/{pid}", user.get("username", ""))
                 return self._json(200, {"ok": True, "id": pid})
             if path == "/blog-api/share":
                 try:
@@ -2214,11 +2378,50 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/admin/"):
             if not user or not user.get("is_admin"):
                 return self._json(403, {"error": "forbidden"})
+            if path == "/admin/brand-upload":
+                q = parse_qs(parsed.query)
+                token = self.headers.get("X-CSRF") or q.get("csrf", [""])[0]
+                if not C.hmac.compare_digest(token,
+                                             C.csrf_token("admin", cfg.get("secret", ""))):
+                    return self._json(403, {"error": "csrf"})
+                kind = q.get("kind", [""])[0]
+                if kind not in ("logo", "background"):
+                    return self._json(400, {"error": "无效的图片用途"})
+                limit = 4 * 1024 * 1024 if kind == "logo" else 20 * 1024 * 1024
+                raw = _read_body(self)
+                if not raw:
+                    return self._json(400, {"error": "图片为空"})
+                if len(raw) > limit:
+                    return self._json(413, {"error": "站标不能超过 4MB" if kind == "logo"
+                                            else "背景图不能超过 20MB"})
+                fname = unquote(self.headers.get("X-Filename", "image.png"))
+                try:
+                    name = C.save_brand_image(kind, raw, fname)
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                key = "site_logo" if kind == "logo" else "site_background"
+                old = cfg.get(key) or ""
+                cfg[key] = name
+                C.save_config(cfg)
+                if old and old != name:
+                    C.delete_brand_image(old)
+                return self._json(200, {"ok": True, "name": name, "url": f"/brand/{name}"})
             form = _qs(self)
             if not C.hmac.compare_digest(form.get("csrf", ""),
                                          C.csrf_token("admin", cfg.get("secret", ""))):
                 return self._json(403, {"error": "csrf"})
             tab = form.get("tab") or "modules"
+
+            if path == "/admin/brand-clear":
+                kind = form.get("kind", "")
+                key = {"logo": "site_logo", "background": "site_background"}.get(kind)
+                if key:
+                    old = cfg.get(key) or ""
+                    cfg[key] = ""
+                    C.save_config(cfg)
+                    if old:
+                        C.delete_brand_image(old)
+                return self._redirect(f"/admin?tab=brand&ok={quote('已移除')}")
 
             if path == "/admin/translate-en":
                 started = _run_en_sync(force=form.get("force") == "1")
@@ -2700,7 +2903,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 self.wfile.flush()
             conn.close()
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             self.close_connection = True
         except Exception as exc:
             self.close_connection = True

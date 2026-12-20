@@ -1,0 +1,10 @@
+[Unit]
+Description=Start Aize aesthetic window at 09:00
+
+[Timer]
+OnCalendar=*-*-* 09:00:00
+Persistent=true
+Unit=homeserver-aesthetic-on.service
+
+[Install]
+WantedBy=timers.target

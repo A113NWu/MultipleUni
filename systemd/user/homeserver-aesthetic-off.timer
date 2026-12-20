@@ -1,0 +1,10 @@
+[Unit]
+Description=Close Aize aesthetic window at 15:00
+
+[Timer]
+OnCalendar=*-*-* 15:00:00
+Persistent=true
+Unit=homeserver-aesthetic-off.service
+
+[Install]
+WantedBy=timers.target

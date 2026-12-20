@@ -17,6 +17,7 @@ INTRO_PATH = os.path.join(DATA, "intro.md")
 HUMANAIZE_PATH = os.path.join(DATA, "humanaize.md")
 RULES_PATH = os.path.join(DATA, "contest_rules.md")
 TERMS_PATH = os.path.join(DATA, "terms.md")
+BRAND_DIR = os.path.join(DATA, "brand")
 
 DEFAULT_ADMIN = "A113N"
 DEFAULT_PASSWORD = "110624wu"
@@ -24,6 +25,8 @@ DEFAULT_PASSWORD = "110624wu"
 DEFAULTS = {
     "site_title": "MultipleUni",
     "owner_name": "A113N",
+    "site_logo": "",
+    "site_background": "",
     "tagline": "去中心化联邦 · 独立网盘 · 独立聊天室",
     "admin_user": DEFAULT_ADMIN,
     "admin_pwhash": "",
@@ -234,6 +237,74 @@ def load_terms():
 
 def save_terms(text):
     _save_text(TERMS_PATH, text)
+
+
+# ---------------- 品牌图片 ----------------
+
+_BRAND_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".bmp": "image/bmp",
+    ".avif": "image/avif",
+}
+
+
+def _brand_image_ext(raw: bytes):
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if raw.startswith(b"\xff\xd8"):
+        return ".jpg"
+    if raw.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return ".webp"
+    if raw.startswith(b"BM"):
+        return ".bmp"
+    if len(raw) >= 12 and raw[4:8] == b"ftyp":
+        brands = raw[8:min(len(raw), 64)]
+        if b"avif" in brands or b"avis" in brands:
+            return ".avif"
+        if any(b in brands for b in (b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1")):
+            raise ValueError("暂不支持 HEIC/HEIF，请先转换为 JPG 或 PNG 后上传")
+    return None
+
+
+def brand_mime(name: str) -> str:
+    return _BRAND_MIME.get(os.path.splitext(name or "")[1].lower(), "application/octet-stream")
+
+
+def save_brand_image(kind: str, raw: bytes, filename: str) -> str:
+    if kind not in ("logo", "background"):
+        raise ValueError("不支持的图片用途")
+    if not raw:
+        raise ValueError("图片为空")
+    ext = _brand_image_ext(raw)
+    if not ext:
+        raise ValueError("无法识别的图片格式，请上传 PNG / JPG / WebP / GIF / BMP / AVIF 图片")
+    os.makedirs(BRAND_DIR, exist_ok=True)
+    name = f"{kind}_{int(time.time())}_{secrets.token_hex(5)}{ext}"
+    with open(os.path.join(BRAND_DIR, name), "wb") as f:
+        f.write(raw)
+    return name
+
+
+def brand_path(name: str):
+    if not name or "/" in name or "\\" in name or name.startswith("."):
+        return None
+    p = os.path.join(BRAND_DIR, name)
+    return p if os.path.isfile(p) else None
+
+
+def delete_brand_image(name: str) -> None:
+    p = brand_path(name)
+    if p:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
 
 
 # ---------------- 会话 ----------------

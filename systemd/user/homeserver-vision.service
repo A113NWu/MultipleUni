@@ -1,0 +1,15 @@
+[Unit]
+Description=Humanaize vision llama-server (Qwen3.5-27B + mmproj)
+After=network-online.target
+Conflicts=homeserver-llama.service
+
+[Service]
+Type=simple
+ExecStart=/home/allenwu/homeserver/scripts/start-vision.sh
+StandardOutput=append:/home/allenwu/homeserver/logs/vision.log
+StandardError=append:/home/allenwu/homeserver/logs/vision.log
+Restart=no
+TimeoutStartSec=600
+
+[Install]
+WantedBy=default.target

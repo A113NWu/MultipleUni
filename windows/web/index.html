@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MultipleUni</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="card offline">
+      <div class="logo">M</div>
+      <h1>MultipleUni</h1>
+      <p class="lead">暂时无法连接到服务器</p>
+      <p class="muted">当前服务器地址：<code id="server-url">…</code></p>
+      <p class="hint">请检查网络连接，或确认服务器地址是否正确。连接恢复后会自动打开页面。</p>
+      <div class="actions">
+        <button id="retry" class="primary" type="button">立即重试</button>
+        <button id="settings" class="secondary" type="button">切换服务器地址</button>
+      </div>
+      <p id="status" class="status"><span id="spinner" class="spinner hidden"></span><span id="status-text">正在检查服务器连接…</span></p>
+    </main>
+    <script src="./offline.js"></script>
+  </body>
+</html>

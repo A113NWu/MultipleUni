@@ -28,12 +28,15 @@ _lock = threading.Lock()
 _mem = None
 _mem_stamp = None
 CJK = re.compile(r"[\u4e00-\u9fff]")
-CHUNK = 1400
+CHUNK = 900
 
 PROMPT = ("You are a professional translator. Translate the user's Chinese text into natural, "
-          "idiomatic English. Rules: keep Markdown syntax exactly (headings, lists, bold, links, "
-          "images, code fences, tables); never translate or alter URLs, file paths, code, or "
-          "product names; keep paragraph breaks; output ONLY the translation, no notes.")
+          "idiomatic English. Rules: translate EVERY Chinese character including slang, internet "
+          "terms and nicknames (e.g. UP主 → uploader, 老师 → sensei/teacher as appropriate, "
+          "娘 → girl); keep Markdown syntax exactly (headings, lists, bold, links, images, code "
+          "fences, tables); never translate or alter URLs, file paths, code, @usernames, or product "
+          "names; keep paragraph breaks; output ONLY the English translation, never explanations, "
+          "notes, parenthetical comments or instructions.")
 
 
 def _load():
@@ -83,6 +86,14 @@ def _needs(text):
     return bool(text) and bool(CJK.search(str(text)))
 
 
+def _residual_cjk(text):
+    """译文里除 @用户名、URL、行内代码外是否仍残留中文。"""
+    t = re.sub(r"@[\w\u4e00-\u9fff-]+", " ", str(text or ""))
+    t = re.sub(r"https?://\S+", " ", t)
+    t = re.sub(r"`[^`]*`", " ", t)
+    return bool(CJK.search(t))
+
+
 def _chunks(text, limit=CHUNK):
     """按空行分段并合并，代码块保持完整。"""
     parts = re.split(r"(```.*?```)", text, flags=re.S)
@@ -107,11 +118,12 @@ def _chunks(text, limit=CHUNK):
     return [c for c in out if c.strip()] or ([text] if text.strip() else [])
 
 
-def _call(source, timeout=180):
+def _call(source, timeout=180, extra=""):
+    prompt = PROMPT + (("\n\n" + extra) if extra else "")
     body = json.dumps({
-        "messages": [{"role": "system", "content": PROMPT},
+        "messages": [{"role": "system", "content": prompt},
                      {"role": "user", "content": source}],
-        "max_tokens": min(1800, max(220, int(len(source) * 1.6) + 120)),
+        "max_tokens": min(2400, max(300, int(len(source) * 1.8) + 160)),
         "temperature": 0.2, "top_p": 0.9,
     }).encode()
     req = urllib.request.Request(R.LLAMA_CHAT_URL, data=body,
@@ -135,6 +147,13 @@ def translate_text(source):
     for chunk in _chunks(source):
         try:
             out = _call(chunk)
+            if out and _residual_cjk(out) and CJK.search(chunk):
+                retry = _call(chunk, extra=(
+                    "The previous attempt kept some Chinese text. Rewrite the ENTIRE "
+                    "translation in pure English. No Chinese characters may remain except "
+                    "inside @usernames, URLs or code. Output only the translation."))
+                if retry and not _residual_cjk(retry):
+                    out = retry
         except Exception:
             return ""
         if not out:
@@ -153,6 +172,12 @@ def text(key, source):
     if rec.get("h") == _digest(source) and rec.get("en"):
         return rec["en"]
     return source
+
+
+def text_loose(key, fallback=""):
+    """按缓存键取译文（不校验源指纹，用于截断过的摘要展示）。"""
+    rec = _load()["items"].get(key) or {}
+    return rec.get("en") or fallback
 
 
 def translate_key(key, source, force=False):
@@ -188,9 +213,11 @@ def localize_feed(posts):
         pid = p.get("id")
         if p.get("md"):
             p["md"] = text(f"social:{pid}:md", p["md"])
-        for c in p.get("comments") or []:
-            if c.get("md"):
-                c["md"] = text(f"social:{pid}:c:{c.get('id')}", c["md"])
+        comments = p.get("comments")
+        if isinstance(comments, list):
+            for c in comments:
+                if isinstance(c, dict) and c.get("md"):
+                    c["md"] = text(f"social:{pid}:c:{c.get('id')}", c["md"])
     return posts
 
 
@@ -221,6 +248,31 @@ def localize_chat(msgs):
         if m.get("text"):
             m["text"] = text(f"chat:{m.get('id')}:text", m["text"])
     return msgs
+
+
+def localize_activity(item):
+    if not item:
+        return item
+    aid = item.get("id")
+    for field in ("title", "subtitle", "desc", "rules"):
+        if item.get(field):
+            item[field] = text(f"activity:{aid}:{field}", item[field])
+    return item
+
+
+def localize_profile(rec):
+    if not rec:
+        return rec
+    if rec.get("signature"):
+        rec["signature"] = text(f"user:{rec.get('id')}:signature", rec["signature"])
+    return rec
+
+
+def localize_notifications(items):
+    for it in items or []:
+        if it.get("text"):
+            it["text"] = text(f"notify:{it.get('id')}:text", it["text"])
+    return items
 
 
 # ---------------- 批量翻译 ----------------
@@ -265,6 +317,7 @@ def sync(force=False, progress=None):
         pid = p.get("id")
         one(f"blog:{pid}:title", p.get("title", ""), f"blog#{pid} 标题")
         one(f"blog:{pid}:md", p.get("md", ""), f"blog#{pid} 正文")
+        one(f"blog:{pid}:excerpt", p.get("excerpt", ""), f"blog#{pid} 摘要")
         for c in p.get("comments") or []:
             one(f"blog:{pid}:c:{c.get('id')}", c.get("md", ""), f"blog#{pid} 评论#{c.get('id')}")
 
@@ -284,6 +337,32 @@ def sync(force=False, progress=None):
     try:
         import config as C
         one("tagline", C.load_config().get("tagline", ""), "站点简介")
+        one("terms", C.load_terms(), "用户协议")
+        one("contest_rules", C.load_rules(), "活动规则")
+    except Exception:
+        pass
+
+    try:
+        import activities as A
+        for a in A.all_items():
+            aid = a.get("id")
+            for field, label in (("title", "名称"), ("subtitle", "副标题"),
+                                 ("desc", "介绍"), ("rules", "规则")):
+                one(f"activity:{aid}:{field}", a.get(field, ""),
+                    f"活动#{aid} {label}")
+    except Exception:
+        pass
+
+    try:
+        import users as U
+        for u in U.all_users():
+            one(f"user:{u.get('id')}:signature", u.get("signature", ""),
+                f"用户#{u.get('id')} 签名")
+        import notify as NT
+        for u in U.all_users():
+            for it in NT.list_for(u.get("id"), 200):
+                one(f"notify:{it.get('id')}:text", it.get("text", ""),
+                    f"通知#{it.get('id')}")
     except Exception:
         pass
 

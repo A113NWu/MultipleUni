@@ -6,9 +6,12 @@ import subprocess
 import threading
 import time
 import urllib.request
+from datetime import datetime
 
 SLEEP_AFTER = int(os.environ.get("IDLE_SUSPEND_SECONDS", "300"))
 HEAVY_SERVICES = ["homeserver-humanaize", "homeserver-llama"]
+# 週六、週日、週一保持 Humanaize2 與閒置思考運行，不參與節能掛起。
+KEEP_ALIVE_WEEKDAYS = (5, 6, 0)
 LLAMA_HEALTH = "http://127.0.0.1:9931/health"
 HUMANAIZE_HEALTH = "http://127.0.0.1:8082/"
 # Humanaize 首選 8082，若被佔用會自動順延到 8083+；QQ 等程序可能搶走 8082，
@@ -32,6 +35,11 @@ def _sc(*args):
         return False
 
 
+def keep_alive_today(now=None):
+    """週六/週日/週一返回 True：這兩天一夜保持運行，讓閒置思考不中斷。"""
+    return (now or datetime.now()).weekday() in KEEP_ALIVE_WEEKDAYS
+
+
 def status():
     with _lock:
         idle = int(time.time() - _last)
@@ -40,6 +48,7 @@ def status():
         "busy": _busy,
         "idle_seconds": idle,
         "suspend_after": SLEEP_AFTER,
+        "keep_alive": keep_alive_today(),
         "note": _note,
     }
 
@@ -113,6 +122,13 @@ def _watch():
     global _suspended, _note
     while True:
         time.sleep(20)
+        if keep_alive_today():
+            # 週末與週一不掛起；若午夜前已掛起，這裡自動喚醒並保持閒置思考。
+            with _lock:
+                need = _suspended and not _busy
+            if need:
+                _resume()
+            continue
         with _lock:
             idle = time.time() - _last
             should = (not _suspended) and (not _busy) and idle > SLEEP_AFTER

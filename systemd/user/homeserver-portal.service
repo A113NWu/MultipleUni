@@ -9,6 +9,7 @@ WorkingDirectory=/home/allenwu/homeserver
 Environment=PORTAL_PORT=8081
 Environment=IDLE_SUSPEND_SECONDS=300
 ExecStart=/usr/bin/python3 /home/allenwu/homeserver/portal/app.py
+StandardError=append:/home/allenwu/homeserver/logs/portal-err.log
 Restart=always
 RestartSec=4
 

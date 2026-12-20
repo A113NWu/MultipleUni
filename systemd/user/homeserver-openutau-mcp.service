@@ -1,0 +1,16 @@
+[Unit]
+Description=OpenUTAU MCP bridge (stdio engine -> HTTP MCP for Aize)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u /home/allenwu/homeserver/scripts/openutau_mcp_bridge.py
+Environment=OPENUTAU_MCP_HOME=/home/allenwu/openutau-mcp/home
+Environment=OPENUTAU_MCP_BRIDGE_PORT=9935
+StandardOutput=append:/home/allenwu/homeserver/logs/openutau-bridge.log
+StandardError=append:/home/allenwu/homeserver/logs/openutau-bridge.log
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

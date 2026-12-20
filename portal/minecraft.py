@@ -166,6 +166,11 @@ def status():
             "mods": len(mods),
             "mod_names": mods,
         }
+    try:
+        with open(os.path.join(MC_DIR, "public-address.txt"), "r", encoding="utf-8") as f:
+            data["public"] = f.read(200).strip()
+    except OSError:
+        data["public"] = ""
     with _lock:
         _cache["at"] = now
         _cache["data"] = data

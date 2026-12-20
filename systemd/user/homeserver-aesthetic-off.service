@@ -1,0 +1,6 @@
+[Unit]
+Description=Close Aize aesthetic window (switch back to 14B chat)
+
+[Service]
+Type=oneshot
+ExecStart=/home/allenwu/homeserver/scripts/aesthetic-window.sh off

@@ -4,6 +4,7 @@
 from html import escape
 import json
 import time
+from urllib.parse import quote
 
 import config as C
 import dm as DM
@@ -29,26 +30,48 @@ body{
 a{color:var(--accent);text-decoration:none}
 a:hover{color:#c3caff}
 .topbar{
-  position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;
-  padding:14px 28px;background:rgba(14,14,16,.82);backdrop-filter:blur(14px);
+  position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
+  padding:10px 20px;background:rgba(14,14,16,.82);backdrop-filter:blur(14px);
   border-bottom:1px solid var(--border);
 }
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.14em;font-size:13px}
+@font-face{font-family:"Orbitron";src:url("/fonts/Orbitron.ttf") format("truetype");font-weight:400 900;font-style:normal;font-display:swap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.14em;font-size:13px;flex:none}
+.brand .wordmark{font-family:"Orbitron","Inter",sans-serif;font-size:25px;line-height:1;letter-spacing:.02em;font-weight:800;color:#fff;white-space:nowrap}
+[data-theme="light"] .brand .wordmark{color:#000}
 .brand .mark{
   width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:15px;
   background:linear-gradient(145deg,var(--accent),var(--accent-deep));color:#141420;font-weight:800;
+  overflow:hidden;flex:none;
 }
-.nav{display:flex;gap:4px;margin-left:8px;flex-wrap:wrap}
-.nav a{padding:7px 12px;border-radius:9px;color:var(--muted);font-size:13px}
+.brand .mark.has-logo{padding:0;background:var(--bg-input)}
+.brand .mark.has-logo img{width:100%;height:100%;object-fit:contain;display:block}
+.nav{display:flex;gap:2px;margin-left:6px;flex-wrap:nowrap;min-width:0;flex:0 1 auto;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav a{padding:6px 10px;border-radius:9px;color:var(--muted);font-size:13px;white-space:nowrap}
 .nav a:hover{background:var(--bg-hover);color:var(--text)}
 .nav a.on{background:var(--bg-hover);color:var(--text)}
 .spacer{flex:1}
+.layout-shell{display:flex;align-items:flex-start;justify-content:center;gap:22px;max-width:none;margin:0;padding:0 24px 0 214px}
+.layout-shell > main{flex:1 1 auto;min-width:0;margin:0}
+.side-nav{display:flex;flex-direction:column;gap:6px;flex:none;width:190px;position:fixed;left:0;top:0;bottom:0;z-index:19;padding:74px 12px 20px;background:var(--bg-elev);border:0;border-right:1px solid var(--border);border-radius:0;box-shadow:none;overflow-y:auto;scrollbar-width:none}
+.side-nav::-webkit-scrollbar{display:none}
+.side-nav-links{display:flex;flex-direction:column;gap:3px}
+.side-nav-links a{display:block;padding:8px 12px;border-radius:10px;color:var(--muted);font-size:13px;white-space:nowrap}
+.side-nav-links a:hover{background:var(--bg-hover);color:var(--text)}
+.side-nav-links a.on{background:var(--bg-hover);color:var(--text);font-weight:600}
+.side-nav-foot{display:flex;align-items:center;justify-content:center;gap:8px;padding-top:10px;margin-top:2px;border-top:1px solid var(--border)}
+.nav-toggle{display:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--border);background:var(--bg-input);color:var(--muted);cursor:pointer;font-size:15px;place-items:center;flex:none}
+.side-nav-head{display:none}
+.side-nav-bg{display:none}
 .pill{
   font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--border-strong);
   color:var(--muted);white-space:nowrap
 }
+.topbar .pill{flex:none;padding:4px 9px}
 .pill.ok{color:var(--ok);border-color:rgba(99,210,165,.35)}
 .pill.off{color:var(--danger);border-color:rgba(242,104,94,.35)}
+.pill.dl{display:inline-flex;align-items:center;gap:4px;color:var(--accent);border-color:rgba(169,180,255,.45)}
+.pill.dl:hover{color:#fff;border-color:var(--accent);background:rgba(169,180,255,.12)}
 .wrap{max-width:1080px;margin:0 auto;padding:38px 24px 70px}
 .hero{padding:26px 0 30px}
 .hero h1{font-size:clamp(28px,4vw,44px);margin:0 0 10px;letter-spacing:-.02em}
@@ -128,6 +151,7 @@ textarea{min-height:160px;resize:vertical;line-height:1.6}
 .tabpane.on{display:block}
 .admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 @media(max-width:820px){.admin-grid{grid-template-columns:1fr}.wrap{padding:26px 16px 60px}.topbar{padding:12px 16px}}
+@media(min-width:721px){.topbar{padding-left:214px}}
 .kv{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px dashed var(--border);font-size:13px}
 .kv:last-child{border-bottom:0}
 .kv span:first-child{color:var(--muted)}
@@ -178,14 +202,15 @@ footer.site{margin-top:46px;padding-top:18px;border-top:1px solid var(--border);
 .emoji-bar button:hover{background:var(--bg-hover)}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:50;padding:20px}
 .modal-bg.on{display:grid}
-.modal{width:100%;max-width:360px;background:var(--bg-elev);border:1px solid var(--border);border-radius:14px;padding:24px;box-shadow:var(--shadow)}
+.modal{width:100%;max-width:360px;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;background:var(--bg-elev);border:1px solid var(--border);border-radius:14px;padding:24px;box-shadow:var(--shadow)}
 .typing{color:var(--muted);font-size:12px;padding:0 18px 8px;display:none}
 .typing.on{display:block}
 /* 科幻感 */
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
   background-image:linear-gradient(rgba(169,180,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(169,180,255,.04) 1px,transparent 1px);
   background-size:64px 64px;-webkit-mask-image:radial-gradient(900px 560px at 75% 0%,#000,transparent 78%);mask-image:radial-gradient(900px 560px at 75% 0%,#000,transparent 78%)}
-.topbar,.wrap{position:relative;z-index:1}
+.topbar{position:sticky;z-index:25}
+.wrap{position:relative;z-index:1}
 .brand .mark{box-shadow:0 0 18px rgba(169,180,255,.5)}
 .card:hover{box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 1px rgba(169,180,255,.16),0 0 36px rgba(169,180,255,.10)}
 .music-sec{margin:34px 0 8px}
@@ -226,7 +251,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 @media(max-width:720px){.player{flex-direction:column}.disc{width:110px;height:110px;align-self:center}}
 """
 CSS += r"""
-.uchip{display:flex;align-items:center;gap:8px;padding:5px 10px 5px 5px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);font-size:13px}
+.uchip{display:flex;align-items:center;gap:8px;padding:5px 10px 5px 5px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);font-size:13px;flex:none;white-space:nowrap}
 .uchip:hover{border-color:var(--border-strong);color:var(--text)}
 .uav{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:linear-gradient(145deg,var(--accent),var(--accent-deep));color:#141420;font-weight:700;font-size:12px}
 .uav img{width:100%;height:100%;object-fit:cover}
@@ -241,7 +266,7 @@ CSS += r"""
 .modal h2{margin:0 0 4px;font-size:19px}
 .modal .sub{color:var(--muted);font-size:12.5px;margin:0 0 16px}
 .modal .close{float:right;background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;line-height:1}
-.rules-box{max-height:190px;overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:12.5px;color:#cfcfd6;margin:6px 0 10px}
+.rules-box{max-height:min(190px,26vh);overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:12.5px;color:#cfcfd6;margin:6px 0 10px}
 .rules-box h1,.rules-box h2,.rules-box h3{font-size:14px;margin:8px 0 6px}
 .rules-box ul,.rules-box ol{padding-left:18px;margin:6px 0}
 .checkline{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--muted);margin:8px 0 0}
@@ -309,19 +334,33 @@ a.avatar{text-decoration:none}
 /* ---------- 移动端 ---------- */
 @media(max-width:720px){
   body{overflow-x:hidden}
-  .topbar{flex-wrap:wrap;gap:8px;padding:10px 14px}
+  .topbar{flex-wrap:nowrap;gap:4px;padding:8px}
+  .topbar > *{flex:none}
   .brand{font-size:12px;letter-spacing:.04em;min-width:0}
+  .brand .wordmark{font-size:15px}
   .brand .mark{width:26px;height:26px;font-size:13px;border-radius:8px}
   .brand > span:last-child{max-width:32vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .nav{order:3;width:100%;margin-left:0;flex-wrap:nowrap;overflow-x:auto;gap:2px;scrollbar-width:none}
-  .nav::-webkit-scrollbar{display:none}
-  .nav a{white-space:nowrap;padding:6px 10px;font-size:12.5px}
+  .nav{order:0;flex:1 1 auto;width:auto;min-width:0;margin-left:0;flex-wrap:nowrap;overflow-x:auto;gap:0;scrollbar-width:none}
+  .nav a{white-space:nowrap;padding:5px 7px;font-size:12px}
   .topbar .spacer{display:none}
   .topbar a.pill[href="/admin"]{display:none}
-  .auth-actions{margin-left:auto}
-  .uchip{font-size:12px;padding:3px 8px 3px 3px}
-  .uchip .uav{width:22px;height:22px}
-  .topbar .pill{font-size:11px;padding:2px 8px}
+  .auth-actions{margin-left:0;gap:4px}
+  .theme-toggle,.bell{width:28px;height:28px;border-radius:8px;font-size:12px}
+  .uchip{font-size:12px;padding:2px;gap:0}
+  .uchip > span:last-child{display:none}
+  .uchip .uav{width:24px;height:24px}
+  .topbar .pill{font-size:10.5px;padding:3px 6px}
+  .nav-toggle{display:grid;width:28px;height:28px;border-radius:8px;font-size:13px}
+  .layout-shell{display:block;padding:0}
+  .side-nav{position:fixed;left:0;top:0;bottom:0;width:min(240px,78vw);max-height:none;z-index:60;border-radius:0;border:0;border-right:1px solid var(--border);padding:calc(14px + env(safe-area-inset-top)) 12px 18px;transform:translateX(-105%);visibility:hidden;transition:transform .25s var(--ease),visibility .25s var(--ease);box-shadow:var(--shadow);overflow-y:auto}
+  .side-nav.open{transform:none;visibility:visible}
+  .side-nav-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px 8px;color:var(--muted);font-size:12px;letter-spacing:.12em}
+  .side-nav-close{background:none;border:0;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;padding:2px 6px}
+  .side-nav-links{gap:4px;overflow:visible}
+  .side-nav-links a{padding:10px 12px;font-size:14px}
+  .side-nav-bg.on{display:block;position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
+  .topbar .pill.dl{padding:4px 6px}
+  .topbar .pill.dl .dl-label{display:none}
   .wrap{padding:20px 14px 50px}
   .hero{padding:16px 0 22px}
   .hero h1{font-size:26px}
@@ -469,6 +508,49 @@ CSS += r"""
 .attach img{width:34px;height:34px;object-fit:cover;border-radius:6px}
 .attach .rm{background:none;border:0;color:var(--muted);cursor:pointer;font-size:14px}
 .attach .rm:hover{color:var(--danger)}
+/* 登录后的首页：动态主栏 + 独立信息栏 */
+.home-social-wrap{max-width:1680px;margin:0 auto;padding:26px 32px 80px}
+.home-social-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.home-social-main{min-width:0}
+.home-rail{display:flex;flex-direction:column;gap:14px;position:sticky;top:82px;max-height:calc(100vh - 100px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+.home-rail::-webkit-scrollbar{width:6px}
+.home-rail::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:99px}
+.rail-notices .rail-list{max-height:250px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+.rail-notices .rail-list::-webkit-scrollbar{width:5px}
+.rail-notices .rail-list::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:99px}
+.rail-card{min-width:0;background:linear-gradient(180deg,var(--bg-elev),#131316);border:1px solid var(--border);border-radius:14px;padding:16px 17px}
+.rail-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.rail-card h2{font-size:14px;margin:0;letter-spacing:.01em}
+.rail-label{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:.16em;color:var(--muted)}
+.rail-big{font-size:34px;font-weight:750;line-height:1.1;letter-spacing:-.04em;color:var(--text)}
+.rail-live{display:inline-flex;align-items:center;gap:7px;color:var(--ok);font-size:11.5px}
+.rail-topic{margin-top:11px}
+.rail-topic-line{display:flex;justify-content:space-between;gap:12px;font-size:12.5px}
+.rail-topic-line span:last-child{color:var(--muted);font-variant-numeric:tabular-nums}
+.rail-topic-track{height:4px;margin-top:6px;background:var(--bg-input);border-radius:99px;overflow:hidden}
+.rail-topic-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent-deep),var(--accent))}
+.rail-server-name{font-weight:650;font-size:13.5px;margin-bottom:5px;overflow-wrap:anywhere}
+.rail-server-meta,.rail-item-meta{color:var(--muted);font-size:11.5px}
+.rail-address{margin-top:10px;padding:7px 9px;background:var(--bg-input);border-radius:8px;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;color:var(--text)}
+.rail-list{display:flex;flex-direction:column;gap:4px}
+.rail-item{display:block;color:var(--text);padding:8px 0;border-bottom:1px solid var(--border)}
+.rail-item:last-child{border-bottom:0;padding-bottom:0}
+.rail-item:first-child{padding-top:0}
+a.rail-item:hover{color:var(--accent)}
+.rail-item-title{font-size:12.5px;line-height:1.55;overflow-wrap:anywhere}
+.rail-item.unread .rail-item-title::before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--accent);margin:0 6px 2px 0}
+.rail-blog-title{display:block;font-size:14px;font-weight:650;line-height:1.55;color:var(--text);margin-bottom:7px;overflow-wrap:anywhere}
+.rail-blog-title:hover{color:var(--accent)}
+.rail-empty{color:var(--muted);font-size:12.5px;margin:0}
+.rail-more{font-size:11.5px;white-space:nowrap}
+@media(max-width:1100px){
+  .home-social-grid{grid-template-columns:1fr}
+  .home-rail{position:static;max-height:none;overflow:visible;padding-right:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:680px){
+  .home-social-wrap{padding:18px 12px 70px}
+  .home-rail{grid-template-columns:1fr}
+}
 /* ---------- 活动列表 ---------- */
 .activity-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;margin-top:22px}
 .activity-card{display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,var(--bg-elev),#131316);border:1px solid var(--border);border-radius:14px;padding:22px;transition:transform .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease)}
@@ -560,6 +642,7 @@ CSS += r"""
 [data-theme="light"] body{background:radial-gradient(1200px 700px at 80% -10%,rgba(85,102,232,.10),transparent 60%),var(--bg)}
 [data-theme="light"] body::before{background-image:linear-gradient(rgba(85,102,232,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(85,102,232,.05) 1px,transparent 1px)}
 [data-theme="light"] .topbar{background:rgba(244,245,248,.86)}
+[data-theme="light"] .side-nav{background:#fff}
 [data-theme="light"] .m-topbar,[data-theme="light"] .m-nav{background:rgba(248,249,251,.96)}
 [data-theme="light"] .card{background:linear-gradient(180deg,#fff,#fafbfd)}
 [data-theme="light"] .chapter-body{background:linear-gradient(180deg,#fff,#fafbfd)}
@@ -577,7 +660,7 @@ CSS += r"""
 [data-theme="light"] .bubble{background:#f2f3f7}
 [data-theme="light"] .msg.me .bubble{background:rgba(85,102,232,.10)}
 [data-theme="light"] .blog-cover-empty{background:linear-gradient(145deg,rgba(85,102,232,.12),#eef0f5)}
-[data-theme="light"] .post,[data-theme="light"] .activity-card{background:linear-gradient(180deg,#fff,#fafbfd)}
+[data-theme="light"] .post,[data-theme="light"] .activity-card,[data-theme="light"] .rail-card{background:linear-gradient(180deg,#fff,#fafbfd)}
 [data-theme="light"] .post-body,[data-theme="light"] .comment,[data-theme="light"] .notice-modal p{color:#33363f}
 [data-theme="light"] .media-grid a{background:#eef0f5}
 [data-theme="light"] .blog-cover-pick button{background:rgba(28,30,38,.55)}
@@ -652,6 +735,21 @@ CSS += r"""
 .dm-form input{flex:1;background:var(--bg-input);border:1px solid var(--border);border-radius:10px;padding:11px 14px;color:var(--text);font-size:14px;font-family:inherit}
 .dm-form input:focus{outline:none;border-color:var(--accent)}
 [data-theme="light"] .dm-msg.me .dm-bubble{background:rgba(85,102,232,.12);border-color:rgba(85,102,232,.28)}
+"""
+
+CSS += r"""
+/* ---------- 自定义站标与背景 ---------- */
+body.has-site-bg{background:linear-gradient(rgba(10,11,16,.62),rgba(10,11,16,.78)),var(--site-bg-image) center/cover fixed no-repeat}
+[data-theme="light"] body.has-site-bg{background:linear-gradient(rgba(244,245,248,.72),rgba(244,245,248,.82)),var(--site-bg-image) center/cover fixed no-repeat}
+@media(max-width:720px){body.has-site-bg{background-attachment:scroll}}
+.brand-admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+.brand-box{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.brand-logo-preview{height:128px;display:grid;place-items:center;background:var(--bg-input);border:1px dashed var(--border-strong);border-radius:10px;overflow:hidden}
+.brand-logo-preview .mark{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;font-size:28px;font-weight:800;background:linear-gradient(145deg,var(--accent),var(--accent-deep));color:#141420;overflow:hidden}
+.brand-logo-preview img{max-width:120px;max-height:104px;object-fit:contain;display:block;border-radius:12px}
+.brand-bg-preview{height:150px;border:1px dashed var(--border-strong);border-radius:10px;background:var(--bg-input) center/cover no-repeat;display:grid;place-items:center;color:var(--muted);font-size:12.5px}
+.brand-file-input{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;opacity:0}
+@media(max-width:720px){.brand-admin-grid{grid-template-columns:1fr}}
 """
 
 UI_MODALS = r"""
@@ -835,9 +933,10 @@ def _oauth_buttons(cfg):
         if not conf.get("enabled") or not _oauth_ready(conf, key):
             continue
         label = escape(conf.get("label") or labels[key])
+        login_label = L.tx(f"{label} 登录", "oauth.login", label=label)
         buttons.append(
             f'<a class="btn ghost oauth-btn" href="/oauth/{key}/start">'
-            f'<b class="oauth-ico">{label[:1]}</b><span>{label} 登录</span></a>')
+            f'<b class="oauth-ico">{label[:1]}</b><span>{login_label}</span></a>')
     if not buttons:
         return ""
     return ('<div class="oauth-sep"><span>或使用第三方账号</span></div>'
@@ -858,8 +957,9 @@ def _oauth_bind_rows(cfg, user):
         label = escape(conf.get("label") or labels[key])
         rec = bound.get(key)
         if rec:
-            rows.append(f'<div class="kv"><span>{label}</span><b>已绑定 · '
-                        f'{escape(rec.get("name") or "")}</b></div>')
+            _oname = escape(rec.get("name") or "")
+            rows.append(f'<div class="kv"><span>{label}</span><b>'
+                        f'{L.tx(f"已绑定 · {_oname}", "profile.linked", name=_oname)}</b></div>')
         else:
             rows.append(f'<div class="kv"><span>{label}</span>'
                         f'<a class="linklike" href="/oauth/{key}/start">去绑定</a></div>')
@@ -992,78 +1092,113 @@ def _avatar(user, size=26):
     return f'<span class="uav" style="width:{size}px;height:{size}px">{initial}</span>'
 
 
+def _brand_url(cfg, key):
+    name = str((cfg or {}).get(key) or "")
+    if not name or not C.brand_path(name):
+        return ""
+    return "/brand/" + quote(name)
+
+
 def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = "") -> str:
     site = escape(cfg.get("site_title", "个人空间"))
+    logo_url = _brand_url(cfg, "site_logo")
+    bg_url = _brand_url(cfg, "site_background")
+    mark_html = (f'<span class="mark has-logo"><img src="{escape(logo_url)}" alt=""></span>'
+                 if logo_url else '<span class="mark">M</span>')
+    fav_html = f'<link rel="icon" href="{escape(logo_url)}">' if logo_url else ''
+    body_attrs = (f' class="has-site-bg" style="--site-bg-image:url(\'{escape(bg_url)}\')"'
+                  if bg_url else '')
 
     def nav(href, label, key):
         cls = ' class="on"' if active == key else ""
         return f'<a href="{href}"{cls}>{label}</a>'
 
-    lang_toggle = (f'<a class="theme-toggle" href="/lang/{"zh" if L.is_en() else "en"}" '
+    theme_btn = ('<button class="theme-toggle" type="button" id="themeToggle" '
+                 f'title="{L.tx("切换亮色/暗色", "nav.theme")}">☾</button>')
+    lang_toggle = (f'<a class="theme-toggle lang-toggle" href="/lang/{"zh" if L.is_en() else "en"}" '
                    f'title="{L.tx("切换到英文", "nav.lang")}">{"中" if L.is_en() else "EN"}</a>')
+    nav_items = (
+        nav("/", L.tx("首页", "nav.home"), "home")
+        + nav("/social", L.tx("动态", "nav.social"), "social")
+        + nav("/blog", L.tx("博客", "nav.blog"), "blog")
+        + nav("/MC-Server", L.tx("MC", "nav.mc"), "mc")
+        + nav("/activities", L.tx("活动", "nav.activities"), "activities")
+        + nav("/chat-room", L.tx("聊天室", "nav.chat"), "chat")
+        + nav("/federation", L.tx("联邦", "nav.federation"), "federation")
+        + ((nav("/ops", L.tx("运维", "nav.ops"), "ops") if user.get("is_admin")
+            else nav("/feedback", L.tx("反馈", "nav.feedback"), "feedback")) if user else "")
+        + nav("/files", L.tx("云盘", "nav.files"), "cloud")
+    )
 
     if user:
-        unread = NT.unread_count(user.get("id"))
-        badge = (f'<span class="bell-badge">{unread if unread < 100 else "99+"}</span>'
-                 if unread else "")
-        bell = (f'<a class="bell" href="/inbox" title="{L.tx("消息中心", "nav.inbox")}" '
-                f'aria-label="{L.tx("消息中心", "nav.inbox")}">'
+        # 消息通知与私信合并：未读数相加，统一进入 /inbox
+        msg_unread = NT.unread_count(user.get("id")) + DM.unread(user.get("id"))
+        badge = (f'<span class="bell-badge">{msg_unread if msg_unread < 100 else "99+"}</span>'
+                 if msg_unread else "")
+        bell = (f'<a class="bell" href="/inbox" title="{L.tx("消息通知（含私信）", "nav.inbox")}" '
+                f'aria-label="{L.tx("消息通知", "nav.inbox")}">'
                 '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" '
                 'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
                 'stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>'
                 '<path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>'
                 f'{badge}</a>')
-        dm_unread = DM.unread(user.get("id"))
-        dm_badge = (f'<span class="bell-badge">{dm_unread if dm_unread < 100 else "99+"}</span>'
-                    if dm_unread else "")
-        dm_link = (f'<a class="bell" href="/dm" title="{L.tx("私信", "nav.dm")}" '
-                   f'aria-label="{L.tx("私信", "nav.dm")}">'
-                   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" '
-                   'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
-                   'stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/>'
-                   '<path d="m3 7 9 6 9-6"/></svg>'
-                   f'{dm_badge}</a>')
         right = (
-            '<button class="theme-toggle" type="button" id="themeToggle" '
-            f'title="{L.tx("切换亮色/暗色", "nav.theme")}">☾</button>'
-            + lang_toggle + dm_link + bell
-            + f'<a class="uchip" href="/settings">{_avatar(user)}<span>{escape(user.get("username",""))}</span></a>'
-            + (f'<a class="pill" href="/admin">{L.tx("管理", "nav.admin")}</a>' if user.get("is_admin") else "")
+            theme_btn + lang_toggle + bell
+            + f'<a class="uchip" href="/settings" title="{L.tx("个人中心", "nav.settings")}">'
+              f'{_avatar(user)}<span>{escape(user.get("username",""))}</span></a>'
             + f'<a class="pill" href="/logout">{L.tx("退出", "nav.logout")}</a>'
         )
     else:
         right = (
             '<div class="auth-actions">'
-            '<button class="theme-toggle" type="button" id="themeToggle" '
-            f'title="{L.tx("切换亮色/暗色", "nav.theme")}">☾</button>'
-            + lang_toggle +
+            + theme_btn + lang_toggle +
             f'<button class="pill" type="button" data-modal="login">{L.tx("登录", "nav.login")}</button>'
             f'<button class="btn sm" type="button" data-modal="reg">{L.tx("注册", "nav.register")}</button></div>'
         )
+    # 下载中心：站内页面汇总 Android / Windows 客户端
+    right += (
+        '<a class="pill dl" href="/download" '
+        f'title="{L.tx("下载最新版客户端", "nav.app_title")}">'
+        '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" '
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>'
+        f'<span class="dl-label">{L.tx("下载中心", "nav.app")}</span></a>'
+    )
     return f"""<!doctype html>
 <html lang="{'en' if L.is_en() else 'zh-CN'}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{escape(title)} · {site}</title><link rel="stylesheet" href="/portal.css">
+<title>{escape(title)} · {site}</title><link rel="stylesheet" href="/portal.css">{fav_html}
 <script>(function(){{try{{var t=localStorage.getItem('mu_theme');if(!t){{t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}}document.documentElement.setAttribute('data-theme',t);}}catch(e){{}}}})();</script>
 <script>window.MU_LANG={'"en"' if L.is_en() else '"zh"'};</script>
-</head><body>
+</head><body{body_attrs}>
 <div class="topbar">
-  <a class="brand" href="/"><span class="mark">M</span><span>{site}</span></a>
-  <nav class="nav">
-    {nav("/", L.tx("首页", "nav.home"), "home")}
-    {nav("/social", L.tx("动态", "nav.social"), "social")}
-    {nav("/blog", L.tx("博客", "nav.blog"), "blog")}
-    {nav("/MC-Server", L.tx("MC", "nav.mc"), "mc")}
-    {nav("/activities", L.tx("活动", "nav.activities"), "activities")}
-    {nav("/chat-room", L.tx("聊天室", "nav.chat"), "chat")}
-    {nav("/federation", L.tx("联邦", "nav.federation"), "federation")}
-    {(nav("/ops", L.tx("运维", "nav.ops"), "ops") if user.get("is_admin") else nav("/feedback", L.tx("反馈", "nav.feedback"), "feedback")) if user else ""}
-    {nav("/files", L.tx("云盘", "nav.files"), "cloud")}
-  </nav>
+  <button class="nav-toggle" type="button" id="navToggle" aria-label="{L.tx("打开导航", "nav.main")}">☰</button>
+  <a class="brand" href="/"><span class="wordmark">{site}</span></a>
   <div class="spacer"></div>
   {right}
 </div>
+<div class="side-nav-bg" id="sideNavBg"></div>
+<div class="layout-shell">
+<aside class="side-nav" id="sideNav" aria-label="{L.tx("主导航", "nav.main")}">
+  <div class="side-nav-head"><span>{L.tx("导航", "nav.main")}</span><button class="side-nav-close" type="button" id="navClose" aria-label="{L.tx("关闭", "nav.close")}">×</button></div>
+  <div class="side-nav-links">{nav_items}</div>
+</aside>
 {body}
+</div>
+<script>
+(function(){{
+  var sb=document.getElementById('sideNav'),bg=document.getElementById('sideNavBg'),
+      tg=document.getElementById('navToggle'),cl=document.getElementById('navClose');
+  if(!sb||!tg) return;
+  function open(){{ sb.classList.add('open'); if(bg) bg.classList.add('on'); }}
+  function close(){{ sb.classList.remove('open'); if(bg) bg.classList.remove('on'); }}
+  tg.addEventListener('click',open);
+  if(cl) cl.addEventListener('click',close);
+  if(bg) bg.addEventListener('click',close);
+  document.addEventListener('keydown',function(e){{ if(e.key==='Escape') close(); }});
+  sb.querySelectorAll('a').forEach(function(a){{ a.addEventListener('click',close); }});
+}})();
+</script>
 {UI_MODALS}
 {UI_JS}
 {AUTH_MODALS.replace("__OAUTH_BUTTONS__", _oauth_buttons(cfg))}
@@ -1317,7 +1452,7 @@ def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "",
             sp_until = "—"
     else:
         sp_until = "—"
-    quota_txt = _fmt_size(quota) if quota else "不限"
+    quota_txt = _fmt_size(quota) if quota else L.tx("不限", "settings.unlimited")
     pct = min(100, int(used * 100 / quota)) if quota else 0
     quota_panel = f"""<div class="panel" style="margin-top:18px">
     <h2>赞助与云盘</h2>
@@ -1437,7 +1572,7 @@ def profile_page(cfg: dict, viewer: dict, rec: dict, works,
   {cover_html}
   <div class="blog-card-body"><h3>{escape(p.get('title', ''))}</h3>
   <p>{escape(p.get('excerpt', ''))}</p>
-  <span class="small muted">{_rel_time(p.get('created'))} · {p.get('views', 0)} 次阅读</span></div></a>""")
+  <span class="small muted">{_rel_time(p.get('created'))} · {L.tx(f"{p.get('views', 0)} 次阅读", "profile.views", n=p.get('views', 0))}</span></div></a>""")
     blog_html = ('<div class="blog-grid">' + ''.join(blog_cards) + '</div>') if blog_cards \
         else '<div class="panel muted">还没有发布博客。</div>'
     social_html = ''.join(_post_html(p, viewer) for p in social_posts) if social_posts \
@@ -1491,7 +1626,9 @@ def profile_page(cfg: dict, viewer: dict, rec: dict, works,
   </section>
   <footer class="site"><span>个人主页</span><span><a href="/blog">博客</a> · <a href="/social">社交动态</a> · <a href="/activities">活动中心</a> · <a href="/chat-room">聊天室</a></span></footer>
 </main>{SOCIAL_JS}"""
-    return layout(f"{rec.get('username', '用户')} 的主页", body, cfg, viewer, "")
+    return layout(L.tx(f"{rec.get('username', '用户')} 的主页", "profile.home_title",
+                       name=rec.get('username', L.tx("用户", "common.user"))),
+                  body, cfg, viewer, "")
 
 
 def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
@@ -1534,7 +1671,8 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
   <button class="btn" type="button" id="cGo">上传作品</button>
 </div>"""
     elif not started:
-        upload = f'<div class="upload-panel muted">活动将于 {escape(start_time.replace("T", " "))} 开始，届时可投稿与投票。</div>'
+        _st = escape(start_time.replace("T", " "))
+        upload = (f'<div class="upload-panel muted">{L.tx(f"活动将于 {_st} 开始，届时可投稿与投票。", "activity.will_start", time=_st)}</div>')
     elif ended:
         upload = '<div class="upload-panel muted">活动已结束，感谢参与。</div>'
     else:
@@ -1555,7 +1693,8 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
     if my_vote:
         for e in entries:
             if e["id"] == my_vote:
-                my_note = f'<span class="pill ok">你已投票：{escape(e["title"])}</span>'
+                _et = escape(e["title"])
+                my_note = (f'<span class="pill ok">{L.tx(f"你已投票：{_et}", "contest.voted", title=_et)}</span>')
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:12px">
     <div class="sec-kicker">RAILWAY PHOTO CONTEST</div>
@@ -1564,8 +1703,8 @@ def contest_page(cfg: dict, user: dict, entries, start_time: str, deadline: str,
     <div class="contest-host">主办方：<b>@陆行中国</b> <b>@上局铁路迷Tong</b> <b>@沈局CRH380BG—5555</b> <b>@爱喝奶茶的一列CR400BF—Z</b></div>
     <div style="display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap">
       <span class="pill {cls}">{state}</span>
-      <span class="pill">开始：{escape(start_time.replace('T',' ') if start_time else '立即')}</span>
-      <span class="pill">截止：{escape(deadline.replace('T',' '))}</span>
+      <span class="pill">{L.tx('开始', 'contest.start')}：{escape(start_time.replace('T',' ') if start_time else L.tx('立即', 'time.now'))}</span>
+      <span class="pill">{L.tx('截止', 'contest.deadline')}：{escape((deadline.replace('T',' ') if deadline else L.tx('未设置', 'common.unset')))}</span>
       <span class="countdown" id="cd" data-start="{escape(start_time)}" data-deadline="{escape(deadline)}"></span>
       {my_note}
       <button class="pill" type="button" id="rulesBtn">查看规则</button>
@@ -2141,9 +2280,14 @@ def login_page(cfg: dict, error: str = "", next_url: str = "/") -> str:
   {_oauth_buttons(cfg)}
   <p class="small muted" style="margin:16px 0 0"><a href="/">{L.tx("返回首页", "login.back")}</a> · {L.tx("还没有账号？回首页点「注册」。", "login.no_account")}</p>
 </form></div>"""
+    logo_url = _brand_url(cfg, "site_logo")
+    bg_url = _brand_url(cfg, "site_background")
+    fav_html = f'<link rel="icon" href="{escape(logo_url)}">' if logo_url else ''
+    body_attrs = (f' class="has-site-bg" style="--site-bg-image:url(\'{escape(bg_url)}\')"'
+                  if bg_url else '')
     return f"""<!doctype html><html lang="{'en' if L.is_en() else 'zh-CN'}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{L.tx("登录", "login.title")} · {escape(cfg.get('site_title',''))}</title>
-<link rel="stylesheet" href="/portal.css"><script>window.MU_LANG={'"en"' if L.is_en() else '"zh"'};</script></head><body>{body}{UI_MODALS}{UI_JS}</body></html>"""
+<link rel="stylesheet" href="/portal.css">{fav_html}<script>window.MU_LANG={'"en"' if L.is_en() else '"zh"'};</script></head><body{body_attrs}>{body}{UI_MODALS}{UI_JS}</body></html>"""
 
 
 def verify_result_page(ok: bool, message: str, next_url: str = "/", cookie: str = "") -> str:
@@ -2180,9 +2324,14 @@ def oauth_result_page(ok: bool, message: str, next_url: str = "/") -> str:
 
 
 def register_pending_page(cfg: dict, message: str) -> str:
+    logo_url = _brand_url(cfg, "site_logo")
+    bg_url = _brand_url(cfg, "site_background")
+    fav_html = f'<link rel="icon" href="{escape(logo_url)}">' if logo_url else ''
+    body_attrs = (f' class="has-site-bg" style="--site-bg-image:url(\'{escape(bg_url)}\')"'
+                  if bg_url else '')
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>注册已提交 · {escape(cfg.get('site_title',''))}</title>
-<link rel="stylesheet" href="/portal.css"></head><body>
+<link rel="stylesheet" href="/portal.css">{fav_html}</head><body{body_attrs}>
 <div class="login-wrap"><div class="login-card" style="text-align:center">
   <div style="font-size:40px;color:var(--accent);line-height:1">✉</div>
   <h1 style="margin-top:10px">注册已提交</h1>
@@ -2325,10 +2474,12 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
 
     activity_rows = ""
     for a in activities_list:
-        state = activities_state_text(a)
+        state = L.localize_text(activities_state_text(a))
+        _home_v = L.tx("开", "common.on") if a.get('show_home') else L.tx("关", "common.off")
+        _live_v = L.tx("是", "common.yes") if a.get('enabled', True) else L.tx("否", "common.no")
         activity_rows += f"""<div class="admin-row" style="flex-wrap:wrap">
         <div class="grow"><b>{escape(a.get('title',''))}</b>
-        <div class="sub">{escape(a.get('kind','photo'))} · {state} · 主页入口：{'开' if a.get('show_home') else '关'} · 上线：{'是' if a.get('enabled', True) else '否'}</div></div>
+        <div class="sub">{escape(a.get('kind','photo'))} · {escape(state)} · {L.tx("主页入口：", "admin.home_entry")}{_home_v} · {L.tx("上线：", "admin.live")}{_live_v}</div></div>
         <a class="pill" href="/admin?tab=activities&aid={a.get('id')}">编辑</a>
         <form method="post" action="/admin/activity-delete" data-confirm="删除该活动及其投稿？" data-danger>
           <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
@@ -2406,8 +2557,8 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     sms_form = f"""<div class="panel" style="margin-top:14px">
       <h2>手机号短信验证</h2>
       <p class="small muted">用户向你配置的号码发送「验证码」短信。用短信转发 App（如 SMS Forwarder、Tasker、MacroDroid）把收到的短信转发到
-        <code>本站地址/sms-api/inbound</code>，请求头带 <code>X-Sms-Token</code>，JSON 体为
-        <code>{{"from":"发送者号码","text":"短信内容"}}</code>。</p>
+        <code>{L.tx("本站地址", "admin.site_url")}/sms-api/inbound</code>，请求头带 <code>X-Sms-Token</code>，JSON 体为
+        <code>{{"from":"{L.tx("发送者号码", "admin.sender_number")}","text":"{L.tx("短信内容", "admin.sms_body")}"}}</code>。</p>
       <form method="post" action="/admin/sms">
         <input type="hidden" name="csrf" value="{csrf}">
         <label class="switch"><input type="checkbox" name="sms_enabled" {"checked" if sms.get("enabled", True) else ""}> 开启手机号验证</label>
@@ -2454,7 +2605,7 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       <p class="small muted" style="margin:2px 0 6px">Secret：{'已保存' if has_secret else '未保存'} · 登录入口：{'可用' if ready else '不可用'}</p>
       <p class="small muted" style="margin:0 0 6px">回调地址（复制到平台后台，必须完全一致）：<code>{escape(cfg.get('_base_url',''))}/oauth/{name}/callback</code></p>
       {warn}
-      <label class="switch"><input type="checkbox" name="oauth_{name}_enabled" {"checked" if conf.get("enabled") else ""}> 启用 {title}</label>
+      <label class="switch"><input type="checkbox" name="oauth_{name}_enabled" {"checked" if conf.get("enabled") else ""}> {L.tx(f"启用 {L.localize_text(title)}", "admin.enable_named", name=L.localize_text(title))}</label>
       <div class="row">
         <label class="field">Client ID / AppID<input name="oauth_{name}_client_id" value="{escape(conf.get('client_id',''))}"></label>
         <label class="field">Client Secret<input name="oauth_{name}_client_secret" type="password" placeholder="{secret_placeholder}"></label>
@@ -2477,6 +2628,22 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       {_oauth_form("generic", "通用 OAuth", "任意标准 OAuth 2.0 提供方，按你的服务填写地址与字段名。", generic=True)}
       <div style="margin-top:16px"><button class="btn" type="submit">保存第三方登录</button></div>
     </form>"""
+
+    logo_url = _brand_url(cfg, "site_logo")
+    bg_url = _brand_url(cfg, "site_background")
+    brand_logo_preview = (f'<img src="{escape(logo_url)}" alt="当前站标">' if logo_url
+                          else '<span class="mark">M</span>')
+    brand_remove_logo = (f"""<form method="post" action="/admin/brand-clear" data-confirm="移除当前站标？">
+      <input type="hidden" name="csrf" value="{csrf}">
+      <input type="hidden" name="tab" value="brand">
+      <input type="hidden" name="kind" value="logo">
+      <button class="btn ghost sm">移除站标</button></form>""" if logo_url else "")
+    brand_remove_bg = (f"""<form method="post" action="/admin/brand-clear" data-confirm="移除当前背景图？">
+      <input type="hidden" name="csrf" value="{csrf}">
+      <input type="hidden" name="tab" value="brand">
+      <input type="hidden" name="kind" value="background">
+      <button class="btn ghost sm">移除背景图</button></form>""" if bg_url else "")
+    brand_bg_style = (f' style="background-image:url(\'{escape(bg_url)}\')"' if bg_url else "")
 
     is_edit = bool(edit_item.get("id"))
     kind_opts = "".join(
@@ -2510,10 +2677,11 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
 
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:16px"><h1>管理员</h1>
-  <p>已登录：{escape(user.get('username',''))} · 修改立即生效</p></section>
+  <p>{L.tx(f"已登录：{user.get('username','')} · 修改立即生效", "admin.signed_in", name=escape(user.get('username','')))}</p></section>
   {notice_html}
   <div class="tabs">
     <button class="{'on' if tab=='modules' else ''}" data-tab="modules">功能与权限</button>
+    <button class="{'on' if tab=='brand' else ''}" data-tab="brand">品牌外观</button>
     <button class="{'on' if tab=='content' else ''}" data-tab="content">首页内容</button>
     <button class="{'on' if tab=='activities' else ''}" data-tab="activities">活动</button>
     <button class="{'on' if tab=='social' else ''}" data-tab="social">动态管理</button>
@@ -2536,6 +2704,34 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       {module_rows}
       <div style="margin-top:20px"><button class="btn" type="submit">保存功能设置</button></div>
     </form>
+  </section>
+
+  <section class="tabpane {'on' if tab=='brand' else ''}" id="pane-brand">
+    <div class="panel">
+      <h2>自定义站标与背景</h2>
+      <p class="small muted">站标显示在顶部品牌区与浏览器标签图标；背景图铺满全站，会自动叠加半透明遮罩保证内容清晰。支持 PNG / JPG / WebP / GIF / BMP / AVIF，站标不超过 4MB，背景图不超过 20MB。</p>
+      <div class="brand-admin-grid">
+        <div class="brand-box">
+          <strong>站标</strong>
+          <div class="brand-logo-preview" id="brandLogoPreview">{brand_logo_preview}</div>
+          <input type="file" id="brandLogoFile" class="brand-file-input" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <label class="btn ghost sm" for="brandLogoFile" id="brandLogoPick">{'更换站标' if logo_url else '上传站标'}</label>
+            {brand_remove_logo}
+          </div>
+        </div>
+        <div class="brand-box">
+          <strong>背景图</strong>
+          <div class="brand-bg-preview" id="brandBgPreview"{brand_bg_style}>{'' if bg_url else '尚未设置背景图'}</div>
+          <input type="file" id="brandBgFile" class="brand-file-input" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <label class="btn ghost sm" for="brandBgFile" id="brandBgPick">{'更换背景图' if bg_url else '上传背景图'}</label>
+            {brand_remove_bg}
+          </div>
+        </div>
+      </div>
+      <p class="small muted" style="margin-top:14px">上传后立即全站生效；建议站标使用正方形图片，背景图使用横向高清图片。</p>
+    </div>
   </section>
 
   <section class="tabpane {'on' if tab=='content' else ''}" id="pane-content">
@@ -2638,7 +2834,7 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       <div class="kv"><span>账号身份</span><b>管理员 · 系统 AI 成员</b></div>
       <label class="switch"><input type="checkbox" name="aize_social_enabled" {"checked" if cfg.get("aize_social_enabled") else ""}> 允许 Aize 自主冲浪、发动态、评论点赞</label>
       <div class="row">
-        <label class="field">分享间隔（分钟）<input type="number" min="5" name="aize_social_min" value="{max(5, int((cfg.get('aize_social_interval') or 3600) // 60))}"></label>
+        <label class="field">逛站间隔（分钟）<input type="number" min="5" name="aize_social_min" value="{max(5, int((cfg.get('aize_social_interval') or 3600) // 60))}"></label>
         <label class="field">主动聊天间隔（分钟）<input type="number" min="5" name="aize_chat_min" value="{max(5, int((cfg.get('aize_chat_interval') or 1800) // 60))}"></label>
       </div>
       <label class="switch"><input type="checkbox" name="aize_chat_enabled" {"checked" if cfg.get("aize_chat_enabled") else ""}> 允许 Aize 主动去聊天室说话</label>
@@ -2647,7 +2843,7 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
         <label class="field">巡检间隔（分钟）<input type="number" min="2" name="aize_ops_min" value="{max(2, int((cfg.get('aize_ops_interval') or 900) // 60))}"></label>
       </div>
       <label class="field">冲浪信息源（RSS/Atom，每行一个）<textarea name="aize_feeds" style="min-height:120px">{escape(chr(10).join(cfg.get('aize_feeds') or []))}</textarea></label>
-      <p class="small muted">开启后 Aize 会定时抓取信息源，结合大家填写的爱好以及从动态、博客里学到的兴趣，挑一条更可能被喜欢的写一句分享发到动态；也会给别人的动态点赞、评论，并偶尔去聊天室插话。Aize 拥有管理员权限，可删除违规动态与消息。运维巡检发现异常会到聊天室汇报，敏感操作需管理员审批。</p>
+      <p class="small muted">间隔只决定 Aize 多久去网站看一眼，不等于到点必发。她会先匹配大家最近爱看什么、之前哪类动态反响更好，再判断这次是否值得分享；没有合适的就不发。她也会给别人的动态点赞、评论，并偶尔去聊天室插话。Aize 拥有管理员权限，可删除违规动态与消息。运维巡检发现异常会到聊天室汇报，敏感操作需管理员审批。</p>
       <div style="margin-top:16px"><button class="btn" type="submit">保存 Aize 设置</button></div>
     </form>
     <div class="panel" style="margin-top:14px">
@@ -2671,6 +2867,29 @@ document.querySelectorAll('.tabs button').forEach(function(b){{
     var p=document.getElementById('pane-'+b.dataset.tab); if(p)p.classList.add('on');
   }};
 }});
+(function(){{
+  var csrf="{csrf}";
+  function bindBrand(inputId,btnId,kind){{
+    var input=document.getElementById(inputId), btn=document.getElementById(btnId);
+    if(!input) return;
+    input.onchange=function(){{
+      var f=input.files[0]; if(!f) return;
+      var old=btn.textContent; btn.disabled=true; btn.textContent='上传中…';
+      fetch('/admin/brand-upload?kind='+kind+'&csrf='+encodeURIComponent(csrf),{{
+        method:'POST',
+        headers:{{'Content-Type':f.type||'application/octet-stream','X-Filename':encodeURIComponent(f.name),'X-CSRF':csrf}},
+        body:f
+      }}).then(function(r){{
+        return r.json().catch(function(){{return {{}};}}).then(function(d){{return {{ok:r.ok,d:d}};}});
+      }}).then(function(x){{
+        if(x.ok){{ PortalUI.toast(kind==='logo'?'站标已更新':'背景图已更新','ok'); setTimeout(function(){{location.reload();}},350); }}
+        else {{ btn.disabled=false; btn.textContent=old; PortalUI.toast((x.d&&x.d.error)||'上传失败','err'); }}
+      }}).catch(function(){{ btn.disabled=false; btn.textContent=old; PortalUI.toast('上传失败','err'); }});
+    }};
+  }}
+  bindBrand('brandLogoFile','brandLogoPick','logo');
+  bindBrand('brandBgFile','brandBgPick','background');
+}})();
 </script>"""
     return layout("管理员", body, cfg, user, "")
 
@@ -2686,13 +2905,16 @@ def _rel_time(ts):
         return ""
     diff = time.time() - ts
     if diff < 60:
-        return "刚刚"
+        return L.tx("刚刚", "time.just_now")
     if diff < 3600:
-        return f"{int(diff // 60)} 分钟前"
+        n = int(diff // 60)
+        return L.tx(f"{n} 分钟前", "time.minutes_ago", n=n)
     if diff < 86400:
-        return f"{int(diff // 3600)} 小时前"
+        n = int(diff // 3600)
+        return L.tx(f"{n} 小时前", "time.hours_ago", n=n)
     if diff < 86400 * 7:
-        return f"{int(diff // 86400)} 天前"
+        n = int(diff // 86400)
+        return L.tx(f"{n} 天前", "time.days_ago", n=n)
     try:
         return time.strftime("%Y-%m-%d", time.localtime(ts))
     except Exception:
@@ -2775,7 +2997,7 @@ def _post_html(post, viewer, mobile=False):
     <button class="act-btn{like_cls}" type="button" data-like="{post['id']}">
       <span class="heart">{"♥" if post.get("liked") else "♡"}</span>
       <span class="lc">{post.get("like_count", 0)}</span> 赞</button>
-    <span class="act-btn" style="cursor:default">💬 {post.get("comment_count", 0)} 评论</span>
+    <span class="act-btn" style="cursor:default">{L.tx(f"💬 {post.get('comment_count', 0)} 评论", "post.comments", n=post.get('comment_count', 0))}</span>
     {del_btn}
   </div>
   {f'<div class="comments">{comments}</div>' if comments else ''}
@@ -2908,12 +3130,116 @@ def _social_feed_html(user, feed):
     return _social_composer(user) + posts
 
 
-def social_page(cfg: dict, user: dict, feed, following_count=0) -> str:
+def home_rail(data) -> str:
+    topics = data.get("topics") or []
+    top_score = max([float(t.get("score") or 0) for t in topics] or [0])
+    topic_html = ""
+    for topic in topics:
+        score = float(topic.get("score") or 0)
+        pct = max(5, round(score / top_score * 100)) if top_score else 5
+        topic_html += f"""<div class="rail-topic">
+      <div class="rail-topic-line"><span>{escape(str(topic.get('tag') or ''))}</span><span>{score:g}</span></div>
+      <div class="rail-topic-track"><i style="width:{pct}%"></i></div></div>"""
+    if not topic_html:
+        topic_html = f'<p class="rail-empty">{L.tx("暂无话题热度", "home.no_topics")}</p>'
+
+    server = data.get("server") or {}
+    server_online = bool(server.get("online"))
+    server_address = str(server.get("public") or server.get("lan") or "")
+    server_state = L.tx("在线", "mc.online") if server_online else L.tx("离线", "mc.offline")
+
+    notice_html = ""
+    for item in data.get("notifications") or []:
+        link = str(item.get("link") or "/inbox")
+        if not link.startswith("/"):
+            link = "/inbox"
+        unread = " unread" if not item.get("read") else ""
+        notice_html += f"""<a class="rail-item{unread}" href="{escape(link)}">
+      <div class="rail-item-title">{escape(str(item.get('text') or ''))}</div>
+      <div class="rail-item-meta">{escape(str(item.get('actor') or ''))} · {_rel_time(item.get('created'))}</div></a>"""
+    if not notice_html:
+        notice_html = f'<p class="rail-empty">{L.tx("暂无通知", "home.no_notifications")}</p>'
+
+    blog = data.get("blog") or None
+    if blog:
+        views = int(blog.get("views") or 0)
+        blog_html = f"""<a class="rail-blog-title" href="/blog/{int(blog.get('id') or 0)}">{escape(str(blog.get('title') or ''))}</a>
+    <div class="rail-item-meta">{escape(str(blog.get('username') or ''))} · {L.tx(f"{views} 阅读", "blog.views", n=views)} · {int(blog.get('like_count') or 0)} 赞</div>"""
+    else:
+        blog_html = f'<p class="rail-empty">{L.tx("暂无博客", "home.no_blog")}</p>'
+
+    return f"""<aside class="home-rail" id="homeRail">
+  <section class="rail-card">
+    <div class="rail-card-head"><h2>{L.tx("当前在线用户", "home.online_now")}</h2><span class="rail-label">LIVE</span></div>
+    <div class="rail-big">{int(data.get('online') or 0)}</div>
+    <div class="rail-live"><span class="dot"></span>{L.tx("最近 5 分钟活跃", "home.active_hint")}</div>
+  </section>
+  <section class="rail-card">
+    <div class="rail-card-head"><h2>{L.tx("主要话题热度", "home.hot_topics")}</h2><span class="rail-label">TOPICS</span></div>
+    {topic_html}
+  </section>
+  <section class="rail-card">
+    <div class="rail-card-head"><h2>{L.tx("服务器信息", "home.server_info")}</h2><a class="rail-more" href="/MC-Server">{L.tx("查看", "home.view")}</a></div>
+    <div class="rail-server-name"><span class="dot{'' if server_online else ' off'}"></span> {escape(str(server.get('motd') or 'Minecraft'))}</div>
+    <div class="rail-server-meta">{server_state} · {escape(str(server.get('version') or '1.20.1'))} · {int(server.get('players_online') or 0)} / {int(server.get('players_max') or 0)} · {int(server.get('mods') or 0)} {L.tx("模组", "mc.mods")}</div>
+    {f'<div class="rail-address">{escape(server_address)}</div>' if server_address else ''}
+  </section>
+  <section class="rail-card rail-notices">
+    <div class="rail-card-head"><h2>{L.tx("通知", "home.notifications")}</h2><a class="rail-more" href="/inbox">{L.tx("全部", "home.view_all")}</a></div>
+    <div class="rail-list">{notice_html}</div>
+  </section>
+  <section class="rail-card">
+    <div class="rail-card-head"><h2>{L.tx("当前最火博客", "home.hot_blog")}</h2><span class="rail-label">FEATURED</span></div>
+    {blog_html}
+  </section>
+</aside>"""
+
+
+HOME_RAIL_JS = r"""<script>
+(function(){
+  var rail=document.getElementById('homeRail');
+  if(!rail) return;
+  setInterval(function(){
+    var oldList=rail.querySelector('.rail-notices .rail-list');
+    var scrollTop=oldList?oldList.scrollTop:0;
+    fetch('/home-api/sidebar',{cache:'no-store'}).then(function(r){
+      if(!r.ok) throw new Error('refresh');
+      return r.json();
+    }).then(function(d){
+      if(!d.html) return;
+      var box=document.createElement('div');
+      box.innerHTML=d.html;
+      var next=box.firstElementChild;
+      if(next){
+        rail.replaceWith(next); rail=next;
+        var newList=rail.querySelector('.rail-notices .rail-list');
+        if(newList) newList.scrollTop=scrollTop;
+      }
+    }).catch(function(){});
+  },60000);
+})();
+</script>"""
+
+
+def social_page(cfg: dict, user: dict, feed, following_count=0, home=False, rail=None) -> str:
+    if home:
+        body = f"""<main class="home-social-wrap">
+  <section class="social-hero">
+    <div><div class="sec-kicker">YOUR TIMELINE</div><h1>{L.tx("社交动态", "card.social")}</h1>
+    <p>{L.tx("关注更新、社区讨论与最新分享，都汇集在这里。", "home.feed_sub")}</p></div>
+    {f'<span class="pill ok">{L.tx(f"已关注 {following_count} 人", "social.following_n", n=following_count)}</span>' if following_count else ''}
+  </section>
+  <div class="home-social-grid">
+    <div class="home-social-main">{_social_feed_html(user, feed)}</div>
+    {home_rail(rail or {})}
+  </div>
+</main>{SOCIAL_JS}{HOME_RAIL_JS}"""
+        return layout(L.tx("首页", "nav.home"), body, cfg, user, "home")
     body = f"""<main class="social-wrap">
   <section class="social-hero">
     <div><div class="sec-kicker">SOCIAL FEED</div><h1>社交动态</h1>
     <p>Markdown 帖子 · 图片文件 · 点赞评论；你关注的人会排在前面。</p></div>
-    {f'<span class="pill ok">已关注 {following_count} 人</span>' if following_count else ''}
+    {f'<span class="pill ok">{L.tx(f"已关注 {following_count} 人", "social.following_n", n=following_count)}</span>' if following_count else ''}
   </section>
   {_social_feed_html(user, feed)}
 </main>{SOCIAL_JS}"""
@@ -3304,9 +3630,7 @@ def minecraft_page(cfg: dict, user: dict, st: dict) -> str:
     online = bool(st.get("online"))
     addr = str(st.get("address") or "25565")
     lan_addr = str(st.get("lan") or f"127.0.0.1:{addr}")
-    host = cfg.get("federation", {}).get("public_url", "").strip() or ""
-    host = host.replace("https://", "").replace("http://", "").rstrip("/")
-    ext_addr = f"{host}:{addr}" if host else ""
+    ext_addr = str(st.get("public") or "")
 
     favicon = st.get("favicon") or ""
     favicon_html = (f'<img src="{escape(favicon)}" alt="" '
@@ -3321,6 +3645,20 @@ def minecraft_page(cfg: dict, user: dict, st: dict) -> str:
         if sample else '<span class="small muted">当前没有玩家在线</span>')
 
     mods = st.get("mod_names") or []
+    if L.is_en():
+        try:
+            from ui_en import MOD_NAMES
+            _mod_keys = sorted(MOD_NAMES, key=len, reverse=True)
+
+            def _tr_mod(m):
+                for zh in _mod_keys:
+                    if zh in m:
+                        m = m.replace(zh, MOD_NAMES[zh])
+                return m
+
+            mods = [_tr_mod(m) for m in mods]
+        except Exception:
+            pass
     mods_html = "".join(f'<span class="tag">{escape(m)}</span>' for m in mods[:60])
 
     def addr_box(label, value, hint=""):
@@ -3349,12 +3687,13 @@ def minecraft_page(cfg: dict, user: dict, st: dict) -> str:
     {favicon_html}
     <div style="flex:1;min-width:220px">
       <div class="sec-kicker">MINECRAFT · FORGE 1.20.1</div>
-      <h1 style="margin:6px 0 4px">{escape(st.get("motd") or "Minecraft 服务器")}</h1>
+      <h1 style="margin:6px 0 4px">{escape(st.get("motd") or L.tx("Minecraft 服务器", "mc.motd_fallback"))}</h1>
       <div class="small muted">{L.tx("服务器状态", "mc.status")} <span id="mcDot" class="dot{"" if online else " off"}"></span>
         <b id="mcState">{L.tx("在线", "mc.online") if online else L.tx("离线", "mc.offline")}</b>
         <span id="mcPlayers">({st.get('players_online', 0)} / {st.get('players_max', 0)})</span>
         · {L.tx("版本", "mc.status")} {escape(st.get('version') or L.tx('未知', 'mc.unknown'))} · {L.tx("模组", "mc.mods")} {st.get('mods', 0)}</div>
     </div>
+    <a class="btn" href="https://codeload.github.com/A113NWu/MultipleUni/zip/refs/heads/minecraft-modpack" target="_blank" rel="noopener">{L.tx("下载客户端整合包", "mc.download")}</a>
   </div>
 
   <div class="panel" style="margin-top:16px">
@@ -3462,9 +3801,15 @@ def ops_page(cfg: dict, user: dict, health: dict, state: dict) -> str:
     check_html = "".join(
         f'<div class="ops-check {"ok" if v else "bad"}"><span class="dot{"" if v else " off"}"></span>'
         f'{escape(name)}<b>{good(v)}</b></div>' for name, v in checks)
-    disk_html = (f"磁盘 {disk.get('percent')}% 已用 · 剩余 "
-                 f"{round(disk.get('free', 0) / 1024 ** 3, 1)} GB" if disk else "磁盘信息不可用")
-    mem_html = (f"内存 {mem.get('percent')}% 已用" if mem else "内存信息不可用")
+    if disk:
+        disk_html = L.tx(f"磁盘 {disk.get('percent')}% 已用 · 剩余 "
+                         f"{round(disk.get('free', 0) / 1024 ** 3, 1)} GB", "ops.disk",
+                         pct=disk.get('percent'),
+                         free=round(disk.get('free', 0) / 1024 ** 3, 1))
+    else:
+        disk_html = "磁盘信息不可用"
+    mem_html = (L.tx(f"内存 {mem.get('percent')}% 已用", "ops.mem", pct=mem.get('percent'))
+                if mem else "内存信息不可用")
     approval_rows = ""
     for a in state.get("approvals") or []:
         label = a.get("action") or a.get("command") or "操作"
@@ -3519,7 +3864,7 @@ def ops_page(cfg: dict, user: dict, health: dict, state: dict) -> str:
   <div class="panel">
     <div class="ops-checks">{check_html}</div>
     <div class="ops-meta"><span>{disk_html}</span><span>{mem_html}</span>
-      <span>待审批 {health.get('pending_approvals', 0)} · 待处理需求 {health.get('open_requests', 0)}</span></div>
+      <span>{L.tx(f"待审批 {health.get('pending_approvals', 0)} · 待处理需求 {health.get('open_requests', 0)}", "ops.pending", a=health.get('pending_approvals', 0), b=health.get('open_requests', 0))}</span></div>
   </div>
   <section class="chapter"><div class="sec-head"><div><span class="sec-kicker">REQUEST</span>
     <h2>向 Aize 提需求</h2></div><span class="sec-line"></span></div>
@@ -3565,7 +3910,27 @@ INBOX_JS = r"""<script>
 </script>"""
 
 
-def inbox_page(cfg: dict, user: dict, items) -> str:
+def _dm_thread_rows(threads):
+    rows = ""
+    for t in threads or []:
+        peer = None
+        try:
+            import users as _U
+            peer = _U.get(int(t.get("peer")))
+        except Exception:
+            peer = None
+        name = escape((peer or {}).get("username") or "已注销用户")
+        last = escape(t.get("last_text") or "")
+        unread = int(t.get("unread") or 0)
+        rows += f"""<a class="dm-row" href="/dm/{t.get('peer')}">
+      <div class="dm-ava">{_avatar(peer or {"username": name}, 40)}</div>
+      <div class="grow"><div class="dm-name">{name}{f'<span class="dm-badge">{unread}</span>' if unread else ''}</div>
+      <div class="sub">{last}</div></div>
+      <div class="dm-time">{_rel_time(t.get('last_time'))}</div></a>"""
+    return rows
+
+
+def inbox_page(cfg: dict, user: dict, items, threads=None) -> str:
     icons = {"like": "♥", "comment": "💬", "follow": "＋", "system": "•", "sms": "✆"}
     rows = []
     for it in items:
@@ -3581,15 +3946,31 @@ def inbox_page(cfg: dict, user: dict, items) -> str:
     </div>""")
     if not rows:
         rows.append('<div class="panel muted">还没有通知。收到点赞、评论或关注时会出现在这里。</div>')
+    dm_rows = _dm_thread_rows(threads)
+    if not dm_rows:
+        dm_rows = '<div class="panel muted">还没有会话。输入用户名称或从 TA 的主页开始私信。</div>'
     body = f"""<main class="wrap">
   <section class="blog-hero">
-    <div><div class="sec-kicker">INBOX</div><h1>消息</h1>
-    <p>点赞、评论、关注和系统通知都在这里。</p></div>
+    <div><div class="sec-kicker">INBOX</div><h1>消息通知</h1>
+    <p>通知和私信都汇集在这里。</p></div>
     <div><button class="btn ghost" type="button" id="inboxReadAll">全部标记已读</button></div>
   </section>
-  <div class="panel inbox-list">{''.join(rows)}</div>
+  <section class="chapter">
+    <div class="sec-head"><div><span class="sec-kicker">NOTIFICATIONS</span><h2>通知</h2></div><span class="sec-line"></span></div>
+    <div class="panel inbox-list">{''.join(rows)}</div>
+  </section>
+  <section class="chapter">
+    <div class="sec-head"><div><span class="sec-kicker">DIRECT MESSAGE</span><h2>私信</h2></div><span class="sec-line"></span></div>
+    <form class="panel" method="get" action="/dm" style="margin-bottom:14px">
+      <div class="row" style="align-items:flex-end;gap:10px">
+        <label class="field" style="flex:1">发起私信<input name="to" placeholder="输入用户名称"></label>
+        <button class="btn ghost" type="submit">开始聊天</button>
+      </div>
+    </form>
+    <div class="dm-list">{dm_rows}</div>
+  </section>
 </main>{INBOX_JS}"""
-    return layout("消息", body, cfg, user, "inbox")
+    return layout("消息通知", body, cfg, user, "inbox")
 
 
 def feedback_page(cfg: dict, user: dict, requests) -> str:
@@ -3661,22 +4042,7 @@ DM_JS = r"""<script>
 
 
 def dm_page(cfg: dict, user: dict, threads) -> str:
-    rows = ""
-    for t in threads:
-        peer = None
-        try:
-            import users as _U
-            peer = _U.get(int(t.get("peer")))
-        except Exception:
-            peer = None
-        name = escape((peer or {}).get("username") or "已注销用户")
-        last = escape(t.get("last_text") or "")
-        unread = int(t.get("unread") or 0)
-        rows += f"""<a class="dm-row" href="/dm/{t.get('peer')}">
-      <div class="dm-ava">{_avatar(peer or {"username": name}, 40)}</div>
-      <div class="grow"><div class="dm-name">{name}{f'<span class="dm-badge">{unread}</span>' if unread else ''}</div>
-      <div class="sub">{last}</div></div>
-      <div class="dm-time">{_rel_time(t.get('last_time'))}</div></a>"""
+    rows = _dm_thread_rows(threads)
     if not rows:
         rows = '<div class="panel muted">还没有会话。输入用户名称或从 TA 的主页开始私信。</div>'
     body = f"""<main class="wrap">
@@ -3717,14 +4083,55 @@ def dm_thread_page(cfg: dict, user: dict, peer: dict, messages) -> str:
     return layout("私信 · " + (peer.get("username") or ""), body, cfg, user, "dm")
 
 
+APP_RELEASE_BASE = "https://github.com/A113NWu/MultipleUni/releases/latest/download"
+APP_RELEASE_PAGE = "https://github.com/A113NWu/MultipleUni/releases/latest"
+
+
+def download_page(cfg: dict, user: dict) -> str:
+    android_url = f"{APP_RELEASE_BASE}/MultipleUni-Android.apk"
+    windows_url = f"{APP_RELEASE_BASE}/MultipleUni-Windows.zip"
+    body = f"""<main class="wrap">
+  <section class="hero" style="padding-bottom:16px">
+    <div class="sec-kicker">DOWNLOAD CENTER</div>
+    <h1>下载中心</h1>
+    <p>选择你的平台下载 MultipleUni 客户端，链接会自动指向 GitHub Release 上的最新版本。</p>
+  </section>
+  <div class="grid">
+    <div class="card dl-card">
+      <div class="icon">🤖</div>
+      <h3>Android 客户端</h3>
+      <p>Kotlin + Jetpack Compose 原生应用：首页与社交动态、博客、MC 状态、活动、聊天室、联邦、云盘、消息通知与个人中心。</p>
+      <div class="tags"><span class="tag">Android 7.0+</span><span class="tag">APK</span><span class="tag">原生</span></div>
+      <div class="foot"><a class="btn" href="{android_url}" target="_blank" rel="noopener">下载 Android 版</a></div>
+    </div>
+    <div class="card dl-card">
+      <div class="icon">🪟</div>
+      <h3>Windows 客户端</h3>
+      <p>独立桌面窗口，完整呈现网页版所有功能，支持自定义服务器地址；同一套 UI，与站点保持同步更新。</p>
+      <div class="tags"><span class="tag">Windows 10/11</span><span class="tag">x64</span><span class="tag">ZIP</span></div>
+      <div class="foot"><a class="btn" href="{windows_url}" target="_blank" rel="noopener">下载 Windows 版</a></div>
+    </div>
+  </div>
+  <section class="chapter" style="margin-top:26px">
+    <div class="sec-head"><div><span class="sec-kicker">MORE</span><h2>安装说明</h2></div><span class="sec-line"></span></div>
+    <div class="panel">
+      <p class="small muted">Android：下载 APK 后按提示允许安装未知来源应用即可；也可以继续使用手机浏览器访问站点。</p>
+      <p class="small muted">Windows：下载 ZIP 解压后运行里面的 exe；首次启动可填写你的服务器地址。</p>
+      <p class="small muted" style="margin-top:10px"><a href="{APP_RELEASE_PAGE}" target="_blank" rel="noopener">前往 GitHub Releases 查看全部版本与更新说明</a></p>
+    </div>
+  </section>
+</main>"""
+    return layout("下载中心", body, cfg, user, "download")
+
+
 def activities_page(cfg: dict, user: dict, items) -> str:
     cards = []
     for a in items:
         state = activities_state_text(a)
         cls = "" if a.get("enabled", True) else " disabled"
         pill_cls = "ok" if state == "进行中" else "off"
-        start = escape((a.get("start") or "").replace("T", " ") or "立即")
-        deadline = escape((a.get("deadline") or "").replace("T", " ") or "未设置")
+        start = escape((a.get("start") or "").replace("T", " ") or L.tx("立即", "time.now"))
+        deadline = escape((a.get("deadline") or "").replace("T", " ") or L.tx("未设置", "common.unset"))
         cards.append(f"""<a class="activity-card{cls}" href="/activity/{a['id']}">
   <span class="k">ACTIVITY · {escape(a.get('kind', 'photo').upper())}</span>
   <h3>{escape(a.get('title', '活动'))}</h3>
@@ -3763,8 +4170,8 @@ def article_activity_page(cfg: dict, user: dict, item, mobile: bool = False) -> 
     <p>{escape(item.get('subtitle') or '')}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
       <span class="pill {cls}">{state}</span>
-      <span class="pill">开始 {escape((item.get('start') or '').replace('T', ' ') or '立即')}</span>
-      <span class="pill">截止 {escape((item.get('deadline') or '').replace('T', ' ') or '未设置')}</span>
+      <span class="pill">{L.tx('开始', 'contest.start')} {escape((item.get('start') or '').replace('T', ' ') or L.tx('立即', 'time.now'))}</span>
+      <span class="pill">{L.tx('截止', 'contest.deadline')} {escape((item.get('deadline') or '').replace('T', ' ') or L.tx('未设置', 'common.unset'))}</span>
     </div>
   </section>
   <article class="chapter-body article">{desc or '<p class="muted">活动介绍待补充。</p>'}</article>
@@ -3778,25 +4185,23 @@ def article_activity_page(cfg: dict, user: dict, item, mobile: bool = False) -> 
 
 def mobile_layout(title: str, body: str, cfg: dict, user: dict = None, tab: str = "social") -> str:
     site = escape(cfg.get("site_title", "个人空间"))
+    logo_url = _brand_url(cfg, "site_logo")
+    bg_url = _brand_url(cfg, "site_background")
+    mark_html = (f'<span class="mark has-logo"><img src="{escape(logo_url)}" alt=""></span>'
+                 if logo_url else '<span class="mark">M</span>')
+    fav_html = f'<link rel="icon" href="{escape(logo_url)}">' if logo_url else ''
+    body_cls = "mobile has-site-bg" if bg_url else "mobile"
+    body_style = f' style="--site-bg-image:url(\'{escape(bg_url)}\')"' if bg_url else ''
     av = _avatar(user, 26) if user else '<a class="pill" href="/login?next=/m">登录</a>'
-    unread = NT.unread_count(user.get("id")) if user else 0
+    unread = (NT.unread_count(user.get("id")) + DM.unread(user.get("id"))) if user else 0
     m_badge = (f'<span class="bell-badge">{unread if unread < 100 else "99+"}</span>'
                if unread else "")
-    m_bell = (f'<a class="bell" href="/inbox" title="消息中心" aria-label="消息中心">'
+    m_bell = (f'<a class="bell" href="/inbox" title="消息通知" aria-label="消息通知">'
               '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" '
               'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
               'stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>'
               '<path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>'
               f'{m_badge}</a>') if user else ""
-    dm_unread = DM.unread(user.get("id")) if user else 0
-    dm_badge = (f'<span class="bell-badge">{dm_unread if dm_unread < 100 else "99+"}</span>'
-                if dm_unread else "")
-    m_dm = (f'<a class="bell" href="/dm" title="私信" aria-label="私信">'
-            '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" '
-            'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
-            'stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/>'
-            '<path d="m3 7 9 6 9-6"/></svg>'
-            f'{dm_badge}</a>') if user else ""
 
     def nav(href, icon, label, key):
         on = ' class="on"' if tab == key else ""
@@ -3809,15 +4214,14 @@ def mobile_layout(title: str, body: str, cfg: dict, user: dict = None, tab: str 
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>{escape(title)} · {site}</title>
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/app-icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">{fav_html}
+<link rel="apple-touch-icon" href="{escape(logo_url) if logo_url else '/app-icon.svg'}">
 <link rel="stylesheet" href="/portal.css">
 <script>(function(){{try{{var t=localStorage.getItem('mu_theme');if(!t){{t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}}document.documentElement.setAttribute('data-theme',t);}}catch(e){{}}}})();</script>
-</head><body class="mobile">
-<div class="m-topbar"><a class="brand" href="/m"><span class="mark">M</span><span>{site}</span></a>
+</head><body class="{body_cls}"{body_style}>
+<div class="m-topbar"><a class="brand" href="/m"><span class="wordmark">{site}</span></a>
   <div class="spacer"></div>
   <button class="theme-toggle" type="button" id="themeToggle" title="切换亮色/暗色">☾</button>
-  {m_dm}
   {m_bell}
   {av}</div>
 <div class="m-wrap">{body}</div>

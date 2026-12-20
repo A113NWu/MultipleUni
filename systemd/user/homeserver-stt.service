@@ -1,0 +1,19 @@
+[Unit]
+Description=Humanaize local speech-to-text (faster-whisper)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/allenwu/Humanaize2-Project/src/core
+Environment=HF_ENDPOINT=https://hf-mirror.com
+Environment=STT_MODEL=small
+Environment=STT_DEVICE=cpu
+Environment=STT_MODEL_DIR=/home/allenwu/Humanaize2-Project/model/whisper
+ExecStart=/home/allenwu/Humanaize2-Project/.venv-stt/bin/python voice/stt_server.py
+StandardOutput=append:/home/allenwu/homeserver/logs/stt.log
+StandardError=append:/home/allenwu/homeserver/logs/stt.log
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

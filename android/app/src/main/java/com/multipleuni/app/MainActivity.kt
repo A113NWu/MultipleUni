@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -117,7 +117,8 @@ fun AppRoot(api: ApiClient) {
                 api.baseUrl = url
                 me = null
                 serverUrl = api.baseUrl
-            }
+            },
+            onMeChanged = { me = it }
         )
     }
 }
@@ -133,41 +134,54 @@ fun LoadingScreen() {
 }
 
 @Composable
+fun BrandWordmark(size: Int = 26, modifier: Modifier = Modifier) {
+    Text(
+        "MultipleUni",
+        color = TextMain,
+        fontFamily = OrbitronFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = size.sp,
+        modifier = modifier
+    )
+}
+
+@Composable
 fun SetupScreen(onSave: (String) -> Unit) {
     var url by remember { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState())
-            .padding(horizontal = 26.dp, vertical = 56.dp)
+            .padding(horizontal = 22.dp, vertical = 56.dp)
     ) {
-        Text("MultipleUni", color = TextMain, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
+        BrandWordmark(size = 28)
+        Spacer(Modifier.height(8.dp))
         Text(
             "去中心化联邦 · 独立网盘 · 独立聊天室",
             color = TextMuted, fontSize = 13.sp
         )
         Spacer(Modifier.height(34.dp))
-        Text("连接你的服务器", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "输入任意一台已部署 MultipleUni 的服务器地址，例如 http://192.168.1.10:8081",
-            color = TextMuted, fontSize = 13.sp
-        )
-        Spacer(Modifier.height(18.dp))
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = { Text("服务器地址") },
-            singleLine = true,
-            placeholder = { Text("http://192.168.1.10:8081") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(18.dp))
-        Button(
-            onClick = { onSave(url) },
-            modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) {
-            Text("进入", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        CardBox(padding = 18.dp) {
+            Text("连接你的服务器", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "输入任意一台已部署 MultipleUni 的服务器地址，例如 http://192.168.1.10:8081",
+                color = TextMuted, fontSize = 13.sp
+            )
+            Spacer(Modifier.height(18.dp))
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text("服务器地址") },
+                singleLine = true,
+                placeholder = { Text("http://192.168.1.10:8081") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(18.dp))
+            AppButton(
+                text = "进入",
+                onClick = { onSave(url) },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
         Spacer(Modifier.height(20.dp))
         Text(
@@ -185,29 +199,82 @@ fun LoginScreen(
     onLoggedIn: (JSONObject) -> Unit,
     onChangeServer: () -> Unit
 ) {
+    var mode by remember { mutableStateOf("login") }
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var agree by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(initialError) }
+    var notice by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val isRegister = mode == "register"
 
     fun submit() {
         if (busy) return
-        if (identifier.isBlank() || password.isEmpty()) {
-            error = "请输入账号和密码"
-            return
+        error = ""
+        notice = ""
+        if (!isRegister) {
+            if (identifier.isBlank() || password.isEmpty()) {
+                error = "请输入账号和密码"
+                return
+            }
+        } else {
+            if (username.trim().length !in 2..16) {
+                error = "用户名称需 2–16 个字"
+                return
+            }
+            if (email.isBlank() || !email.contains("@")) {
+                error = "请填写有效的邮箱"
+                return
+            }
+            if (password.length < 6) {
+                error = "密码至少 6 位"
+                return
+            }
+            if (!agree) {
+                error = "请先阅读并同意用户协议"
+                return
+            }
         }
         busy = true
-        error = ""
         scope.launch {
             try {
-                val user = withContext(Dispatchers.IO) {
-                    api.login(identifier.trim(), password)
-                    api.me()
+                if (!isRegister) {
+                    val user = withContext(Dispatchers.IO) {
+                        api.login(identifier.trim(), password)
+                        api.me()
+                    }
+                    onLoggedIn(user)
+                } else {
+                    val res = withContext(Dispatchers.IO) {
+                        api.register(username.trim(), email.trim(), password)
+                    }
+                    if (res.optBoolean("pending")) {
+                        notice = res.optString("message")
+                            .ifBlank { "注册申请已提交，等待邮箱验证或管理员审核通过后即可登录。" }
+                        identifier = username.trim()
+                        password = ""
+                        mode = "login"
+                    } else {
+                        try {
+                            val user = withContext(Dispatchers.IO) { api.me() }
+                            onLoggedIn(user)
+                        } catch (e: ApiError) {
+                            if (e.code == 401) {
+                                notice = "注册成功，请登录。"
+                                identifier = username.trim()
+                                password = ""
+                                mode = "login"
+                            } else {
+                                throw e
+                            }
+                        }
+                    }
                 }
-                onLoggedIn(user)
             } catch (e: Exception) {
-                error = e.message ?: "登录失败"
+                error = e.message ?: if (isRegister) "注册失败" else "登录失败"
             } finally {
                 busy = false
             }
@@ -216,55 +283,108 @@ fun LoginScreen(
 
     Column(
         Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState())
-            .padding(horizontal = 26.dp, vertical = 56.dp)
+            .padding(horizontal = 22.dp, vertical = 52.dp)
     ) {
-        Text("MultipleUni", color = TextMain, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text(serverUrl, color = TextMuted, fontSize = 12.sp)
-        Spacer(Modifier.height(36.dp))
-        Text("登录", color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(18.dp))
-        OutlinedTextField(
-            value = identifier,
-            onValueChange = { identifier = it },
-            label = { Text("账号 / 邮箱 / 手机号") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("密码") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (error.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Text(error, color = Color(0xFFFF8A8A), fontSize = 13.sp)
-        }
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = { submit() },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) {
-            if (busy) {
-                CircularProgressIndicator(color = Bg, modifier = Modifier.width(22.dp).height(22.dp))
+        BrandWordmark(size = 26)
+        Spacer(Modifier.height(8.dp))
+        Text(shortServer(serverUrl), color = TextMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(28.dp))
+        CardBox(padding = 18.dp) {
+            Text(
+                if (isRegister) "创建账号" else "登录",
+                color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (isRegister) "注册后可能需要邮箱验证或管理员审核" else "使用账号、邮箱或手机号登录",
+                color = TextMuted, fontSize = 12.sp
+            )
+            Spacer(Modifier.height(16.dp))
+            if (isRegister) {
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("用户名（2–16 个字）") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("邮箱") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
+                )
             } else {
-                Text("登录", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = identifier,
+                    onValueChange = { identifier = it },
+                    label = { Text("账号 / 邮箱 / 手机号") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text(if (isRegister) "密码（至少 6 位）" else "密码") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (isRegister) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().clickable { agree = !agree },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = agree, onCheckedChange = { agree = it })
+                    Text("我已阅读并同意用户协议", color = TextMuted, fontSize = 12.sp)
+                }
+            }
+            if (error.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(error, color = Danger, fontSize = 13.sp)
+            }
+            if (notice.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(notice, color = Ok, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(18.dp))
+            AppButton(
+                text = if (busy) "请稍候…" else if (isRegister) "注册" else "登录",
+                onClick = { submit() },
+                enabled = !busy,
+                loading = busy,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(4.dp))
+            TextButton(
+                onClick = {
+                    mode = if (isRegister) "login" else "register"
+                    error = ""
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (isRegister) "已有账号？返回登录" else "还没有账号？立即注册",
+                    color = Accent, fontSize = 13.sp
+                )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         TextButton(onClick = onChangeServer, modifier = Modifier.fillMaxWidth()) {
             Text("切换服务器地址", color = TextMuted)
         }
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(18.dp))
         Text(
-            "首次使用？请先在网页端注册账号，或让服务器管理员创建。",
+            "首次使用可在网页端或上方注册账号。",
             color = TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )

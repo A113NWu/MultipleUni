@@ -8,6 +8,8 @@ import secrets
 import threading
 import time
 
+import notify as NT
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data", "social")
 UPLOAD_DIR = os.path.join(DATA, "uploads")
@@ -138,7 +140,13 @@ def add_post(uid, username, md, media):
         }
         d["posts"].append(rec)
         _save(d)
-        return pid
+    snippet = md.strip().replace("\n", " ")[:60]
+    for follower in followers(uid):
+        if follower != uid:
+            NT.add(follower, "follow_update",
+                   f"{username} 发布了新动态" + (f"：{snippet}" if snippet else ""),
+                   "/social", username)
+    return pid
 
 
 def add_comment(pid, uid, username, md, media=None):
@@ -256,6 +264,22 @@ def following(uid):
         return [int(x) for x in _load_follows().get(_fkey(uid), [])]
     except (TypeError, ValueError):
         return []
+
+
+def followers(target):
+    """返回关注了 target 的用户 ID。"""
+    try:
+        target = int(target)
+    except (TypeError, ValueError):
+        return []
+    out = []
+    for uid, targets in _load_follows().items():
+        try:
+            if target in [int(x) for x in targets]:
+                out.append(int(uid))
+        except (TypeError, ValueError):
+            continue
+    return out
 
 
 def set_follow(uid, target, flag=True):
