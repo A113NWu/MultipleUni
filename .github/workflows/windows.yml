@@ -20,10 +20,11 @@ jobs:
       - name: Download source
         shell: bash
         run: |
+          mkdir -p src
           curl -fL --retry 3 -o /tmp/source.tar.gz \
             "https://codeload.github.com/${GITHUB_REPOSITORY}/tar.gz/${GITHUB_REF}"
-          mkdir -p "$GITHUB_WORKSPACE/src"
-          tar -xzf /tmp/source.tar.gz -C "$GITHUB_WORKSPACE/src" --strip-components=1
+          tar -xzf /tmp/source.tar.gz -C src --strip-components=1
+          ls src/windows
 
       - uses: actions/setup-go@v5
         with:
