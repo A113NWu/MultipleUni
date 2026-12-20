@@ -5,8 +5,8 @@ MultipleUni 是一款轻量的 Windows 桌面客户端（基于 WebView2），�
 
 一、使用方法
 ------------
-1. 解压本压缩包到任意目录。
-2. 双击 MultipleUni.exe 启动。
+1. 双击 MultipleUni-Setup.exe 安装包，按安装向导完成安装。
+2. 从开始菜单或桌面快捷方式启动 MultipleUni。
 3. 首次启动默认连接公共服务器：https://a113ntechnology.us.ci
 
 系统要求：Windows 10 / 11（64 位）。Windows 11 已自带 WebView2 运行时；

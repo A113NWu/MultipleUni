@@ -31,7 +31,7 @@ a{color:var(--accent);text-decoration:none}
 a:hover{color:#c3caff}
 .topbar{
   position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
-  padding:10px 20px;background:rgba(14,14,16,.82);backdrop-filter:blur(14px);
+  height:56px;padding:0 20px;background:rgba(14,14,16,.82);backdrop-filter:blur(14px);
   border-bottom:1px solid var(--border);
 }
 @font-face{font-family:"Orbitron";src:url("/fonts/Orbitron.ttf") format("truetype");font-weight:400 900;font-style:normal;font-display:swap}
@@ -53,7 +53,7 @@ a:hover{color:#c3caff}
 .spacer{flex:1}
 .layout-shell{display:flex;align-items:flex-start;justify-content:center;gap:22px;max-width:none;margin:0;padding:0 24px 0 214px}
 .layout-shell > main{flex:1 1 auto;min-width:0;margin:0}
-.side-nav{display:flex;flex-direction:column;gap:6px;flex:none;width:190px;position:fixed;left:0;top:0;bottom:0;z-index:19;padding:74px 12px 20px;background:var(--bg-elev);border:0;border-right:1px solid var(--border);border-radius:0;box-shadow:none;overflow-y:auto;scrollbar-width:none}
+.side-nav{display:flex;flex-direction:column;gap:6px;flex:none;width:190px;position:fixed;left:0;top:56px;bottom:0;z-index:19;padding:16px 12px 20px;background:var(--bg-elev);border:0;border-right:1px solid var(--border);border-radius:0;box-shadow:none;overflow-y:auto;scrollbar-width:none}
 .side-nav::-webkit-scrollbar{display:none}
 .side-nav-links{display:flex;flex-direction:column;gap:3px}
 .side-nav-links a{display:block;padding:8px 12px;border-radius:10px;color:var(--muted);font-size:13px;white-space:nowrap}
@@ -90,6 +90,7 @@ a:hover{color:#c3caff}
 }
 .card:hover{transform:translateY(-3px);border-color:var(--border-strong);box-shadow:var(--shadow);color:var(--text)}
 .card .icon{font-size:22px;margin-bottom:12px}
+.card .icon .dl-icon{width:42px;height:42px;display:block}
 .card h3{margin:0 0 6px;font-size:16px}
 .card p{margin:0;color:var(--muted);font-size:13px}
 .card .foot{margin-top:14px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}
@@ -150,8 +151,7 @@ textarea{min-height:160px;resize:vertical;line-height:1.6}
 .tabpane{display:none}
 .tabpane.on{display:block}
 .admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-@media(max-width:820px){.admin-grid{grid-template-columns:1fr}.wrap{padding:26px 16px 60px}.topbar{padding:12px 16px}}
-@media(min-width:721px){.topbar{padding-left:214px}}
+@media(max-width:820px){.admin-grid{grid-template-columns:1fr}.wrap{padding:26px 16px 60px}}
 .kv{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px dashed var(--border);font-size:13px}
 .kv:last-child{border-bottom:0}
 .kv span:first-child{color:var(--muted)}
@@ -334,7 +334,7 @@ a.avatar{text-decoration:none}
 /* ---------- 移动端 ---------- */
 @media(max-width:720px){
   body{overflow-x:hidden}
-  .topbar{flex-wrap:nowrap;gap:4px;padding:8px}
+  .topbar{flex-wrap:nowrap;gap:4px;padding:8px;height:auto}
   .topbar > *{flex:none}
   .brand{font-size:12px;letter-spacing:.04em;min-width:0}
   .brand .wordmark{font-size:15px}
@@ -4089,7 +4089,7 @@ APP_RELEASE_PAGE = "https://github.com/A113NWu/MultipleUni/releases/latest"
 
 def download_page(cfg: dict, user: dict) -> str:
     android_url = f"{APP_RELEASE_BASE}/MultipleUni-Android.apk"
-    windows_url = f"{APP_RELEASE_BASE}/MultipleUni-Windows.zip"
+    windows_url = f"{APP_RELEASE_BASE}/MultipleUni-Setup.exe"
     body = f"""<main class="wrap">
   <section class="hero" style="padding-bottom:16px">
     <div class="sec-kicker">DOWNLOAD CENTER</div>
@@ -4098,25 +4098,25 @@ def download_page(cfg: dict, user: dict) -> str:
   </section>
   <div class="grid">
     <div class="card dl-card">
-      <div class="icon">🤖</div>
+      <div class="icon"><img class="dl-icon" src="/icons/android.svg" alt="Android"></div>
       <h3>Android 客户端</h3>
       <p>Kotlin + Jetpack Compose 原生应用：首页与社交动态、博客、MC 状态、活动、聊天室、联邦、云盘、消息通知与个人中心。</p>
       <div class="tags"><span class="tag">Android 7.0+</span><span class="tag">APK</span><span class="tag">原生</span></div>
       <div class="foot"><a class="btn" href="{android_url}" target="_blank" rel="noopener">下载 Android 版</a></div>
     </div>
     <div class="card dl-card">
-      <div class="icon">🪟</div>
+      <div class="icon"><img class="dl-icon" src="/icons/windows.svg" alt="Windows"></div>
       <h3>Windows 客户端</h3>
       <p>独立桌面窗口，完整呈现网页版所有功能，支持自定义服务器地址；同一套 UI，与站点保持同步更新。</p>
-      <div class="tags"><span class="tag">Windows 10/11</span><span class="tag">x64</span><span class="tag">ZIP</span></div>
-      <div class="foot"><a class="btn" href="{windows_url}" target="_blank" rel="noopener">下载 Windows 版</a></div>
+      <div class="tags"><span class="tag">Windows 10/11</span><span class="tag">x64</span><span class="tag">EXE 安装包</span></div>
+      <div class="foot"><a class="btn" href="{windows_url}" target="_blank" rel="noopener">下载 Windows 安装包</a></div>
     </div>
   </div>
   <section class="chapter" style="margin-top:26px">
     <div class="sec-head"><div><span class="sec-kicker">MORE</span><h2>安装说明</h2></div><span class="sec-line"></span></div>
     <div class="panel">
       <p class="small muted">Android：下载 APK 后按提示允许安装未知来源应用即可；也可以继续使用手机浏览器访问站点。</p>
-      <p class="small muted">Windows：下载 ZIP 解压后运行里面的 exe；首次启动可填写你的服务器地址。</p>
+      <p class="small muted">Windows：下载 .exe 安装包后双击运行，按安装向导完成安装；首次启动可填写你的服务器地址。</p>
       <p class="small muted" style="margin-top:10px"><a href="{APP_RELEASE_PAGE}" target="_blank" rel="noopener">前往 GitHub Releases 查看全部版本与更新说明</a></p>
     </div>
   </section>

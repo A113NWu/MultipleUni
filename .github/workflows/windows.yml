@@ -33,32 +33,40 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
 
+      - name: Ensure NSIS
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+          }
+
       - name: Install dependencies
         working-directory: src/windows
         run: bun install
 
       # 前端（离线页与设置页）是静态文件，已随 frontendDist 嵌入 exe，无需额外构建
-      - name: Build Windows exe
+      - name: Build Windows installer
         working-directory: src/windows
-        run: bun run build -- -platform windows/amd64 -skip-installer
+        run: bun run build -- -platform windows/amd64
 
-      - name: Package zip
+      - name: Collect installer
         working-directory: src/windows
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          Compress-Archive -Path build/windows-amd64/MultipleUni.exe, README.txt `
-            -DestinationPath out/MultipleUni-Windows.zip -Force
-          Get-Item out/MultipleUni-Windows.zip | Select-Object Name, Length
+          $setup = Get-ChildItem -Path build -Recurse -Filter "*setup*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "Installer exe not found under build/" }
+          Copy-Item $setup.FullName out/MultipleUni-Setup.exe -Force
+          Get-Item out/MultipleUni-Setup.exe | Select-Object Name, Length
 
       - uses: actions/upload-artifact@v4
         with:
-          name: multipleuni-windows
-          path: src/windows/out/MultipleUni-Windows.zip
+          name: multipleuni-windows-installer
+          path: src/windows/out/MultipleUni-Setup.exe
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           name: MultipleUni ${{ github.ref_name }}
-          files: src/windows/out/MultipleUni-Windows.zip
+          files: src/windows/out/MultipleUni-Setup.exe

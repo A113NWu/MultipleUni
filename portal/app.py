@@ -790,6 +790,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, "ok", "text/plain; charset=utf-8")
         if path == "/portal.css":
             return self._send(200, ui.CSS, "text/css; charset=utf-8")
+        if path.startswith("/icons/"):
+            icon_name = unquote(path[len("/icons/"):])
+            if ("/" in icon_name or "\\" in icon_name or icon_name.startswith(".")
+                    or not icon_name.lower().endswith(".svg")):
+                return self._json(404, {"error": "not found"})
+            fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons", icon_name)
+            if not os.path.isfile(fp):
+                return self._json(404, {"error": "not found"})
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self._send_bytes(200, data, "image/svg+xml")
         if path.startswith("/fonts/"):
             fname = unquote(path[len("/fonts/"):])
             if ("/" in fname or "\\" in fname or fname.startswith(".")
