@@ -461,10 +461,7 @@ private fun ActivityDetail(
             Text(subtitle, color = TextMuted, fontSize = 13.sp)
         }
         Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TimePill("开始：" + prettyTime(item.optString("start"), "立即"))
             TimePill("截止：" + prettyTime(item.optString("deadline"), "未设置"))
         }

@@ -128,18 +128,24 @@ private fun InfoRail(
     onOpenBlog: (Long) -> Unit,
     onOpenInbox: () -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 当前在线用户
         RailCard {
             RailTitle("当前在线用户")
-            Text(
-                "${side.optInt("online", 0)}",
-                color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold
-            )
-            Text("最近 5 分钟活跃", color = TextMuted, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    "${side.optInt("online", 0)}",
+                    color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "最近 5 分钟活跃", color = TextMuted, fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
         }
 
         // 主要话题热度
@@ -287,7 +293,7 @@ private fun InfoRail(
 
 @Composable
 private fun RailCard(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    var base = Modifier.width(236.dp).clip(RoundedCornerShape(14.dp)).background(Surface)
+    var base = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
         .border(1.dp, Border, RoundedCornerShape(14.dp))
     if (onClick != null) base = base.clickable(onClick = onClick)
     Column(base.padding(12.dp)) { content() }

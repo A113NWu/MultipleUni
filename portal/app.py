@@ -2091,21 +2091,29 @@ class Handler(BaseHTTPRequestHandler):
                     pid_val = int(data.get("id"))
                 except (TypeError, ValueError):
                     return self._json(400, {"error": "文章无效"})
+                reply_to = data.get("reply_to")
                 try:
                     rec = B.add_comment(pid_val, user.get("id"),
                                         user.get("username", "成员"),
-                                        data.get("md", ""))
+                                        data.get("md", ""), reply_to=reply_to)
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
                 if not rec:
                     return self._json(404, {"error": "文章不存在"})
                 CE.translate_async(f"blog:{pid_val}:c:{rec['id']}", data.get("md", ""))
+                snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
                 brief = B.post_brief(pid_val) or {}
                 if brief.get("uid") is not None and brief["uid"] != user.get("id"):
-                    snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
                     NT.add(brief["uid"], "comment",
                            f"{user.get('username','成员')} 评论了你的文章：{snippet}",
                            f"/blog/{pid_val}", user.get("username", ""))
+                if reply_to not in (None, "", 0):
+                    target = B.comment_brief(pid_val, reply_to) or {}
+                    if (target.get("uid") is not None and target.get("uid") != user.get("id")
+                            and target.get("uid") != brief.get("uid")):
+                        NT.add(target["uid"], "comment",
+                               f"{user.get('username','成员')} 回复了你的评论：{snippet}",
+                               f"/blog/{pid_val}", user.get("username", ""))
                 return self._json(200, {"ok": True, "id": rec["id"],
                                         "comment": B._comment_view(rec, f"u{user['id']}")})
             if path == "/blog-api/comment-delete":
@@ -2169,21 +2177,29 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/social-api/comment":
                 if not user:
                     return self._json(401, {"error": "请先登录"})
+                reply_to = data.get("reply_to")
                 try:
                     rec = S.add_comment(int(data.get("id")), user.get("id"),
                                         user.get("username", "成员"),
-                                        data.get("md", ""), data.get("media"))
+                                        data.get("md", ""), data.get("media"), reply_to=reply_to)
                 except (TypeError, ValueError) as exc:
                     return self._json(400, {"error": str(exc) or "bad"})
                 if not rec:
                     return self._json(404, {"error": "not found"})
                 CE.translate_async(f"social:{data.get('id')}:c:{rec['id']}", data.get("md", ""))
+                snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
                 brief = S.post_brief(data.get("id")) or {}
                 if brief.get("uid") is not None and brief["uid"] != user.get("id"):
-                    snippet = str(data.get("md") or "").strip().replace("\n", " ")[:60]
                     NT.add(brief["uid"], "comment",
                            f"{user.get('username','成员')} 评论了你的动态：{snippet}",
                            "/social", user.get("username", ""))
+                if reply_to not in (None, "", 0):
+                    target = S.comment_brief(data.get("id"), reply_to) or {}
+                    if (target.get("uid") is not None and target.get("uid") != user.get("id")
+                            and target.get("uid") != brief.get("uid")):
+                        NT.add(target["uid"], "comment",
+                               f"{user.get('username','成员')} 回复了你的评论：{snippet}",
+                               "/social", user.get("username", ""))
                 return self._json(200, {"ok": True, "id": rec["id"]})
 
             if path == "/social-api/comment-delete":

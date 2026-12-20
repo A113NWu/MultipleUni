@@ -231,6 +231,8 @@ def _comment_view(c, viewer=None):
         "id": c.get("id"), "uid": c.get("uid"),
         "username": c.get("username", ""), "md": c.get("md", ""),
         "created": c.get("created", 0),
+        "parent_id": c.get("parent_id"), "reply_to": c.get("reply_to"),
+        "reply_to_username": c.get("reply_to_username", ""),
         "mine": bool(viewer and c.get("uid") is not None
                      and viewer == f"u{c.get('uid')}"),
     }
@@ -327,7 +329,7 @@ def toggle_favorite(pid, voter):
         return {"favorited": favorited, "count": len(favs)}
 
 
-def add_comment(pid, uid, username, md):
+def add_comment(pid, uid, username, md, reply_to=None):
     md = str(md or "").strip()[:2000]
     if not md:
         raise ValueError("评论不能为空")
@@ -336,13 +338,43 @@ def add_comment(pid, uid, username, md):
         post = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
         if not post:
             return None
+        parent = None
+        if reply_to not in (None, "", 0):
+            try:
+                reply_to = int(reply_to)
+            except (TypeError, ValueError):
+                raise ValueError("回复的评论无效")
+            parent = next((c for c in post.get("comments", []) if c.get("id") == reply_to), None)
+            if not parent:
+                raise ValueError("回复的评论不存在")
         cid = int(d.get("next_comment", 1))
         d["next_comment"] = cid + 1
         rec = {"id": cid, "uid": uid, "username": username,
                "md": md, "created": int(time.time())}
+        if parent:
+            rec["parent_id"] = parent.get("parent_id") or parent.get("id")
+            rec["reply_to"] = parent.get("id")
+            rec["reply_to_username"] = parent.get("username", "")
         post.setdefault("comments", []).append(rec)
         _save(d)
         return rec
+
+
+def comment_brief(pid, cid):
+    """取评论作者的 uid 与用户名，用于回复通知。"""
+    try:
+        pid, cid = int(pid), int(cid)
+    except (TypeError, ValueError):
+        return None
+    with _lock:
+        d = _load()
+    post = next((p for p in d["posts"] if p.get("id") == pid), None)
+    if not post:
+        return None
+    c = next((x for x in post.get("comments", []) if x.get("id") == cid), None)
+    if not c:
+        return None
+    return {"uid": c.get("uid"), "username": c.get("username", "")}
 
 
 def delete_comment(pid, cid, uid=None, admin=False):
@@ -351,11 +383,16 @@ def delete_comment(pid, cid, uid=None, admin=False):
         post = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
         if not post:
             return False
-        target = next((c for c in post.get("comments", []) if c.get("id") == int(cid)), None)
+        cid = int(cid)
+        target = next((c for c in post.get("comments", []) if c.get("id") == cid), None)
         if not target:
             return False
         if not admin and target.get("uid") != uid and post.get("uid") != uid:
             return False
-        post["comments"] = [c for c in post.get("comments", []) if c.get("id") != int(cid)]
+        gone_ids = {cid}
+        if not target.get("parent_id"):
+            gone_ids |= {c.get("id") for c in post.get("comments", []) if c.get("parent_id") == cid}
+        post["comments"] = [c for c in post.get("comments", [])
+                            if c.get("id") not in gone_ids and c.get("parent_id") not in {cid}]
         _save(d)
     return True

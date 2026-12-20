@@ -22,6 +22,12 @@ class ApiClient(private val prefs: SharedPreferences) {
             prefs.edit().putString("base_url", normalize(value)).apply()
         }
 
+    var themeDark: Boolean
+        get() = prefs.getBoolean("theme_dark", true)
+        set(value) {
+            prefs.edit().putBoolean("theme_dark", value).apply()
+        }
+
     var cookie: String
         get() = prefs.getString("cookie", "") ?: ""
         private set(value) {
@@ -179,8 +185,11 @@ class ApiClient(private val prefs: SharedPreferences) {
     fun socialLike(id: Long): JSONObject =
         post("/social-api/like", JSONObject().put("id", id))
 
-    fun socialComment(id: Long, md: String): JSONObject =
-        post("/social-api/comment", JSONObject().put("id", id).put("md", md))
+    fun socialComment(id: Long, md: String, replyTo: Long? = null): JSONObject {
+        val body = JSONObject().put("id", id).put("md", md)
+        if (replyTo != null && replyTo > 0) body.put("reply_to", replyTo)
+        return post("/social-api/comment", body)
+    }
 
     fun socialCommentDelete(id: Long, cid: Long): JSONObject =
         post("/social-api/comment-delete", JSONObject().put("id", id).put("cid", cid))
@@ -222,8 +231,11 @@ class ApiClient(private val prefs: SharedPreferences) {
     fun blogFavorite(id: Long): JSONObject =
         post("/blog-api/favorite", JSONObject().put("id", id))
 
-    fun blogComment(id: Long, md: String): JSONObject =
-        post("/blog-api/comment", JSONObject().put("id", id).put("md", md))
+    fun blogComment(id: Long, md: String, replyTo: Long? = null): JSONObject {
+        val body = JSONObject().put("id", id).put("md", md)
+        if (replyTo != null && replyTo > 0) body.put("reply_to", replyTo)
+        return post("/blog-api/comment", body)
+    }
 
     fun blogCommentDelete(id: Long, cid: Long): JSONObject =
         post("/blog-api/comment-delete", JSONObject().put("id", id).put("cid", cid))

@@ -203,7 +203,7 @@ fun MarkdownText(
             } else if (block.code) {
                 Text(
                     block.text.text.trimEnd(),
-                    color = Color(0xFFB9C0D4),
+                    color = TextMain,
                     fontFamily = FontFamily.Monospace,
                     fontSize = block.size,
                     modifier = Modifier.fillMaxWidth()

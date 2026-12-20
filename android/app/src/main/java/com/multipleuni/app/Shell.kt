@@ -62,7 +62,9 @@ fun MainScreen(
     me: JSONObject,
     onLogout: () -> Unit,
     onChangeServer: (String) -> Unit,
-    onMeChanged: (JSONObject) -> Unit
+    onMeChanged: (JSONObject) -> Unit,
+    dark: Boolean,
+    onToggleTheme: () -> Unit
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -226,6 +228,19 @@ fun MainScreen(
                 Spacer(Modifier.width(9.dp))
                 BrandWordmark(size = 15)
                 Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(InputBg)
+                        .border(1.dp, Border, RoundedCornerShape(10.dp))
+                        .clickable { onToggleTheme() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (dark) "☀" else "☾",
+                        color = TextMuted,
+                        fontSize = 16.sp
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Box {
                     Box(
                         Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(InputBg)
@@ -268,7 +283,7 @@ fun MainScreen(
                         username, color = TextMain, fontSize = 12.sp,
                         fontWeight = FontWeight.Medium, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 66.dp)
+                        modifier = Modifier.widthIn(max = 54.dp)
                     )
                 }
             }

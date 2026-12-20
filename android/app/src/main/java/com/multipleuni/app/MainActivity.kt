@@ -50,16 +50,28 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         api = ApiClient(getSharedPreferences("multipleuni", MODE_PRIVATE))
+        setThemeDark(api.themeDark)
         setContent {
-            MultipleUniTheme {
-                AppRoot(api)
+            var dark by remember { mutableStateOf(api.themeDark) }
+            LaunchedEffect(dark) { setThemeDark(dark) }
+            MultipleUniTheme(dark) {
+                AppRoot(
+                    api = api,
+                    dark = dark,
+                    onToggleTheme = {
+                        val next = !dark
+                        dark = next
+                        api.themeDark = next
+                        setThemeDark(next)
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-fun AppRoot(api: ApiClient) {
+fun AppRoot(api: ApiClient, dark: Boolean, onToggleTheme: () -> Unit) {
     var serverUrl by remember { mutableStateOf(api.baseUrl) }
     var me by remember { mutableStateOf<JSONObject?>(null) }
     var booting by remember { mutableStateOf(serverUrl.isNotBlank()) }
@@ -118,7 +130,9 @@ fun AppRoot(api: ApiClient) {
                 me = null
                 serverUrl = api.baseUrl
             },
-            onMeChanged = { me = it }
+            onMeChanged = { me = it },
+            dark = dark,
+            onToggleTheme = onToggleTheme
         )
     }
 }

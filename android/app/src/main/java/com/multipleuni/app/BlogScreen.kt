@@ -49,6 +49,58 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
+private fun BlogCommentRow(
+    api: ApiClient,
+    c: JSONObject,
+    reply: Boolean,
+    isAdminViewer: Boolean,
+    onReply: (Long, String) -> Unit,
+    onDelete: () -> Unit
+) {
+    val cid = c.optLong("id", 0L)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp)).background(InputBg)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    c.optString("username", "成员"),
+                    color = Accent, fontSize = if (reply) 10.5.sp else 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                val toName = c.optString("reply_to_username")
+                if (toName.isNotBlank()) {
+                    Spacer(Modifier.width(4.dp))
+                    Text("回复 @$toName", color = ReplyText, fontSize = 10.sp)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(timeText(c.optLong("created", 0L)), color = TextMuted, fontSize = 9.sp)
+            }
+            Spacer(Modifier.height(3.dp))
+            val cmd = c.optString("md")
+            if (cmd.isNotBlank()) {
+                MarkdownText(cmd, baseSize = if (reply) 12.5.sp else 13.sp, baseUrl = api.baseUrl)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                "回复", color = TextMuted, fontSize = 10.sp,
+                modifier = Modifier.clickable { onReply(cid, c.optString("username", "成员")) }.padding(4.dp)
+            )
+            if (c.optBoolean("mine") || isAdminViewer) {
+                Text(
+                    "删除", color = Danger, fontSize = 10.sp,
+                    modifier = Modifier.clickable { onDelete() }.padding(4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun BlogScreen(
     api: ApiClient,
     me: JSONObject,
@@ -80,6 +132,8 @@ fun BlogScreen(
 
     var commentText by remember { mutableStateOf("") }
     var commentBusy by remember { mutableStateOf(false) }
+    var replyTarget by remember { mutableStateOf<Long?>(null) }
+    var replyName by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     fun open(id: Long) {
@@ -323,7 +377,7 @@ fun BlogScreen(
                 MediaList(p.optJSONArray("media"), api.baseUrl, Modifier.padding(top = 4.dp))
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val liked = p.optBoolean("liked")
@@ -380,6 +434,38 @@ fun BlogScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 val comments = remember(p) { jsonArray(p, "comments") }
+                val rootComments = remember(p) {
+                    val ids = comments.map { it.optLong("id", 0L) }.toSet()
+                    comments.filter { it.optLong("parent_id", 0L) <= 0L || !ids.contains(it.optLong("parent_id", 0L)) }
+                }
+                val repliesByParent = remember(p) {
+                    val map = HashMap<Long, MutableList<JSONObject>>()
+                    comments.forEach { c ->
+                        val parentId = c.optLong("parent_id", 0L)
+                        if (parentId > 0L) map.getOrPut(parentId) { ArrayList() }.add(c)
+                    }
+                    map
+                }
+                fun deleteComment(cid: Long) {
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { api.blogCommentDelete(postId, cid) }
+                            updateCurrent { obj ->
+                                val arr = obj.optJSONArray("comments") ?: JSONArray()
+                                val next = JSONArray()
+                                for (i in 0 until arr.length()) {
+                                    val item = arr.optJSONObject(i) ?: continue
+                                    val iid = item.optLong("id", 0L)
+                                    if (iid != cid && item.optLong("parent_id", 0L) != cid) next.put(item)
+                                }
+                                obj.put("comments", next)
+                                obj.put("comment_count", next.length())
+                            }
+                        } catch (e: Exception) {
+                            error = e.message ?: "删除失败"
+                        }
+                    }
+                }
                 CardBox(padding = 12.dp) {
                     Text(
                         "评论 ${comments.size}",
@@ -389,61 +475,54 @@ fun BlogScreen(
                     if (comments.isEmpty()) {
                         Text("还没有评论。", color = TextMuted, fontSize = 12.sp)
                     }
-                    comments.forEach { c ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(10.dp)).background(InputBg)
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        c.optString("username", "成员"),
-                                        color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                    rootComments.forEach { c ->
+                        val cid = c.optLong("id", 0L)
+                        BlogCommentRow(
+                            api = api, c = c, reply = false, isAdminViewer = isAdminViewer,
+                            onReply = { id, name -> replyTarget = id; replyName = name },
+                            onDelete = { deleteComment(cid) }
+                        )
+                        val replies = repliesByParent[cid]
+                        if (!replies.isNullOrEmpty()) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(start = 10.dp, top = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                replies.forEach { r ->
+                                    BlogCommentRow(
+                                        api = api, c = r, reply = true, isAdminViewer = isAdminViewer,
+                                        onReply = { id, name -> replyTarget = id; replyName = name },
+                                        onDelete = { deleteComment(r.optLong("id", 0L)) }
                                     )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(timeText(c.optLong("created", 0L)), color = TextMuted, fontSize = 9.sp)
                                 }
-                                Spacer(Modifier.height(3.dp))
-                                val cmd = c.optString("md")
-                                if (cmd.isNotBlank()) {
-                                    MarkdownText(cmd, baseSize = 13.sp, baseUrl = api.baseUrl)
-                                }
-                            }
-                            if (c.optBoolean("mine") || isAdminViewer) {
-                                Text(
-                                    "删除", color = Danger, fontSize = 10.sp,
-                                    modifier = Modifier.clickable {
-                                        val cid = c.optLong("id", 0L)
-                                        scope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) { api.blogCommentDelete(postId, cid) }
-                                                updateCurrent { obj ->
-                                                    val arr = obj.optJSONArray("comments") ?: JSONArray()
-                                                    val next = JSONArray()
-                                                    for (i in 0 until arr.length()) {
-                                                        val item = arr.optJSONObject(i) ?: continue
-                                                        if (item.optLong("id", 0L) != cid) next.put(item)
-                                                    }
-                                                    obj.put("comments", next)
-                                                    obj.put("comment_count", next.length())
-                                                }
-                                            } catch (e: Exception) {
-                                                error = e.message ?: "删除失败"
-                                            }
-                                        }
-                                    }.padding(4.dp)
-                                )
                             }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    if (replyTarget != null) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("回复 @$replyName", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "取消", color = TextMuted, fontSize = 11.sp,
+                                modifier = Modifier.clickable { replyTarget = null; replyName = "" }.padding(2.dp)
+                            )
+                        }
+                    }
                     Row(verticalAlignment = Alignment.Bottom) {
                         OutlinedTextField(
                             value = commentText,
                             onValueChange = { commentText = it },
-                            placeholder = { Text("写下你的评论（支持 Markdown）…", fontSize = 12.sp) },
+                            placeholder = {
+                                Text(
+                                    if (replyTarget != null) "回复 @$replyName…（支持 Markdown）"
+                                    else "写下你的评论（支持 Markdown）…",
+                                    fontSize = 12.sp
+                                )
+                            },
                             modifier = Modifier.weight(1f),
                             maxLines = 3
                         )
@@ -455,10 +534,13 @@ fun BlogScreen(
                                 if (text.isEmpty() || commentBusy) return@AppButton
                                 commentBusy = true
                                 error = ""
+                                val target = replyTarget
                                 scope.launch {
                                     try {
-                                        val res = withContext(Dispatchers.IO) { api.blogComment(postId, text) }
+                                        val res = withContext(Dispatchers.IO) { api.blogComment(postId, text, target) }
                                         commentText = ""
+                                        replyTarget = null
+                                        replyName = ""
                                         val newComment = res.optJSONObject("comment")
                                         updateCurrent { obj ->
                                             val arr = obj.optJSONArray("comments") ?: JSONArray()

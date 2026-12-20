@@ -131,7 +131,7 @@ fun RemoteAvatar(url: String, size: Dp, baseUrl: String, fallback: String) {
             Modifier.size(size).clip(CircleShape).background(Accent),
             contentAlignment = Alignment.Center
         ) {
-            Text(fallback.take(1).uppercase(), color = androidx.compose.ui.graphics.Color(0xFF141420), fontSize = 12.sp)
+            Text(fallback.take(1).uppercase(), color = OnAccent, fontSize = 12.sp)
         }
     }
 }

@@ -149,7 +149,7 @@ def add_post(uid, username, md, media):
     return pid
 
 
-def add_comment(pid, uid, username, md, media=None):
+def add_comment(pid, uid, username, md, media=None, reply_to=None):
     md = str(md or "").strip()[:4000]
     media = _norm_media(media)
     if not md and not media:
@@ -159,13 +159,44 @@ def add_comment(pid, uid, username, md, media=None):
         post = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
         if not post:
             return None
+        parent = None
+        if reply_to not in (None, "", 0):
+            try:
+                reply_to = int(reply_to)
+            except (TypeError, ValueError):
+                raise ValueError("回复的评论无效")
+            parent = next((c for c in post.get("comments", []) if c.get("id") == reply_to), None)
+            if not parent:
+                raise ValueError("回复的评论不存在")
         cid = int(d.get("next_comment", 1))
         d["next_comment"] = cid + 1
         rec = {"id": cid, "uid": uid, "username": username,
                "md": md, "media": media, "created": int(time.time())}
+        if parent:
+            # 二级评论：统一挂在根评论下，记录被回复的具体楼层
+            rec["parent_id"] = parent.get("parent_id") or parent.get("id")
+            rec["reply_to"] = parent.get("id")
+            rec["reply_to_username"] = parent.get("username", "")
         post.setdefault("comments", []).append(rec)
         _save(d)
         return rec
+
+
+def comment_brief(pid, cid):
+    """取评论作者的 uid 与用户名，用于回复通知。"""
+    try:
+        pid, cid = int(pid), int(cid)
+    except (TypeError, ValueError):
+        return None
+    with _lock:
+        d = _load()
+    post = next((p for p in d["posts"] if p.get("id") == pid), None)
+    if not post:
+        return None
+    c = next((x for x in post.get("comments", []) if x.get("id") == cid), None)
+    if not c:
+        return None
+    return {"uid": c.get("uid"), "username": c.get("username", "")}
 
 
 def post_brief(pid):
@@ -219,19 +250,26 @@ def delete_post(pid, uid=None, admin=False):
 
 
 def delete_comment(pid, cid, uid=None, admin=False):
+    removed = []
     with _lock:
         d = _load()
         post = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
         if not post:
             return False
-        target = next((c for c in post.get("comments", []) if c.get("id") == int(cid)), None)
+        cid = int(cid)
+        target = next((c for c in post.get("comments", []) if c.get("id") == cid), None)
         if not target:
             return False
         if not admin and target.get("uid") != uid:
             return False
-        post["comments"] = [c for c in post.get("comments", []) if c.get("id") != int(cid)]
+        gone_ids = {cid}
+        if not target.get("parent_id"):
+            gone_ids |= {c.get("id") for c in post.get("comments", []) if c.get("parent_id") == cid}
+        removed = [c for c in post.get("comments", []) if c.get("id") in gone_ids]
+        post["comments"] = [c for c in post.get("comments", []) if c.get("id") not in gone_ids]
         _save(d)
-        _unlink_media(target.get("media"))
+    for c in removed:
+        _unlink_media(c.get("media"))
     return True
 
 
@@ -243,7 +281,9 @@ def delete_by_user(uid):
             return
         d["posts"] = [p for p in d["posts"] if p.get("uid") != uid]
         for p in d["posts"]:
-            p["comments"] = [c for c in p.get("comments", []) if c.get("uid") != uid]
+            gone = {c.get("id") for c in p.get("comments", []) if c.get("uid") == uid}
+            p["comments"] = [c for c in p.get("comments", [])
+                             if c.get("uid") != uid and c.get("parent_id") not in gone]
         _save(d)
     for p in gone:
         _unlink_media(p.get("media"))
@@ -325,6 +365,8 @@ def _view(post, viewer_key, followed_ids):
             "id": c.get("id"), "uid": c.get("uid"),
             "username": c.get("username", ""), "md": c.get("md", ""),
             "media": c.get("media", []), "created": c.get("created", 0),
+            "parent_id": c.get("parent_id"), "reply_to": c.get("reply_to"),
+            "reply_to_username": c.get("reply_to_username", ""),
             "mine": viewer_key is not None and c.get("uid") is not None
             and viewer_key == f"u{c.get('uid')}",
         })

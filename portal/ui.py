@@ -492,6 +492,16 @@ CSS += r"""
 .comment .ctime{color:var(--muted);font-size:11px;margin-left:6px}
 .comment .cdel{background:none;border:0;color:var(--muted);font-size:11px;cursor:pointer;margin-left:6px}
 .comment .cdel:hover{color:var(--danger)}
+.comment .cmain{min-width:0;flex:1}
+.comment .creply-btn{background:none;border:0;color:var(--muted);font-size:11px;cursor:pointer;margin-left:6px;padding:0}
+.comment .creply-btn:hover{color:var(--accent)}
+.comment .creply-to{color:var(--accent);font-size:12px;margin-right:4px}
+.comment-replies{margin-top:4px;margin-left:0;padding-left:10px;border-left:2px solid var(--border)}
+.comment.reply{padding:5px 0}
+.comment.reply .uav{width:20px;height:20px;font-size:9px;border-radius:6px}
+.comment-replies .comment-replies{margin-left:0}
+.reply-box{margin-top:6px}
+.reply-box .comment-form{margin-top:0}
 .comment-form{display:flex;gap:8px;margin-top:8px}
 .comment-form input{flex:1;padding:8px 11px;font-size:13px}
 .comment-form button{padding:8px 14px;font-size:12.5px}
@@ -606,9 +616,17 @@ CSS += r"""
 .blog-comments{max-width:860px;margin:0 auto}
 .blog-comment{border-top:1px solid var(--border);padding:14px 0}
 .blog-comment-head{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-size:13px}
-.blog-comment-head .linklike{margin-left:auto;font-size:12px}
+.blog-comment-head .linklike{font-size:12px}
+.blog-comment-head .linklike[data-cdel]{margin-left:auto}
+.blog-comment-head .linklike[data-bcreply]{margin-left:auto}
+.blog-comment-head .linklike[data-bcreply] + .linklike[data-cdel]{margin-left:0}
 .blog-comment-body{font-size:13.5px;margin-top:2px}
 .blog-comment-form{margin-top:16px}
+.blog-replies{margin:8px 0 0 18px;padding-left:14px;border-left:2px solid var(--border)}
+.blog-comment.reply{padding:10px 0;border-top:1px dashed var(--border)}
+.blog-comment.reply:first-child{border-top:0}
+.blog-reply-box{margin-top:8px}
+.blog-reply-box textarea{width:100%;border-radius:10px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);padding:8px 10px;font-family:inherit;font-size:13px;resize:vertical;min-height:64px}
 .blog-comment-form textarea{width:100%;border-radius:10px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);padding:10px 12px;font-family:inherit;font-size:13.5px;resize:vertical}
 .blog-detail{max-width:860px;margin:0 auto}
 .blog-detail-cover{aspect-ratio:2.2/1;overflow:hidden;border-radius:16px;border:1px solid var(--border);margin-top:10px}
@@ -2968,17 +2986,50 @@ def _post_html(post, viewer, mobile=False):
     del_btn = ""
     if viewer and (post.get("mine") or viewer.get("is_admin")):
         del_btn = f'<button class="act-btn" type="button" data-delpost="{post["id"]}">删除</button>'
-    comments = ""
-    for c in post.get("comments", []):
+    all_comments = post.get("comments", [])
+    replies_map = {}
+    for c in all_comments:
+        if c.get("parent_id"):
+            replies_map.setdefault(c.get("parent_id"), []).append(c)
+
+    def _comment_html(c, reply=False, extra=""):
         cav = _av(c.get("avatar", ""), c.get("username", ""), c.get("uid"))
         cdel = ""
         if viewer and (c.get("mine") or viewer.get("is_admin")):
-            cdel = (f'<button class="cdel" type="button" data-delc="{post["id"]}:{c["id"]}">删除</button>')
+            cdel = f'<button class="cdel" type="button" data-delc="{post["id"]}:{c["id"]}">删除</button>'
         cname = (f'<a class="cname" href="/user/{c["uid"]}">{escape(c.get("username", ""))}</a>'
                  if c.get("uid") is not None else f'<span class="cname">{escape(c.get("username", ""))}</span>')
-        comments += (f'<div class="comment">{cav}<div>{cname}'
-                     f'<span class="cbody">{C.render_markdown(c.get("md", ""))}</span>'
-                     f'<span class="ctime">{_rel_time(c.get("created"))}</span>{cdel}</div></div>')
+        to_name = c.get("reply_to_username")
+        to_html = f'<span class="creply-to">回复 @{escape(to_name)}</span>' if to_name else ""
+        rbtn = ""
+        rbox = ""
+        if viewer:
+            rbtn = f'<button class="creply-btn" type="button" data-replybtn="{c["id"]}">回复</button>'
+            rbox = (f'<div class="reply-box" hidden>'
+                    f'<form class="comment-form reply-form" data-comment="{post["id"]}" data-parent="{c["id"]}">'
+                    f'<input name="md" maxlength="2000" placeholder="回复 @{escape(c.get("username", ""))}…（支持 Markdown）" autocomplete="off">'
+                    f'<button class="btn" type="submit">回复</button></form></div>')
+        return (f'<div class="comment{" reply" if reply else ""}">{cav}<div class="cmain">'
+                f'<div class="cwrap">{cname}{to_html}'
+                f'<span class="cbody">{C.render_markdown(c.get("md", ""))}</span>'
+                f'<span class="ctime">{_rel_time(c.get("created"))}</span>{rbtn}{cdel}</div>'
+                f'{rbox}{extra}</div></div>')
+
+    comments = ""
+    root_comments = [c for c in all_comments if not c.get("parent_id")]
+    shown_ids = set()
+    for root in root_comments:
+        shown_ids.add(root.get("id"))
+        sub = replies_map.get(root.get("id")) or []
+        sub_html = ""
+        if sub:
+            sub_html = '<div class="comment-replies">' + "".join(
+                _comment_html(c, reply=True) for c in sub) + '</div>'
+        comments += _comment_html(root, extra=sub_html)
+    # 兜底：父评论缺失的回复按普通评论展示
+    for c in all_comments:
+        if c.get("parent_id") and c.get("id") not in shown_ids:
+            comments += _comment_html(c)
     comment_form = ""
     if viewer:
         comment_form = f"""<form class="comment-form" data-comment="{post['id']}">
@@ -3095,9 +3146,23 @@ SOCIAL_JS = r"""<script>
         var inp=f.querySelector('input[name=md]');
         var md=(inp.value||'').trim(); if(!md) return;
         inp.value='';
+        var payload={id:parseInt(f.dataset.comment),md:md};
+        if(f.dataset.parent) payload.reply_to=parseInt(f.dataset.parent);
         var r=await fetch('/social-api/comment',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({id:parseInt(f.dataset.comment),md:md})});
-        if(r.ok){ location.reload(); } else PortalUI.toast('评论失败','err');
+          body:JSON.stringify(payload)});
+        if(r.ok){ location.reload(); return; }
+        var d={}; try{ d=await r.json(); }catch(e){}
+        inp.value=md;
+        PortalUI.toast((d&&d.error)||'评论失败','err');
+      };
+    });
+    document.querySelectorAll('[data-replybtn]').forEach(function(b){
+      b.onclick=function(){
+        var main=b.closest('.cmain'); if(!main) return;
+        var box=main.querySelector('.reply-box'); if(!box) return;
+        var show=box.hasAttribute('hidden');
+        document.querySelectorAll('.reply-box').forEach(function(x){ x.setAttribute('hidden',''); });
+        if(show){ box.removeAttribute('hidden'); var inp=box.querySelector('input'); if(inp) inp.focus(); }
       };
     });
   }
@@ -3412,6 +3477,31 @@ BLOG_DETAIL_JS = r"""<script>
       if((e.ctrlKey||e.metaKey)&&e.key==='Enter') submit();
     });
   }
+  document.querySelectorAll('[data-bcreply]').forEach(function(b){
+    b.onclick=function(){
+      var root=b.closest('.blog-comment'); if(!root) return;
+      var box=root.querySelector('.blog-reply-box'); if(!box) return;
+      var show=box.hasAttribute('hidden');
+      root.querySelectorAll('.blog-reply-box').forEach(function(x){ x.setAttribute('hidden',''); });
+      if(show){ box.removeAttribute('hidden'); var ta=box.querySelector('textarea'); if(ta) ta.focus(); }
+    };
+  });
+  document.querySelectorAll('[data-brsend]').forEach(function(btn){
+    btn.onclick=async function(){
+      var box=btn.closest('.blog-reply-box'); if(!box) return;
+      var ta=box.querySelector('textarea');
+      var md=(ta.value||'').trim();
+      if(!md){ PortalUI.toast('评论不能为空','err'); return; }
+      btn.disabled=true;
+      var r=await fetch('/blog-api/comment',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:parseInt(btn.dataset.pid), md:md, reply_to:parseInt(btn.dataset.brsend)})});
+      var d={}; try{ d=await r.json(); }catch(e){}
+      btn.disabled=false;
+      if(r.status===401){ loginGate(); return; }
+      if(!r.ok){ PortalUI.toast(d.error||'回复失败','err'); return; }
+      location.reload();
+    };
+  });
   document.querySelectorAll('[data-cdel]').forEach(function(b){
     b.onclick=async function(){
       if(!(await PortalUI.confirm('删除这条评论？',{danger:true}))) return;
@@ -3538,17 +3628,48 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
     comments = post.get("comments") or []
     can_mod = bool(user and (user.get("is_admin") or post.get("uid") == user.get("id")))
 
-    comment_rows = ""
+    replies_map = {}
     for c in comments:
+        if c.get("parent_id"):
+            replies_map.setdefault(c.get("parent_id"), []).append(c)
+
+    def _blog_comment_html(c, reply=False, extra=""):
         del_c = ""
         if user and (user.get("is_admin") or c.get("mine") or can_mod):
             del_c = (f'<button class="linklike" type="button" data-cdel="{c.get("id")}" '
                      f'data-pid="{post.get("id")}">{L.tx("删除", "blog.delete")}</button>')
-        comment_rows += f"""<div class="blog-comment" data-cid="{c.get('id')}">
-  <div class="blog-comment-head"><b>{escape(c.get('username') or '成员')}</b>
-    <span class="small muted">{_rel_time(c.get('created'))}</span>{del_c}</div>
+        to_name = c.get("reply_to_username")
+        to_html = f' <span class="small muted">回复 @{escape(to_name)}</span>' if to_name else ""
+        reply_btn = (f'<button class="linklike" type="button" data-bcreply="{c.get("id")}">回复</button>'
+                     if user else "")
+        reply_box = ""
+        if user:
+            reply_box = (f'<div class="blog-reply-box" hidden>'
+                         f'<textarea placeholder="回复 @{escape(c.get("username") or "成员")}…支持 Markdown"></textarea>'
+                         f'<div style="display:flex;justify-content:flex-end;margin-top:6px">'
+                         f'<button class="btn sm" type="button" data-brsend="{c.get("id")}" data-pid="{post.get("id")}">回复</button>'
+                         f'</div></div>')
+        return f"""<div class="blog-comment{' reply' if reply else ''}" data-cid="{c.get('id')}">
+  <div class="blog-comment-head"><b>{escape(c.get('username') or '成员')}</b>{to_html}
+    <span class="small muted">{_rel_time(c.get('created'))}</span>{reply_btn}{del_c}</div>
   <div class="article blog-comment-body">{C.render_markdown(c.get('md', ''))}</div>
+  {reply_box}{extra}
 </div>"""
+
+    comment_rows = ""
+    shown_ids = set()
+    for root in [c for c in comments if not c.get("parent_id")]:
+        shown_ids.add(root.get("id"))
+        sub = replies_map.get(root.get("id")) or []
+        sub_html = ""
+        if sub:
+            sub_html = ('<div class="blog-replies">' +
+                        "".join(_blog_comment_html(c, reply=True) for c in sub) + '</div>')
+        comment_rows += _blog_comment_html(root, extra=sub_html)
+    # 兜底：父评论缺失的回复按普通评论展示
+    for c in comments:
+        if c.get("parent_id") and c.get("id") not in shown_ids:
+            comment_rows += _blog_comment_html(c, reply=True)
     if not comment_rows:
         comment_rows = (f'<p class="small muted">'
                         f'{L.tx("还没有评论，来说两句吧。", "blog.comment_empty")}</p>')
