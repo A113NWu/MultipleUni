@@ -146,6 +146,50 @@ def rename(user, rel, name):
     return (os.path.dirname(clean).rstrip("/") + "/" + safe).replace("//", "/")
 
 
+def user_upload_dir(user, subdir):
+    """用户云盘空间内的上传子目录（社交/博客/聊天/头像/横幅/活动等共用）。"""
+    root = ensure_root(user)
+    if not root:
+        raise ValueError("无网盘目录")
+    clean_sub = _safe_name(subdir) or "uploads"
+    d = os.path.join(root, clean_sub)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def save_user_upload(user, subdir, raw, stored_name):
+    """把用户上传内容写入其云盘空间的指定子目录。"""
+    d = user_upload_dir(user, subdir)
+    path = os.path.join(d, stored_name)
+    with open(path, "wb") as f:
+        f.write(raw)
+    U.invalidate_usage((user or {}).get("id") or 0)
+    return path
+
+
+def find_user_upload(subdir, stored):
+    """在管理员根目录与所有用户的云盘子目录中查找已上传文件（兼容旧目录）。"""
+    if not stored or "/" in stored or "\\" in stored or stored.startswith("."):
+        return None
+    clean_sub = _safe_name(subdir)
+    if not clean_sub:
+        return None
+    p = os.path.join(FILES, clean_sub, stored)
+    if os.path.isfile(p):
+        return p
+    if os.path.isdir(USERS_DIR):
+        try:
+            for name in os.listdir(USERS_DIR):
+                if not name.startswith("u"):
+                    continue
+                p = os.path.join(USERS_DIR, name, clean_sub, stored)
+                if os.path.isfile(p):
+                    return p
+        except OSError:
+            pass
+    return None
+
+
 def save_stream(user, dir_rel, filename, fileobj, length):
     """分块写入上传文件；返回条目与配额信息。"""
     target, clean = resolve(user, dir_rel)

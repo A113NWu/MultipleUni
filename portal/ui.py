@@ -3,6 +3,8 @@
 
 from html import escape
 import json
+import os
+import re
 import time
 from urllib.parse import quote
 
@@ -10,6 +12,221 @@ import config as C
 import dm as DM
 import i18n as L
 import notify as NT
+
+
+def _user_layout(user, cfg):
+    try:
+        import users as _U
+        if user and user.get("id") is not None:
+            return _U.get_layout(user.get("id"), (cfg or {}).get("layout_defaults"))
+        return _U.normalize_layout((cfg or {}).get("layout_defaults") or _U.DEFAULT_LAYOUT)
+    except Exception:
+        return {"nav": ["home", "social", "blog", "mc", "activities", "chat",
+                        "federation", "ops", "cloud"],
+                "rail": ["online", "topics", "server", "notices", "blog"]}
+
+
+def _asset_names():
+    dirs = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "Assets"),
+            os.path.join(C.DATA, "Assets")]
+    out = []
+    exts = (".gif", ".webp", ".png", ".jpg", ".jpeg", ".svg")
+    for d in dirs:
+        if not os.path.isdir(d):
+            continue
+        try:
+            for name in sorted(os.listdir(d)):
+                if name.lower().endswith(exts) and name not in out:
+                    out.append(name)
+        except OSError:
+            continue
+    return out
+
+
+_ASSET_DIRECTIVE = re.compile(r"\$\[assetsload\s+([^\s\]]+)\s+(left|right)\s*\]", re.I)
+_RAW_IMG = re.compile(r"<img\b[^>]*>", re.I)
+
+
+def _sanitize_img(tag):
+    attrs = []
+    for m in re.finditer(r'([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', tag):
+        key = m.group(1).lower()
+        val = m.group(2) or m.group(3) or m.group(4) or ""
+        if key not in ("src", "alt", "class", "width", "height", "style"):
+            continue
+        if key == "src" and not val.startswith(("http://", "https://", "/")):
+            continue
+        if key == "style" and ("url(" in val.lower() or "script" in val.lower()):
+            continue
+        attrs.append(f'{key}="{escape(val, quote=True)}"')
+    if not any(a.startswith("src=") for a in attrs):
+        return ""
+    return "<img " + " ".join(attrs) + ">"
+
+
+def assets_text_html(text, wrap=True):
+    """通知/提示富文本：支持 $[assetsload 文件名 left|right] 与原始 <img> 标签。
+    指令位于文本最顶部时吸附左上/右上角，位于最末尾时吸附左下/右下角。
+    """
+    raw = str(text or "")
+    if not raw:
+        return ""
+    tokens = []
+
+    def hold(html):
+        tokens.append(html)
+        return f"\x00{len(tokens) - 1}\x00"
+
+    def img_repl(m):
+        safe = _sanitize_img(m.group(0))
+        return hold(safe) if safe else escape(m.group(0))
+
+    s = _RAW_IMG.sub(img_repl, raw)
+    available = set(_asset_names())
+
+    def dir_repl(m):
+        name = os.path.basename(m.group(1).strip())
+        side = m.group(2).lower()
+        if not name or name not in available:
+            return ""
+        before = s[:m.start()].strip()
+        after = s[m.end():].strip()
+        if not before:
+            place = f"top-{side}"
+        elif not after:
+            place = f"bottom-{side}"
+        else:
+            place = f"inline-{side}"
+        return hold(f'<img class="asset-load {place}" src="/Assets/{quote(name)}" alt="">')
+
+    s = _ASSET_DIRECTIVE.sub(dir_repl, s)
+    out = []
+    for part in re.split(r"(\x00\d+\x00)", s):
+        m = re.fullmatch(r"\x00(\d+)\x00", part or "")
+        if m:
+            out.append(tokens[int(m.group(1))])
+        else:
+            out.append(escape(part))
+    html = "".join(out).replace("\n", "<br>")
+    return f'<div class="asset-text-wrap">{html}</div>' if wrap else html
+
+
+def _relation_options(user, cfg=None):
+    groups, users = {}, []
+    try:
+        import users as _U
+        uid = user.get("id") if user else None
+        if uid is not None:
+            groups = _U.get_groups(uid)
+        for u in _U.all_users():
+            if not u.get("id") or u.get("system") or u.get("id") == uid:
+                continue
+            users.append({"id": u.get("id"), "username": u.get("username", "用户")})
+    except Exception:
+        pass
+    return groups, users
+
+
+def _scope_picker_html(user, cfg, prefix="social", visibility=None):
+    if not user:
+        return ""
+    groups, users = _relation_options(user, cfg)
+    vis = visibility if isinstance(visibility, dict) else {}
+    mode = "restricted" if str(vis.get("mode") or "") == "restricted" else "public"
+    sel_groups = {str(g) for g in (vis.get("groups") or [])}
+    sel_users = {int(x) for x in (vis.get("users") or []) if str(x).isdigit()}
+    g_html = ""
+    for g, members in groups.items():
+        chk = " checked" if g in sel_groups else ""
+        g_html += (f'<label><input type="checkbox" name="{prefix}ScopeGroup" '
+                   f'value="{escape(g)}"{chk}> {escape(g)}（{len(members or [])} 人）</label>')
+    if not g_html:
+        g_html = '<p class="small muted">还没有分组，可在「设置 → 隐私与屏蔽」创建。</p>'
+    u_html = ""
+    for u in users[:300]:
+        chk = " checked" if int(u["id"]) in sel_users else ""
+        u_html += (f'<label><input type="checkbox" name="{prefix}ScopeUser" '
+                   f'value="{u["id"]}"{chk}> {escape(u["username"])} '
+                   f'<span class="small muted">#{u["id"]}</span></label>')
+    if not u_html:
+        u_html = '<p class="small muted">暂无其他用户。</p>'
+    pub_chk = " checked" if mode == "public" else ""
+    res_chk = " checked" if mode == "restricted" else ""
+    label = ("所有人" if mode == "public"
+             else f"指定范围（{len(sel_groups)} 组 / {len(sel_users)} 人）")
+    return f"""<details class="scope-box" id="{prefix}Scope">
+  <summary>可见范围：<b id="{prefix}ScopeLabel">{escape(label)}</b>（点击设置）</summary>
+  <div class="scope-inner">
+    <div class="scope-row">
+      <label><input type="radio" name="{prefix}ScopeMode" value="public"{pub_chk}> 所有人可见</label>
+      <label><input type="radio" name="{prefix}ScopeMode" value="restricted"{res_chk}> 仅指定分组 / 用户可见</label>
+    </div>
+    <div class="small muted" style="margin:8px 0 4px">分组</div>
+    <div class="pick-grid" style="max-height:120px">{g_html}</div>
+    <div class="small muted" style="margin:8px 0 4px">指定用户</div>
+    <div class="pick-grid" style="max-height:150px">{u_html}</div>
+  </div>
+</details>"""
+
+
+def _blocked_picker_html(user, cfg, prefix="blog", blocked=None):
+    if not user:
+        return ""
+    _, users = _relation_options(user, cfg)
+    sel = {int(x) for x in (blocked or []) if str(x).isdigit()}
+    u_html = ""
+    for u in users[:300]:
+        chk = " checked" if int(u["id"]) in sel else ""
+        u_html += (f'<label><input type="checkbox" name="{prefix}BlockedUser" '
+                   f'value="{u["id"]}"{chk}> {escape(u["username"])}</label>')
+    label = f"已屏蔽 {len(sel)} 人" if sel else "未屏蔽"
+    return f"""<details class="scope-box" id="{prefix}Blocked">
+  <summary>本篇屏蔽用户：<b id="{prefix}BlockedLabel">{label}</b>（仅本篇文章生效）</summary>
+  <div class="scope-inner"><div class="pick-grid">{u_html or '<p class="small muted">暂无其他用户。</p>'}</div></div>
+</details>"""
+
+
+def _user_banner_url(user):
+    name = str((user or {}).get("banner") or "")
+    if not name:
+        return ""
+    try:
+        import users as _U
+        if not _U.banner_path(name):
+            return ""
+    except Exception:
+        return ""
+    return "/user-banner/" + quote(name)
+
+
+LOADING_UI = r"""<div class="mu-load" id="muLoad"><div class="mu-load-box"><div class="mu-load-imgs" id="muLoadImgs"></div><div class="mu-load-txt">加载中…</div></div></div>
+<script>window.MU_ASSETS=__MU_ASSETS__;</script>
+<script>
+(function(){
+  try{
+    var q=new URLSearchParams(location.search).get('client');
+    if(q && /^(android|windows|desktop)$/i.test(q)) document.cookie='mu_client='+q.toLowerCase()+'; path=/; max-age=31536000; SameSite=Lax';
+  }catch(e){}
+  var ov=document.getElementById('muLoad'), box=document.getElementById('muLoadImgs');
+  var assets=window.MU_ASSETS||[];
+  if(box && assets.length){ assets.slice(0,6).forEach(function(n){ var im=document.createElement('img'); im.src='/Assets/'+encodeURIComponent(n); im.alt=''; box.appendChild(im); }); }
+  function hide(){ if(ov) ov.classList.add('hide'); }
+  if(document.readyState==='complete') setTimeout(hide,220); else window.addEventListener('load', function(){ setTimeout(hide,220); });
+  document.addEventListener('click', function(e){
+    if(!ov) return;
+    var a=e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if(!a || a.target==='_blank' || a.hasAttribute('download')) return;
+    var href=a.getAttribute('href')||'';
+    if(!href || href.charAt(0)==='#' || href.indexOf('javascript:')===0 || href.indexOf('mailto:')===0 || a.dataset.noload!==undefined) return;
+    ov.classList.remove('hide');
+  }, true);
+  document.addEventListener('submit', function(e){
+    var f=e.target; if(!ov || !f || f.dataset.noload!==undefined) return;
+    ov.classList.remove('hide');
+  }, true);
+  window.addEventListener('pageshow', hide);
+})();
+</script>"""
 
 CSS = r"""
 :root{
@@ -756,6 +973,69 @@ CSS += r"""
 """
 
 CSS += r"""
+/* ---------- 设置中心（左侧子菜单 + 右侧卡片，参考用户提供的界面布局） ---------- */
+.settings-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;align-items:start;margin-top:6px}
+.settings-side{background:var(--bg-elev);border:1px solid var(--border);border-radius:16px;padding:10px;position:sticky;top:84px;display:flex;flex-direction:column;gap:4px}
+.settings-side button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:none;border:1px solid transparent;color:var(--muted);padding:10px 12px;border-radius:10px;font-size:13.5px;cursor:pointer;font-family:inherit}
+.settings-side button:hover{background:var(--bg-hover);color:var(--text)}
+.settings-side button.on{background:linear-gradient(145deg,rgba(169,180,255,.18),rgba(169,180,255,.05));border-color:rgba(169,180,255,.35);color:var(--text)}
+.settings-side .ss-ico{width:22px;text-align:center;font-size:15px;opacity:.9}
+.settings-main{min-width:0;display:flex;flex-direction:column;gap:16px}
+.settings-pane{display:none;flex-direction:column;gap:16px}
+.settings-pane.on{display:flex}
+.settings-banner{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--border);background:linear-gradient(120deg,rgba(169,180,255,.25),rgba(125,140,240,.08)),var(--bg-elev);min-height:150px}
+.settings-banner img{width:100%;height:170px;object-fit:cover;display:block}
+.settings-banner .sb-av{position:absolute;left:22px;bottom:-28px}
+.settings-banner .sb-actions{position:absolute;right:14px;top:12px;display:flex;gap:8px}
+.settings-banner .sb-empty{height:150px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px}
+.settings-sec{background:var(--bg-elev);border:1px solid var(--border);border-radius:16px;padding:18px}
+.settings-sec h3{margin:0 0 4px;font-size:15px}
+.settings-sec .sub{margin:0 0 12px;color:var(--muted);font-size:12px}
+.form-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.layout-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.layout-row{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+.layout-row .lay-name{flex:1;font-size:13px}
+.layout-row .lay-btns{display:flex;gap:4px}
+.icon-btn{width:30px;height:30px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--muted);cursor:pointer;font-family:inherit}
+.icon-btn:hover{color:var(--text);border-color:var(--border-strong)}
+.token-create-row{display:flex;gap:8px;flex-wrap:wrap}
+.token-created{margin-top:10px;padding:10px 12px;border:1px dashed rgba(99,210,165,.5);border-radius:10px;background:rgba(99,210,165,.08);word-break:break-all;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.token-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px dashed var(--border);font-size:13px}
+.token-row:last-child{border-bottom:0}
+.pick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;max-height:220px;overflow:auto;padding:8px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+.pick-grid label{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text);cursor:pointer}
+.pick-grid input{width:auto}
+.chip-list{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip-list .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;border:1px solid var(--border-strong);font-size:12px;color:var(--muted)}
+.chip-list .chip button{background:none;border:0;color:var(--danger);cursor:pointer;font-size:12px;padding:0}
+.group-card{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--bg);margin-top:10px}
+.mcp-code{background:#0b0b0e;border:1px solid var(--border);border-radius:10px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:12px;white-space:pre-wrap;word-break:break-all;color:#c9d0e8;margin-top:8px}
+[data-theme="light"] .mcp-code{background:#eef0f5;color:#33363f}
+@media(max-width:900px){.settings-layout{grid-template-columns:1fr}.settings-side{position:static;flex-direction:row;overflow-x:auto}.settings-side button{white-space:nowrap}.form-grid2{grid-template-columns:1fr}}
+.scope-box{margin-top:10px}
+.scope-box summary{cursor:pointer;font-size:12.5px;color:var(--muted)}
+.scope-box .scope-inner{margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+.scope-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;margin-bottom:6px}
+.profile-banner{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--border);margin-top:18px;background:linear-gradient(120deg,rgba(169,180,255,.22),rgba(125,140,240,.06)),var(--bg-elev)}
+.profile-banner img{width:100%;height:180px;object-fit:cover;display:block}
+.mu-load{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(8,8,12,.66);backdrop-filter:blur(4px);opacity:1;transition:opacity .25s ease}
+.mu-load.hide{opacity:0;pointer-events:none}
+.mu-load-box{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 22px;border-radius:18px;background:var(--bg-elev);border:1px solid var(--border);box-shadow:var(--shadow);max-width:86vw}
+.mu-load-imgs{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.mu-load-imgs img{height:72px;max-width:120px;object-fit:contain;border-radius:10px}
+.mu-load-txt{font-size:12.5px;color:var(--muted);letter-spacing:.08em}
+.asset-text-wrap{position:relative;min-height:1.5em}
+.asset-load{max-width:120px;max-height:120px;border-radius:10px;object-fit:contain}
+.asset-load.top-left{position:absolute;left:6px;top:6px}
+.asset-load.top-right{position:absolute;right:6px;top:6px}
+.asset-load.bottom-left{position:absolute;left:6px;bottom:6px}
+.asset-load.bottom-right{position:absolute;right:6px;bottom:6px}
+.asset-load.inline-left{margin:4px 8px 4px 0}
+.asset-load.inline-right{margin:4px 0 4px 8px}
+.inbox-row{position:relative}
+"""
+
+CSS += r"""
 /* ---------- 自定义站标与背景 ---------- */
 body.has-site-bg{background:linear-gradient(rgba(10,11,16,.62),rgba(10,11,16,.78)),var(--site-bg-image) center/cover fixed no-repeat}
 [data-theme="light"] body.has-site-bg{background:linear-gradient(rgba(244,245,248,.72),rgba(244,245,248,.82)),var(--site-bg-image) center/cover fixed no-repeat}
@@ -1135,18 +1415,23 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
                  f'title="{L.tx("切换亮色/暗色", "nav.theme")}">☾</button>')
     lang_toggle = (f'<a class="theme-toggle lang-toggle" href="/lang/{"zh" if L.is_en() else "en"}" '
                    f'title="{L.tx("切换到英文", "nav.lang")}">{"中" if L.is_en() else "EN"}</a>')
-    nav_items = (
-        nav("/", L.tx("首页", "nav.home"), "home")
-        + nav("/social", L.tx("动态", "nav.social"), "social")
-        + nav("/blog", L.tx("博客", "nav.blog"), "blog")
-        + nav("/MC-Server", L.tx("MC", "nav.mc"), "mc")
-        + nav("/activities", L.tx("活动", "nav.activities"), "activities")
-        + nav("/chat-room", L.tx("聊天室", "nav.chat"), "chat")
-        + nav("/federation", L.tx("联邦", "nav.federation"), "federation")
-        + ((nav("/ops", L.tx("运维", "nav.ops"), "ops") if user.get("is_admin")
-            else nav("/feedback", L.tx("反馈", "nav.feedback"), "feedback")) if user else "")
-        + nav("/files", L.tx("云盘", "nav.files"), "cloud")
-    )
+    nav_map = {
+        "home": nav("/", L.tx("首页", "nav.home"), "home"),
+        "social": nav("/social", L.tx("动态", "nav.social"), "social"),
+        "blog": nav("/blog", L.tx("博客", "nav.blog"), "blog"),
+        "mc": nav("/MC-Server", L.tx("MC", "nav.mc"), "mc"),
+        "activities": nav("/activities", L.tx("活动", "nav.activities"), "activities"),
+        "chat": nav("/chat-room", L.tx("聊天室", "nav.chat"), "chat"),
+        "federation": nav("/federation", L.tx("联邦", "nav.federation"), "federation"),
+        "cloud": nav("/files", L.tx("云盘", "nav.files"), "cloud"),
+    }
+    if user:
+        if user.get("is_admin"):
+            nav_map["ops"] = nav("/ops", L.tx("运维", "nav.ops"), "ops")
+        else:
+            nav_map["ops"] = nav("/feedback", L.tx("反馈", "nav.feedback"), "feedback")
+    _lay = _user_layout(user, cfg)
+    nav_items = "".join(nav_map[k] for k in (_lay.get("nav") or []) if k in nav_map)
 
     if user:
         # 消息通知与私信合并：未读数相加，统一进入 /inbox
@@ -1221,6 +1506,7 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
 {UI_JS}
 {AUTH_MODALS.replace("__OAUTH_BUTTONS__", _oauth_buttons(cfg))}
 {AUTH_JS}
+{LOADING_UI.replace("__MU_ASSETS__", json.dumps(_asset_names()))}
 </body></html>"""
 
 
@@ -1413,6 +1699,7 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str, activ
   <p>{L.tx("朋友您好：由于我们的经济实力不足以支持服务器 24 小时运行的电费，真的非常抱歉，希望您能够理解。", "notice.p1")}</p>
   <p>{L.tx("从即日起，工作日服务器仅在 08:00–12:00、14:00–18:00 在线，其余时间休眠省电；周末（周六、周日）连续 48 小时运行。给您带来的不便，敬请谅解。", "notice.p2")}</p>
   <p>{L.tx("如果你愿意支持服务器的电费，欢迎赞助我们；哪怕一点点，也会非常感谢。", "notice.p3")}</p>
+  <p>MultipleUni 现已推出 <b>Android 手机版</b> 与 <b>Windows 电脑版</b> 客户端，欢迎前往 <a href="/download">下载中心</a> 下载安装。</p>
   <div class="announce-actions">
     <button class="btn" type="button" data-modal="donate" id="noticeDonate">{L.tx("Donate · 赞助服务器", "notice.donate")}</button>
     <button class="btn ghost" type="button" data-close>{L.tx("我知道了", "notice.ok")}</button>
@@ -1452,8 +1739,196 @@ def home_page(cfg: dict, user: dict, intro_html: str, humanaize_html: str, activ
     return layout("首页", body, cfg, user, "home")
 
 
+SETTINGS_JS = r"""<script>
+(function(){
+  function post(url, data){
+    return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data||{})})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }).catch(function(){ return {ok:r.ok, d:{}}; }); });
+  }
+  var tabs=document.querySelectorAll('.settings-side button[data-stab]');
+  tabs.forEach(function(b){
+    b.onclick=function(){
+      tabs.forEach(function(x){ x.classList.toggle('on', x===b); });
+      document.querySelectorAll('.settings-pane').forEach(function(p){
+        p.classList.toggle('on', p.id==='pane-'+b.dataset.stab);
+      });
+    };
+  });
+  var avPick=document.getElementById('avPick'), avFile=document.getElementById('avFile');
+  if(avPick) avPick.onclick=function(){ if(avFile) avFile.click(); };
+  if(avFile) avFile.onchange=function(){
+    var f=avFile.files[0]; if(!f) return;
+    var r=new FileReader(); r.onload=function(){ if(avPick) avPick.innerHTML='<img src="'+r.result+'" alt="">'; }; r.readAsDataURL(f);
+    fetch('/settings/avatar',{method:'POST',headers:{'Content-Type':f.type||'image/png','X-Filename':encodeURIComponent(f.name)},body:f})
+      .then(function(x){ if(x.ok) location.reload(); else PortalUI.alert('上传失败',{type:'err'}); });
+  };
+  var bPick=document.getElementById('bannerPick'), bFile=document.getElementById('bannerFile');
+  if(bPick) bPick.onclick=function(){ if(bFile) bFile.click(); };
+  if(bFile) bFile.onchange=function(){
+    var f=bFile.files[0]; if(!f) return;
+    bPick.disabled=true; bPick.textContent='上传中…';
+    fetch('/settings/banner',{method:'POST',headers:{'Content-Type':f.type||'image/png','X-Filename':encodeURIComponent(f.name)},body:f})
+      .then(function(x){ return x.json().catch(function(){ return {}; }).then(function(d){ return {ok:x.ok,d:d}; }); })
+      .then(function(r){
+        if(!r.ok){ bPick.disabled=false; bPick.textContent='更换横幅'; PortalUI.alert((r.d&&r.d.error)||'横幅上传失败',{type:'err'}); return; }
+        location.reload();
+      }).catch(function(){ bPick.disabled=false; bPick.textContent='更换横幅'; PortalUI.alert('横幅上传失败',{type:'err'}); });
+  };
+  var pwSave=document.getElementById('pwSave');
+  if(pwSave) pwSave.onclick=async function(){
+    var oldPw=document.getElementById('pwOld').value;
+    var newPw=document.getElementById('pwNew').value;
+    var cfm=document.getElementById('pwCfm').value;
+    if(!oldPw||!newPw){ PortalUI.toast('请填写完整','err'); return; }
+    if(newPw!==cfm){ PortalUI.toast('两次输入的新密码不一致','err'); return; }
+    pwSave.disabled=true;
+    var r=await post('/settings/password',{old_password:oldPw,new_password:newPw,confirm_password:cfm});
+    pwSave.disabled=false;
+    if(r.ok){
+      document.getElementById('pwOld').value='';
+      document.getElementById('pwNew').value='';
+      document.getElementById('pwCfm').value='';
+      PortalUI.toast('密码已更新','ok');
+    } else PortalUI.toast((r.d&&r.d.error)||'修改失败','err');
+  };
+  function collectLayout(listId){
+    var out=[];
+    var list=document.getElementById(listId); if(!list) return out;
+    list.querySelectorAll('.layout-row').forEach(function(row){
+      var chk=row.querySelector('.lay-chk');
+      if(chk && chk.checked) out.push(row.dataset.id);
+    });
+    return out;
+  }
+  document.querySelectorAll('.layout-list').forEach(function(list){
+    list.addEventListener('click', function(e){
+      var btn=e.target.closest ? e.target.closest('button[data-move]') : null;
+      if(!btn) return;
+      var row=btn.closest('.layout-row'); if(!row) return;
+      if(btn.dataset.move==='up' && row.previousElementSibling){ list.insertBefore(row, row.previousElementSibling); }
+      if(btn.dataset.move==='down' && row.nextElementSibling){ list.insertBefore(row.nextElementSibling, row); }
+    });
+  });
+  var laySave=document.getElementById('layoutSave');
+  if(laySave) laySave.onclick=async function(){
+    var publishEl=document.getElementById('publishDefault');
+    var payload={layout:{nav:collectLayout('layoutNavList'), rail:collectLayout('layoutRailList')}, publish_default: !!(publishEl && publishEl.checked)};
+    laySave.disabled=true;
+    var r=await post('/settings/layout', payload);
+    laySave.disabled=false;
+    if(r.ok) PortalUI.toast('布局已保存','ok'); else PortalUI.toast((r.d&&r.d.error)||'保存失败','err');
+  };
+  var layReset=document.getElementById('layoutReset');
+  if(layReset) layReset.onclick=function(){
+    var navDef=['home','social','blog','mc','activities','chat','federation','ops','cloud'];
+    var railDef=['online','topics','server','notices','blog'];
+    function apply(listId, order){
+      var list=document.getElementById(listId); if(!list) return;
+      var rows={}; list.querySelectorAll('.layout-row').forEach(function(r){ rows[r.dataset.id]=r; });
+      order.forEach(function(id){ if(rows[id]){ var r=rows[id]; r.querySelector('.lay-chk').checked=true; list.appendChild(r); } });
+    }
+    apply('layoutNavList', navDef); apply('layoutRailList', railDef);
+    PortalUI.toast('已恢复默认顺序，记得点击保存','info');
+  };
+  var tokCreate=document.getElementById('tokenCreate');
+  if(tokCreate) tokCreate.onclick=async function(){
+    var nameEl=document.getElementById('tokenName');
+    var name=(nameEl.value||'').trim() || 'API Token';
+    tokCreate.disabled=true;
+    var r=await post('/settings/tokens/create',{name:name});
+    tokCreate.disabled=false;
+    if(!r.ok){ PortalUI.toast((r.d&&r.d.error)||'创建失败','err'); return; }
+    var box=document.getElementById('tokenCreated');
+    if(box){ box.hidden=false; box.textContent=r.d.token; }
+    if(nameEl) nameEl.value='';
+    var list=document.getElementById('tokenList');
+    if(list){
+      var row=document.createElement('div'); row.className='token-row';
+      row.innerHTML='<div style="flex:1"><b></b><div class="small muted">刚刚创建 · 只在上面显示一次</div></div>';
+      row.querySelector('b').textContent=r.d.item.name;
+      list.insertBefore(row, list.firstChild);
+    }
+    PortalUI.toast('Token 已创建，请及时复制保存','ok');
+  };
+  var tokenList=document.getElementById('tokenList');
+  if(tokenList) tokenList.addEventListener('click', async function(e){
+    var btn=e.target.closest ? e.target.closest('button[data-revoke]') : null;
+    if(!btn) return;
+    if(!(await PortalUI.confirm('吊销这个 Token？使用它的工具将无法继续访问。',{danger:true}))) return;
+    var r=await post('/settings/tokens/revoke',{id:btn.dataset.revoke});
+    if(r.ok){ var row=btn.closest('.token-row'); if(row) row.remove(); PortalUI.toast('已吊销','ok'); }
+    else PortalUI.toast('操作失败','err');
+  });
+  var tokCopy=document.getElementById('tokenCopy');
+  if(tokCopy) tokCopy.onclick=function(){
+    var box=document.getElementById('tokenCreated');
+    if(!box || !box.textContent) return;
+    if(navigator.clipboard) navigator.clipboard.writeText(box.textContent).then(function(){ PortalUI.toast('已复制 Token','ok'); });
+  };
+  var blockSave=document.getElementById('blockSave');
+  if(blockSave) blockSave.onclick=async function(){
+    var ids=[];
+    document.querySelectorAll('input[name=blockUser]:checked').forEach(function(x){ ids.push(parseInt(x.value,10)); });
+    blockSave.disabled=true;
+    var r=await post('/settings/blocked',{blocked:ids});
+    blockSave.disabled=false;
+    if(r.ok) PortalUI.toast('屏蔽列表已保存','ok'); else PortalUI.toast((r.d&&r.d.error)||'保存失败','err');
+  };
+  var groupsWrap=document.getElementById('groupsWrap');
+  var groupAdd=document.getElementById('groupAdd');
+  if(groupAdd) groupAdd.onclick=function(){
+    var inp=document.getElementById('newGroupName');
+    var name=(inp.value||'').trim(); if(!name){ PortalUI.toast('请输入分组名称','err'); return; }
+    var tpl=document.getElementById('groupTemplate');
+    var card=tpl.content.firstElementChild.cloneNode(true);
+    card.dataset.group=name;
+    card.querySelector('.group-name').textContent=name;
+    if(groupsWrap) groupsWrap.appendChild(card);
+    inp.value='';
+  };
+  if(groupsWrap) groupsWrap.addEventListener('click', function(e){
+    var btn=e.target.closest ? e.target.closest('button[data-del-group]') : null;
+    if(!btn) return;
+    var card=btn.closest('.group-card'); if(card) card.remove();
+  });
+  var groupsSave=document.getElementById('groupsSave');
+  if(groupsSave) groupsSave.onclick=async function(){
+    var out={};
+    document.querySelectorAll('#groupsWrap .group-card').forEach(function(card){
+      var ids=[];
+      card.querySelectorAll('input[type=checkbox]:checked').forEach(function(x){ ids.push(parseInt(x.value,10)); });
+      out[card.dataset.group]=ids;
+    });
+    groupsSave.disabled=true;
+    var r=await post('/settings/groups',{groups:out});
+    groupsSave.disabled=false;
+    if(r.ok) PortalUI.toast('分组已保存','ok'); else PortalUI.toast((r.d&&r.d.error)||'保存失败','err');
+  };
+  var smsSend=document.getElementById('smsSend');
+  if(smsSend) smsSend.onclick=async function(){
+    var phone=document.getElementById('smsPhone').value.trim();
+    if(!phone){ PortalUI.toast('请先填写手机号','err'); return; }
+    smsSend.disabled=true;
+    var r=await fetch('/sms-api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:phone})});
+    var d={}; try{ d=await r.json(); }catch(e){}
+    if(!r.ok){ smsSend.disabled=false; PortalUI.toast(d.error||'获取验证码失败','err'); return; }
+    var hint=document.getElementById('smsHint');
+    var qr='/sms-qr?number='+encodeURIComponent(d.number)+'&code='+encodeURIComponent(d.code);
+    hint.innerHTML='<span class="sms-qr"><img alt="扫码发送验证短信" src="'+qr+'"></span>'
+      +'扫码自动填好短信，或手动向 <b>'+d.number+'</b> 发送短信：<b>'+d.code+'</b>';
+    var timer=setInterval(async function(){
+      var s=await fetch('/sms-api/status?id='+d.id,{cache:'no-store'}).then(function(x){return x.json();}).catch(function(){return {};});
+      if(s && s.status==='verified'){ clearInterval(timer); location.reload(); }
+    },3000);
+  };
+})();
+</script>"""
+
+
 def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "",
                   sponsor=None, used: int = 0, quota: int = 0) -> str:
+    import users as _U
+    uid = user.get("id")
     notice_msg = notice or error
     note = (f'<div id="pageNotice" data-type="{"ok" if notice else "err"}" '
             f'data-msg="{escape(notice_msg)}" hidden></div>' if notice_msg else "")
@@ -1478,7 +1953,8 @@ def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "",
     <div class="kv"><span>有效期</span><b>{sp_until}</b></div>
     <div class="kv"><span>云盘空间</span><b>{_fmt_size(used)} / {quota_txt}</b></div>
     {f'<div class="quota-bar"><i style="width:{pct}%"></i></div>' if quota else ''}
-    <p class="small muted" style="margin-top:14px">赞助 ￥5/月：聊天室头衔「咖啡赞助者」；赞助 ￥10/月：头衔「星夜赞助者」并把云盘扩容到 2GB。</p>
+    <p class="small muted" style="margin-top:14px">你上传的头像、横幅、动态/博客附件、聊天文件与投稿作品都会保存在自己的云盘空间里，并计入云盘用量。</p>
+    <p class="small muted">赞助 ￥5/月：聊天室头衔「咖啡赞助者」；赞助 ￥10/月：头衔「星夜赞助者」并把云盘扩容到 2GB。</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
       <a class="btn" href="https://afdian.com/a/a113nwu" target="_blank" rel="noopener">去爱发电赞助</a>
       <a class="btn ghost" href="/chat-room">去聊天室</a>
@@ -1495,63 +1971,194 @@ def settings_page(cfg: dict, user: dict, notice: str = "", error: str = "",
     <label class="field">手机号<input id="smsPhone" inputmode="tel" value="{phone_val}" placeholder="13800138000"></label>
     <div style="margin-top:12px"><button class="btn ghost" type="button" id="smsSend">获取验证码</button></div>
     <p class="small muted" id="smsHint" style="margin-top:10px"></p></div>"""
+
+    groups = _U.get_groups(uid)
+    blocked = _U.get_blocked(uid)
+    tokens = _U.list_tokens(uid)
+    user_layout = _U.get_layout(uid, cfg.get("layout_defaults"))
+    _, all_users = _relation_options(user, cfg)
+    is_admin = bool(user.get("is_admin"))
+    banner_url = _user_banner_url(user)
+    if banner_url:
+        banner_inner = (f'<img src="{escape(banner_url)}" alt="">'
+                        '<div class="sb-actions"><button class="btn sm" type="button" id="bannerPick">更换横幅</button></div>')
+    else:
+        banner_inner = ('<div class="sb-empty">添加一张个人横幅，将展示在个人主页与设置页顶部</div>'
+                        '<div class="sb-actions"><button class="btn sm" type="button" id="bannerPick">添加横幅</button></div>')
+    banner_html = (f'<div class="settings-banner" id="bannerBox">{banner_inner}'
+                   f'<div class="sb-av" id="avPick" title="点击更换头像">{_avatar(user, 86)}</div>'
+                   '<input type="file" id="bannerFile" accept="image/*" hidden>'
+                   '<input type="file" id="avFile" accept="image/*" hidden></div>')
+
+    nav_labels = [("home", "首页"), ("social", "动态"), ("blog", "博客"), ("mc", "MC 服务器"),
+                  ("activities", "活动"), ("chat", "聊天室"), ("federation", "联邦"),
+                  ("ops", "运维 / 反馈"), ("cloud", "云盘")]
+    rail_labels = [("online", "当前在线用户"), ("topics", "主要话题热度"),
+                   ("server", "服务器信息"), ("notices", "通知"), ("blog", "当前最火博客")]
+
+    def layout_rows(labels, selected):
+        label_map = dict(labels)
+        sel = list(selected or [])
+        ordered = [(i, label_map[i]) for i in sel if i in label_map]
+        ordered += [(i, n) for i, n in labels if i not in sel]
+        html = ""
+        for lid, lname in ordered:
+            chk = " checked" if lid in sel else ""
+            html += (f'<div class="layout-row" data-id="{lid}">'
+                     f'<input type="checkbox" class="lay-chk"{chk}>'
+                     f'<span class="lay-name">{lname}</span>'
+                     '<span class="lay-btns"><button class="icon-btn" type="button" data-move="up">↑</button>'
+                     '<button class="icon-btn" type="button" data-move="down">↓</button></span></div>')
+        return html
+
+    def users_grid(name, selected_ids):
+        sel = {int(x) for x in (selected_ids or []) if str(x).isdigit()}
+        html = ""
+        for u in all_users:
+            chk = " checked" if int(u["id"]) in sel else ""
+            html += (f'<label><input type="checkbox" name="{name}" value="{u["id"]}"{chk}> '
+                     f'{escape(u["username"])}</label>')
+        return html or '<p class="small muted">暂无其他用户。</p>'
+
+    groups_html = ""
+    for gname, members in groups.items():
+        groups_html += f"""<div class="group-card" data-group="{escape(gname)}">
+  <div class="scope-row"><b class="group-name">{escape(gname)}</b>
+    <button class="btn ghost sm" type="button" data-del-group="1" style="margin-left:auto">删除分组</button></div>
+  <div class="pick-grid">{users_grid("grp_member", members)}</div>
+</div>"""
+
+    token_rows = ""
+    for t in tokens:
+        created = time.strftime("%Y-%m-%d", time.localtime(t["created"])) if t["created"] else "—"
+        used_txt = (time.strftime("%Y-%m-%d %H:%M", time.localtime(t["last_used"]))
+                    if t["last_used"] else "从未使用")
+        token_rows += (f'<div class="token-row"><div style="flex:1"><b>{escape(t["name"])}</b>'
+                       f'<div class="small muted">创建 {created} · 最近使用 {used_txt}</div></div>'
+                       f'<button class="btn ghost sm" type="button" data-revoke="{escape(t["id"])}">吊销</button></div>')
+    if not token_rows:
+        token_rows = '<p class="small muted">还没有 Token。</p>'
+    base = str((cfg.get("federation") or {}).get("public_url") or "").rstrip("/")
+    mcp_url = (base + "/mcp") if base else "/mcp"
+    docs_url = (base + "/api/docs") if base else "/api/docs"
+
     body = f"""<main class="wrap">
-  <section class="hero" style="padding-bottom:18px"><h1>个人设置</h1>
-  <p>设置显示名称、个人签名与头像。</p></section>
+  <section class="hero" style="padding-bottom:14px"><div class="sec-kicker">SETTINGS</div>
+    <h1>设置</h1><p>账号、个性化布局、AI / MCP 接入与屏蔽管理都集中在这里。</p></section>
   {note if (notice or error) else ""}
-  <div class="panel">
-    <div class="split">
-      <div>
-        <div class="avatar-pick" id="avPick">{_avatar(user, 120)}</div>
-        <input type="file" id="avFile" accept="image/*" hidden>
-        <p class="small muted" style="text-align:center;margin-top:10px">点击更换头像</p>
-      </div>
-      <form method="post" action="/settings">
-        <label class="field">用户名称<input name="username" maxlength="16" value="{escape(user.get('username',''))}" required></label>
-        <label class="field">个人签名<textarea name="signature" maxlength="120" style="min-height:96px">{escape(user.get('signature',''))}</textarea></label>
-        <label class="field">我的爱好<input name="hobbies" maxlength="160" value="{escape(user.get('hobbies',''))}" placeholder="例如：铁路摄影、独立音乐、开源编程"></label>
-        <p class="small muted" style="margin-top:6px">Aize 会参考大家的爱好，选择更合适的内容分享；留空时她会从你的动态与博客里自己学。</p>
-        <div class="kv" style="margin-top:14px"><span>账号</span><span>{escape(user.get('email') or user.get('phone') or '管理员')}</span></div>
-        <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
-          <button class="btn" type="submit">保存</button>{admin_extra}{ops_link}
+  <div class="settings-layout">
+    <aside class="settings-side">
+      <button type="button" class="on" data-stab="account"><span class="ss-ico">◉</span>账号设置</button>
+      <button type="button" data-stab="personal"><span class="ss-ico">✦</span>个性化</button>
+      <button type="button" data-stab="ai"><span class="ss-ico">⚡</span>AI 与 MCP</button>
+      <button type="button" data-stab="privacy"><span class="ss-ico">⛨</span>隐私与屏蔽</button>
+    </aside>
+    <div class="settings-main">
+      <section class="settings-pane on" id="pane-account">
+        {banner_html}
+        <div style="height:28px"></div>
+        <div class="settings-sec">
+          <h3>个人资料</h3><p class="sub">点击上方头像可更换头像，点击「添加/更换横幅」设置个人主页横幅。</p>
+          <form method="post" action="/settings">
+            <div class="form-grid2">
+              <label class="field">用户名称<input name="username" maxlength="16" value="{escape(user.get('username',''))}" required></label>
+              <label class="field">位置<input name="location" maxlength="60" value="{escape(user.get('location',''))}" placeholder="例如：广东 · 深圳"></label>
+              <label class="field">生日<input name="birthday" type="date" value="{escape(user.get('birthday',''))}"></label>
+              <label class="field">我的爱好<input name="hobbies" maxlength="160" value="{escape(user.get('hobbies',''))}" placeholder="例如：铁路摄影、独立音乐、开源编程"></label>
+            </div>
+            <label class="field">个人简介<textarea name="signature" maxlength="120" style="min-height:96px">{escape(user.get('signature',''))}</textarea></label>
+            <p class="small muted" style="margin-top:6px">Aize 会参考大家的爱好，选择更合适的内容分享；留空时她会从你的动态与博客里自己学。</p>
+            <div class="kv" style="margin-top:14px"><span>账号</span><span>{escape(user.get('email') or user.get('phone') or '管理员')}</span></div>
+            <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap">
+              <button class="btn" type="submit">保存资料</button>{admin_extra}{ops_link}
+            </div>
+          </form>
         </div>
-      </form>
+        <div class="settings-sec">
+          <h3>修改密码</h3><p class="sub">建议定期更换密码，至少 6 位。</p>
+          <div class="form-grid2">
+            <label class="field">当前密码<input id="pwOld" type="password" autocomplete="current-password"></label>
+            <label class="field">新密码<input id="pwNew" type="password" autocomplete="new-password"></label>
+            <label class="field">确认新密码<input id="pwCfm" type="password" autocomplete="new-password"></label>
+          </div>
+          <div style="margin-top:14px"><button class="btn ghost" type="button" id="pwSave">更新密码</button></div>
+        </div>
+        {quota_panel}
+        {phone_panel}
+        {_oauth_bind_rows(cfg, user)}
+      </section>
+
+      <section class="settings-pane" id="pane-personal">
+        <div class="settings-sec">
+          <h3>界面个性化布局</h3>
+          <p class="sub">默认布局由服务器管理员分发；这里的修改只影响你自己的界面。勾选需要显示的组件，并用 ↑ ↓ 调整顺序。</p>
+          <div class="small muted">左侧导航组件</div>
+          <div class="layout-list" id="layoutNavList">{layout_rows(nav_labels, user_layout.get("nav"))}</div>
+          <div class="small muted" style="margin-top:14px">首页右侧组件</div>
+          <div class="layout-list" id="layoutRailList">{layout_rows(rail_labels, user_layout.get("rail"))}</div>
+          <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <button class="btn" type="button" id="layoutSave">保存布局</button>
+            <button class="btn ghost" type="button" id="layoutReset">恢复默认顺序</button>
+            {f'<label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="publishDefault" style="width:auto"> 同时保存为全站默认（管理员分发）</label>' if is_admin else ''}
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-pane" id="pane-ai">
+        <div class="settings-sec">
+          <h3>API Token</h3>
+          <p class="sub">Token 可用于第三方 AI 工具、自动化脚本与外部前端调用本站 API，请妥善保管。</p>
+          <div class="token-create-row">
+            <input id="tokenName" maxlength="40" placeholder="Token 名称，例如：我的 MCP 客户端" style="max-width:300px">
+            <button class="btn" type="button" id="tokenCreate">创建 Token</button>
+          </div>
+          <div class="token-created" id="tokenCreated" hidden></div>
+          <div style="margin-top:6px"><button class="btn ghost sm" type="button" id="tokenCopy">复制刚创建的 Token</button></div>
+          <div class="small muted" style="margin-top:14px">已创建的 Token</div>
+          <div id="tokenList">{token_rows}</div>
+          <p class="small muted" style="margin-top:10px">使用方式：在请求头加入 <code>Authorization: Bearer &lt;Token&gt;</code>；外部前端 API 说明见 <a href="{escape(docs_url)}">{escape(docs_url)}</a>。</p>
+        </div>
+        <div class="settings-sec">
+          <h3>接入 MCP 服务</h3>
+          <p class="sub">本站提供 HTTP MCP（Model Context Protocol）端点，使用上面的 Token 认证即可让支持 MCP 的 AI 客户端读取社区内容或发布动态。</p>
+          <div class="kv"><span>MCP 端点</span><code>{escape(mcp_url)}</code></div>
+          <div class="kv"><span>认证方式</span><code>Authorization: Bearer &lt;Token&gt;</code></div>
+          <div class="kv"><span>可用工具</span><span>home_sidebar · social_feed · create_post · list_blogs · get_blog · list_activities</span></div>
+          <div class="mcp-code">POST {escape(mcp_url)}
+Content-Type: application/json
+Authorization: Bearer &lt;你的 Token&gt;
+
+{{"jsonrpc":"2.0","id":1,"method":"tools/list"}}</div>
+        </div>
+      </section>
+
+      <section class="settings-pane" id="pane-privacy">
+        <div class="settings-sec">
+          <h3>全局屏蔽用户</h3>
+          <p class="sub">屏蔽后，你们彼此看不到对方的动态与博客（管理员除外）；在博客编辑页中还可以为单篇文章设置「本篇屏蔽」。</p>
+          <div class="pick-grid">{users_grid("blockUser", blocked)}</div>
+          <div style="margin-top:12px"><button class="btn" type="button" id="blockSave">保存屏蔽列表</button></div>
+        </div>
+        <div class="settings-sec">
+          <h3>用户分组</h3>
+          <p class="sub">把用户放入分组，发布动态或博客时可以选择「仅指定分组可见」。分组只属于你自己。</p>
+          <div id="groupsWrap">{groups_html}</div>
+          <div class="scope-row" style="margin-top:12px">
+            <input id="newGroupName" maxlength="40" placeholder="新分组名称" style="max-width:220px">
+            <button class="btn ghost sm" type="button" id="groupAdd">新建分组</button>
+          </div>
+          <div style="margin-top:12px"><button class="btn" type="button" id="groupsSave">保存分组</button></div>
+          <template id="groupTemplate"><div class="group-card" data-group="">
+            <div class="scope-row"><b class="group-name"></b>
+              <button class="btn ghost sm" type="button" data-del-group="1" style="margin-left:auto">删除分组</button></div>
+            <div class="pick-grid">{users_grid("grp_member", [])}</div>
+          </div></template>
+        </div>
+      </section>
     </div>
   </div>
-  {quota_panel}
-  {phone_panel}
-  {_oauth_bind_rows(cfg, user)}
-</main>
-<script>
-var pick=document.getElementById('avPick'), file=document.getElementById('avFile');
-if(pick) pick.onclick=function(){{ file.click(); }};
-if(file) file.onchange=function(){{
-  var f=file.files[0]; if(!f) return;
-  var img=new Image(); img.src=URL.createObjectURL(f);
-  var r=new FileReader(); r.onload=function(){{ pick.innerHTML='<img src="'+r.result+'" alt="">'; }}; r.readAsDataURL(f);
-  fetch('/settings/avatar',{{method:'POST',headers:{{'Content-Type':f.type||'image/png','X-Filename':encodeURIComponent(f.name)}},body:f}})
-    .then(function(x){{ if(x.ok) location.reload(); else PortalUI.alert('上传失败',{{type:'err'}}); }});
-}};
-var smsSend=document.getElementById('smsSend');
-if(smsSend) smsSend.onclick=async function(){{
-  var phone=document.getElementById('smsPhone').value.trim();
-  if(!phone){{ PortalUI.toast('请先填写手机号','err'); return; }}
-  smsSend.disabled=true;
-  var r=await fetch('/sms-api/start',{{method:'POST',headers:{{'Content-Type':'application/json'}},
-    body:JSON.stringify({{phone:phone}})}});
-  var d={{}}; try{{ d=await r.json(); }}catch(e){{}}
-  if(!r.ok){{ smsSend.disabled=false; PortalUI.toast(d.error||'获取验证码失败','err'); return; }}
-  var hint=document.getElementById('smsHint');
-  var qr='/sms-qr?number='+encodeURIComponent(d.number)+'&code='+encodeURIComponent(d.code);
-  hint.innerHTML='<span class="sms-qr"><img alt="扫码发送验证短信" src="'+qr+'"></span>'
-    +'扫码自动填好短信，或手动向 <b>'+d.number+'</b> 发送短信：<b>'+d.code+'</b>';
-  var timer=setInterval(async function(){{
-    var s=await fetch('/sms-api/status?id='+d.id,{{cache:'no-store'}}).then(function(x){{return x.json();}}).catch(function(){{return {{}};}});
-    if(s && s.status==='verified'){{ clearInterval(timer); location.reload(); }}
-  }},3000);
-}};
-</script>"""
-    return layout("个人设置", body, cfg, user, "")
+</main>{SETTINGS_JS}"""
+    return layout("设置", body, cfg, user, "")
 
 
 def profile_page(cfg: dict, viewer: dict, rec: dict, works,
@@ -1608,7 +2215,11 @@ def profile_page(cfg: dict, viewer: dict, rec: dict, works,
         else:
             follow_btn = f'<a class="follow-btn" href="/login?next=/user/{rec.get("id")}">登录后关注</a>'
     social_counts = social_counts or {}
+    banner_url = _user_banner_url(rec)
+    banner_html = (f'<div class="profile-banner"><img src="{escape(banner_url)}" alt=""></div>'
+                   if banner_url else "")
     body = f"""<main class="wrap">
+  {banner_html}
   <section class="panel" style="margin-top:20px">
     <div class="profile-head">
       {_avatar(rec, 96)}
@@ -2722,6 +3333,17 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
       {module_rows}
       <div style="margin-top:20px"><button class="btn" type="submit">保存功能设置</button></div>
     </form>
+    <div class="panel" style="margin-top:16px">
+      <h2>发送系统通知</h2>
+      <p class="small muted">通知会发送给所有用户。支持 <code>$[assetsload 文件名 left|right]</code>（图片放在 /Assets 目录）：放在文本顶部会吸附左上/右上角，放在文本末尾会吸附左下/右下角；也可以直接写 &lt;img ...&gt; HTML 标签。</p>
+      <form method="post" action="/admin/broadcast">
+        <input type="hidden" name="csrf" value="{escape(cfg.get('_csrf',''))}">
+        <label class="field">通知内容<textarea name="text" style="min-height:90px" placeholder="$[assetsload loading-1.gif left]
+新功能上线通知…"></textarea></label>
+        <label class="field">跳转链接（可选）<input name="link" placeholder="/download"></label>
+        <div style="margin-top:12px"><button class="btn" type="submit">发送给所有用户</button></div>
+      </form>
+    </div>
   </section>
 
   <section class="tabpane {'on' if tab=='brand' else ''}" id="pane-brand">
@@ -3089,13 +3711,27 @@ SOCIAL_JS = r"""<script>
   var fi=document.getElementById('socialImg'), ff=document.getElementById('socialFile');
   if(fi){ fi.onchange=function(){ pickFiles(fi.files); fi.value=''; }; }
   if(ff){ ff.onchange=function(){ pickFiles(ff.files); ff.value=''; }; }
+  function readSocialScope(){
+    var box=document.getElementById('socialScope'); if(!box) return {mode:'public',groups:[],users:[]};
+    var modeEl=box.querySelector('input[name=socialScopeMode]:checked');
+    var mode=modeEl?modeEl.value:'public';
+    var groups=[], users=[];
+    box.querySelectorAll('input[name=socialScopeGroup]:checked').forEach(function(x){ groups.push(x.value); });
+    box.querySelectorAll('input[name=socialScopeUser]:checked').forEach(function(x){ users.push(parseInt(x.value,10)); });
+    if(mode!=='public' && !groups.length && !users.length) mode='public';
+    var lab=document.getElementById('socialScopeLabel');
+    if(lab) lab.textContent = mode==='public' ? '所有人' : ('指定范围（'+groups.length+' 组 / '+users.length+' 人）');
+    return {mode:mode,groups:groups,users:users};
+  }
+  var socialScopeBox=document.getElementById('socialScope');
+  if(socialScopeBox) socialScopeBox.addEventListener('change', readSocialScope);
   var go=document.getElementById('socialGo');
   if(go) go.onclick=async function(){
     var md=mdEl?mdEl.value.trim():'';
     if(!md && !picked.length){ PortalUI.toast('写点什么或附上文件','err'); return; }
     go.disabled=true; go.textContent='发布中…';
     var r=await fetch('/social-api/post',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({md:md,media:picked})});
+      body:JSON.stringify({md:md,media:picked,visibility:readSocialScope()})});
     if(r.ok){ location.reload(); return; }
     go.disabled=false; go.textContent='发布';
     PortalUI.toast('发布失败','err');
@@ -3170,13 +3806,15 @@ SOCIAL_JS = r"""<script>
 </script>"""
 
 
-def _social_composer(user):
+def _social_composer(user, cfg=None):
     if not user:
         return """<div class="composer-md"><div class="kv"><span>登录后即可发布动态、点赞与评论</span>
         <a class="btn sm" href="/login?next=/social">去登录</a></div></div>"""
-    return """<div class="composer-md">
+    scope_html = _scope_picker_html(user, cfg, "social")
+    return f"""<div class="composer-md">
   <textarea id="socialMd" maxlength="20000" placeholder="说点什么…"></textarea>
   <div class="attach-list" id="attachList"></div>
+  {scope_html}
   <div class="composer-tools">
     <button class="chip-pick" type="button" onclick="document.getElementById('socialImg').click()">🖼 图片</button>
     <button class="chip-pick" type="button" onclick="document.getElementById('socialFile').click()">📎 文件</button>
@@ -3187,14 +3825,14 @@ def _social_composer(user):
 </div>"""
 
 
-def _social_feed_html(user, feed):
+def _social_feed_html(user, feed, cfg=None):
     posts = "".join(_post_html(p, user) for p in feed)
     if not posts:
         posts = '<div class="panel muted">还没有动态，来发布第一条吧。</div>'
-    return _social_composer(user) + posts
+    return _social_composer(user, cfg) + posts
 
 
-def home_rail(data) -> str:
+def home_rail(data, layout=None) -> str:
     topics = data.get("topics") or []
     top_score = max([float(t.get("score") or 0) for t in topics] or [0])
     topic_html = ""
@@ -3219,7 +3857,7 @@ def home_rail(data) -> str:
             link = "/inbox"
         unread = " unread" if not item.get("read") else ""
         notice_html += f"""<a class="rail-item{unread}" href="{escape(link)}">
-      <div class="rail-item-title">{escape(str(item.get('text') or ''))}</div>
+      <div class="rail-item-title">{assets_text_html(str(item.get('text') or ''))}</div>
       <div class="rail-item-meta">{escape(str(item.get('actor') or ''))} · {_rel_time(item.get('created'))}</div></a>"""
     if not notice_html:
         notice_html = f'<p class="rail-empty">{L.tx("暂无通知", "home.no_notifications")}</p>'
@@ -3232,31 +3870,33 @@ def home_rail(data) -> str:
     else:
         blog_html = f'<p class="rail-empty">{L.tx("暂无博客", "home.no_blog")}</p>'
 
-    return f"""<aside class="home-rail" id="homeRail">
-  <section class="rail-card">
+    sections = {
+        "online": f"""<section class="rail-card">
     <div class="rail-card-head"><h2>{L.tx("当前在线用户", "home.online_now")}</h2><span class="rail-label">LIVE</span></div>
     <div class="rail-big">{int(data.get('online') or 0)}</div>
     <div class="rail-live"><span class="dot"></span>{L.tx("最近 5 分钟活跃", "home.active_hint")}</div>
-  </section>
-  <section class="rail-card">
+  </section>""",
+        "topics": f"""<section class="rail-card">
     <div class="rail-card-head"><h2>{L.tx("主要话题热度", "home.hot_topics")}</h2><span class="rail-label">TOPICS</span></div>
     {topic_html}
-  </section>
-  <section class="rail-card">
+  </section>""",
+        "server": f"""<section class="rail-card">
     <div class="rail-card-head"><h2>{L.tx("服务器信息", "home.server_info")}</h2><a class="rail-more" href="/MC-Server">{L.tx("查看", "home.view")}</a></div>
     <div class="rail-server-name"><span class="dot{'' if server_online else ' off'}"></span> {escape(str(server.get('motd') or 'Minecraft'))}</div>
     <div class="rail-server-meta">{server_state} · {escape(str(server.get('version') or '1.20.1'))} · {int(server.get('players_online') or 0)} / {int(server.get('players_max') or 0)} · {int(server.get('mods') or 0)} {L.tx("模组", "mc.mods")}</div>
     {f'<div class="rail-address">{escape(server_address)}</div>' if server_address else ''}
-  </section>
-  <section class="rail-card rail-notices">
+  </section>""",
+        "notices": f"""<section class="rail-card rail-notices">
     <div class="rail-card-head"><h2>{L.tx("通知", "home.notifications")}</h2><a class="rail-more" href="/inbox">{L.tx("全部", "home.view_all")}</a></div>
     <div class="rail-list">{notice_html}</div>
-  </section>
-  <section class="rail-card">
+  </section>""",
+        "blog": f"""<section class="rail-card">
     <div class="rail-card-head"><h2>{L.tx("当前最火博客", "home.hot_blog")}</h2><span class="rail-label">FEATURED</span></div>
     {blog_html}
-  </section>
-</aside>"""
+  </section>""",
+    }
+    order = [x for x in (layout or ["online", "topics", "server", "notices", "blog"]) if x in sections]
+    return '<aside class="home-rail" id="homeRail">' + "".join(sections[x] for x in order) + '</aside>'
 
 
 HOME_RAIL_JS = r"""<script>
@@ -3294,8 +3934,8 @@ def social_page(cfg: dict, user: dict, feed, following_count=0, home=False, rail
     {f'<span class="pill ok">{L.tx(f"已关注 {following_count} 人", "social.following_n", n=following_count)}</span>' if following_count else ''}
   </section>
   <div class="home-social-grid">
-    <div class="home-social-main">{_social_feed_html(user, feed)}</div>
-    {home_rail(rail or {})}
+    <div class="home-social-main">{_social_feed_html(user, feed, cfg)}</div>
+    {home_rail(rail or {}, _user_layout(user, cfg).get("rail"))}
   </div>
 </main>{SOCIAL_JS}{HOME_RAIL_JS}"""
         return layout(L.tx("首页", "nav.home"), body, cfg, user, "home")
@@ -3305,7 +3945,7 @@ def social_page(cfg: dict, user: dict, feed, following_count=0, home=False, rail
     <p>Markdown 帖子 · 图片文件 · 点赞评论；你关注的人会排在前面。</p></div>
     {f'<span class="pill ok">{L.tx(f"已关注 {following_count} 人", "social.following_n", n=following_count)}</span>' if following_count else ''}
   </section>
-  {_social_feed_html(user, feed)}
+  {_social_feed_html(user, feed, cfg)}
 </main>{SOCIAL_JS}"""
     return layout("社交动态", body, cfg, user, "social")
 
@@ -3359,6 +3999,29 @@ BLOG_JS = r"""<script>
     });
     attachInput.value='';
   };
+  function readBlogScope(){
+    var box=document.getElementById('blogScope'); if(!box) return {mode:'public',groups:[],users:[]};
+    var modeEl=box.querySelector('input[name=blogScopeMode]:checked');
+    var mode=modeEl?modeEl.value:'public';
+    var groups=[], users=[];
+    box.querySelectorAll('input[name=blogScopeGroup]:checked').forEach(function(x){ groups.push(x.value); });
+    box.querySelectorAll('input[name=blogScopeUser]:checked').forEach(function(x){ users.push(parseInt(x.value,10)); });
+    if(mode!=='public' && !groups.length && !users.length) mode='public';
+    var lab=document.getElementById('blogScopeLabel');
+    if(lab) lab.textContent = mode==='public' ? '所有人' : ('指定范围（'+groups.length+' 组 / '+users.length+' 人）');
+    return {mode:mode,groups:groups,users:users};
+  }
+  function readBlogBlocked(){
+    var box=document.getElementById('blogBlocked');
+    var ids=[]; if(box) box.querySelectorAll('input[name=blogBlockedUser]:checked').forEach(function(x){ ids.push(parseInt(x.value,10)); });
+    var lab=document.getElementById('blogBlockedLabel');
+    if(lab) lab.textContent = ids.length ? ('已屏蔽 '+ids.length+' 人') : '未屏蔽';
+    return ids;
+  }
+  var blogScopeBox=document.getElementById('blogScope');
+  if(blogScopeBox) blogScopeBox.addEventListener('change', readBlogScope);
+  var blogBlockedBox=document.getElementById('blogBlocked');
+  if(blogBlockedBox) blogBlockedBox.addEventListener('change', readBlogBlocked);
   var go=document.getElementById('blogGo');
   if(go) go.onclick=async function(){
     var title=$('#blogTitle').value.trim();
@@ -3367,7 +4030,8 @@ BLOG_JS = r"""<script>
     if(!md && !picked.length){ PortalUI.toast('正文不能为空','err'); return; }
     var label=go.dataset.label||go.textContent;
     go.disabled=true; go.textContent='保存中…';
-    var payload={title:title,md:md,cover:cover?cover.url:'',media:picked};
+    var payload={title:title,md:md,cover:cover?cover.url:'',media:picked,
+      visibility:readBlogScope(), blocked:readBlogBlocked()};
     if(init.id) payload.id=parseInt(init.id,10);
     var r=await fetch('/blog-api/save',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)});
@@ -3585,6 +4249,8 @@ def blog_editor_page(cfg: dict, user: dict, post: dict = None) -> str:
       <input type="file" id="blogCoverFile" accept="image/*" hidden>
       <label class="field">正文（Markdown）<textarea id="blogMd" style="min-height:420px" placeholder="开始写正文…支持 # 标题、**加粗**、~~删除线~~、[链接](https://…)、![图片](https://…)">{escape(post.get('md', ''))}</textarea></label>
       <div class="attach-list" id="blogAttachList"></div>
+      {_scope_picker_html(user, cfg, "blog", post.get("visibility"))}
+      {_blocked_picker_html(user, cfg, "blog", post.get("blocked"))}
       <div class="composer-tools">
         <button class="chip-pick" type="button" onclick="document.getElementById('blogCoverFile').click()">🖼 封面</button>
         <button class="chip-pick" type="button" onclick="document.getElementById('blogAttachFile').click()">📎 附件</button>
@@ -4058,7 +4724,7 @@ def inbox_page(cfg: dict, user: dict, items, threads=None) -> str:
         unread = not it.get("read")
         rows.append(f"""<div class="inbox-row{' unread' if unread else ''}">
       <div class="inbox-ico {escape(kind)}">{icons.get(kind, '•')}</div>
-      <div class="grow"><a href="{escape(link)}">{escape(it.get('text',''))}</a>
+      <div class="grow"><a href="{escape(link)}">{assets_text_html(str(it.get('text') or ''))}</a>
       <div class="sub">{escape(it.get('actor') or '')} · {_rel_time(it.get('created'))}</div></div>
       {f'<button class="pill" type="button" data-nread="{it.get("id")}">已读</button>' if unread else ''}
       <button class="danger-link" type="button" data-ndel="{it.get('id')}">删除</button>
@@ -4243,6 +4909,84 @@ def download_page(cfg: dict, user: dict) -> str:
     return layout("下载中心", body, cfg, user, "download")
 
 
+def api_docs_data(cfg: dict, user: dict) -> dict:
+    base = str((cfg.get("federation") or {}).get("public_url") or "").rstrip("/")
+    endpoints = [
+        {"method": "GET", "path": "/api/me", "desc": "当前用户、服务器、云盘配额与联邦信息"},
+        {"method": "GET", "path": "/api/sidebar", "desc": "首页侧栏数据：在线人数、话题、MC 状态、通知、最火博客"},
+        {"method": "GET", "path": "/social-api/feed", "desc": "社交动态列表（按可见范围与屏蔽过滤）"},
+        {"method": "POST", "path": "/social-api/post", "desc": "发布动态 {md, media, visibility}"},
+        {"method": "POST", "path": "/social-api/like", "desc": "点赞/取消点赞 {id}"},
+        {"method": "POST", "path": "/social-api/comment", "desc": "评论或回复 {id, md, reply_to?}"},
+        {"method": "POST", "path": "/social-api/follow", "desc": "关注/取消关注 {uid, follow}"},
+        {"method": "GET", "path": "/blog-api/list", "desc": "博客列表"},
+        {"method": "GET", "path": "/blog-api/get?id=", "desc": "博客详情（含评论、可见范围）"},
+        {"method": "POST", "path": "/blog-api/save", "desc": "新建/编辑博客 {id?, title, md, visibility, blocked}"},
+        {"method": "POST", "path": "/blog-api/comment", "desc": "博客评论/回复 {id, md, reply_to?}"},
+        {"method": "POST", "path": "/blog-api/like", "desc": "博客点赞 {id}"},
+        {"method": "POST", "path": "/blog-api/favorite", "desc": "博客收藏 {id}"},
+        {"method": "GET", "path": "/activities-api/list", "desc": "活动列表"},
+        {"method": "GET", "path": "/contest-api/list", "desc": "摄影比赛作品列表"},
+        {"method": "POST", "path": "/contest-api/vote", "desc": "为作品投票 {id}"},
+        {"method": "GET", "path": "/MC-Server-api/status", "desc": "Minecraft 服务器状态"},
+        {"method": "GET", "path": "/chat-api/messages?since=", "desc": "聊天室消息（含联邦消息）"},
+        {"method": "POST", "path": "/chat-api/send", "desc": "发送聊天消息 {text, type, file?}"},
+        {"method": "GET", "path": "/cloud-api/list?path=", "desc": "用户云盘列表与配额"},
+        {"method": "POST", "path": "/cloud-api/upload?dir=&name=", "desc": "上传文件（原始字节流）"},
+        {"method": "GET", "path": "/notify-api/list", "desc": "消息通知列表"},
+        {"method": "GET", "path": "/dm-api/threads", "desc": "私信会话列表"},
+        {"method": "GET", "path": "/dm-api/thread?id=&after=", "desc": "私信对话消息"},
+        {"method": "POST", "path": "/dm-api/send", "desc": "发送私信 {to, text}"},
+        {"method": "GET", "path": "/federation-api/status", "desc": "联邦节点状态"},
+        {"method": "POST", "path": "/mcp", "desc": "MCP JSON-RPC 端点（tools/list、tools/call）"},
+    ]
+    return {
+        "name": "MultipleUni API",
+        "version": "3.0",
+        "auth": {
+            "cookie": "网页登录会话（Cookie portal_sess）",
+            "token": "Authorization: Bearer <token> 或 X-API-Token: <token>（在 设置 → AI 与 MCP 创建）",
+        },
+        "cors": (cfg.get("api") or {}).get("allowed_origins") or ["*"],
+        "docs_url": (base + "/api/docs") if base else "/api/docs",
+        "mcp_url": (base + "/mcp") if base else "/mcp",
+        "endpoints": endpoints,
+    }
+
+
+def api_docs_page(cfg: dict, user: dict) -> str:
+    data = api_docs_data(cfg, user)
+    rows = ""
+    for e in data["endpoints"]:
+        rows += (f'<div class="kv" style="align-items:flex-start;gap:16px">'
+                 f'<span style="white-space:nowrap"><b>{e["method"]}</b> <code>{escape(e["path"])}</code></span>'
+                 f'<span class="small muted" style="text-align:right">{escape(e["desc"])}</span></div>')
+    body = f"""<main class="wrap">
+  <section class="hero" style="padding-bottom:14px"><div class="sec-kicker">API · FRONTEND / BACKEND</div>
+    <h1>MultipleUni API</h1>
+    <p>前后端分离接口文档：所有页面数据均通过 JSON API 提供，外部前端、AI 工具或移动端可直接调用。</p></section>
+  <div class="settings-sec">
+    <h3>认证方式</h3>
+    <div class="kv"><span>网页会话</span><span>{escape(data["auth"]["cookie"])}</span></div>
+    <div class="kv"><span>API Token</span><span>{escape(data["auth"]["token"])}</span></div>
+    <div class="kv"><span>跨域 CORS</span><span>{escape(", ".join(str(x) for x in data["cors"]))}</span></div>
+    <div class="kv"><span>MCP 端点</span><code>{escape(data["mcp_url"])}</code></div>
+    <p class="small muted" style="margin-top:10px">Token 可在 <a href="/settings">设置 → AI 与 MCP</a> 中创建；支持 <code>Authorization: Bearer</code> 请求头，也支持 JSON 文档 <a href="/api/docs.json">/api/docs.json</a>。</p>
+  </div>
+  <div class="settings-sec" style="margin-top:16px">
+    <h3>接口列表</h3>
+    <div class="kv" style="align-items:flex-start"><span><b>GET</b> <code>/api/docs.json</code></span><span class="small muted">机器可读接口清单</span></div>
+    {rows}
+  </div>
+  <div class="settings-sec" style="margin-top:16px">
+    <h3>前端扩展说明</h3>
+    <p class="small muted">后端只负责 JSON API 与静态资源服务，任何独立前端（Web / 桌面 / 移动端）都可以通过上述接口登录并读写数据；<code>/Assets/</code> 目录用于加载动画与提示图片，<code>/download</code> 为客户端下载中心。</p>
+    <div class="mcp-code">curl -H "Authorization: Bearer &lt;token&gt;" {escape(data["docs_url"].replace("/api/docs", "/api/sidebar"))}</div>
+  </div>
+</main>"""
+    return layout("API 文档", body, cfg, user, "")
+
+
 def activities_page(cfg: dict, user: dict, items) -> str:
     cards = []
     for a in items:
@@ -4361,7 +5105,7 @@ def mobile_social_page(cfg: dict, user: dict, feed) -> str:
     body = f"""<section class="social-hero">
     <div><div class="sec-kicker">SOCIAL</div><h1>动态</h1></div>
   </section>
-  {_social_feed_html(user, feed)}"""
+  {_social_feed_html(user, feed, cfg)}"""
     return mobile_layout("动态", body, cfg, user, "social")
 
 

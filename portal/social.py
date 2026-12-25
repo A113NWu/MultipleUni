@@ -9,6 +9,8 @@ import threading
 import time
 
 import notify as NT
+import cloud as CL
+import users as U
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data", "social")
@@ -68,21 +70,26 @@ def _save_follows(d):
     os.replace(tmp, FOLLOWS)
 
 
-def save_upload(raw, filename, mime=""):
+def save_upload(raw, filename, mime="", user=None):
     if len(raw) > MAX_UPLOAD:
         raise ValueError("文件超过 20MB")
     ext = os.path.splitext(filename or "")[1].lower()
     if ext not in IMG_EXT and ext not in FILE_EXT:
         raise ValueError("不支持该文件类型")
     stored = f"{int(time.time())}_{secrets.token_hex(6)}{ext}"
-    with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
-        f.write(raw)
+    if user and user.get("id") is not None:
+        CL.save_user_upload(user, "social", raw, stored)
+    else:
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
+            f.write(raw)
     return {
         "name": os.path.basename(filename or stored)[:120] or stored,
         "url": "/social-file/" + stored,
         "size": len(raw),
         "mime": mime or mimetypes.guess_type(stored)[0] or "application/octet-stream",
         "kind": "image" if ext in IMG_EXT else "file",
+        "stored": stored,
     }
 
 
@@ -90,7 +97,9 @@ def upload_path(stored):
     if not stored or "/" in stored or "\\" in stored or stored.startswith("."):
         return None
     p = os.path.join(UPLOAD_DIR, stored)
-    return p if os.path.isfile(p) else None
+    if os.path.isfile(p):
+        return p
+    return CL.find_user_upload("social", stored)
 
 
 def _unlink_media(media):
@@ -124,11 +133,12 @@ def _norm_media(media):
     return out[:9]
 
 
-def add_post(uid, username, md, media):
+def add_post(uid, username, md, media, visibility=None):
     md = str(md or "").strip()[:20000]
     media = _norm_media(media)
     if not md and not media:
         raise ValueError("内容不能为空")
+    scope = U.normalize_scope(visibility)
     with _lock:
         d = _load()
         pid = int(d.get("next_id", 1))
@@ -136,13 +146,16 @@ def add_post(uid, username, md, media):
         rec = {
             "id": pid, "uid": uid, "username": username,
             "md": md, "media": media, "created": int(time.time()),
-            "likes": [], "comments": [],
+            "likes": [], "comments": [], "visibility": scope,
         }
         d["posts"].append(rec)
         _save(d)
     snippet = md.strip().replace("\n", " ")[:60]
     for follower in followers(uid):
         if follower != uid:
+            viewer = U.get(follower)
+            if not U.can_view_content(viewer, uid, scope):
+                continue
             NT.add(follower, "follow_update",
                    f"{username} 发布了新动态" + (f"：{snippet}" if snippet else ""),
                    "/social", username)
@@ -378,6 +391,7 @@ def _view(post, viewer_key, followed_ids):
         "liked": bool(viewer_key and viewer_key in likes),
         "comments": comments,
         "comment_count": len(comments),
+        "visibility": U.normalize_scope(post.get("visibility")),
         "mine": viewer_key is not None and post.get("uid") is not None
         and viewer_key == f"u{post.get('uid')}",
         "followed": bool(followed_ids and post.get("uid") in followed_ids),
@@ -385,12 +399,15 @@ def _view(post, viewer_key, followed_ids):
 
 
 def feed(viewer_uid=None, limit=80):
-    """关注的人优先展示，其余按时间倒序。"""
+    """关注的人优先展示，其余按时间倒序；按可见范围与屏蔽关系过滤。"""
     followed_ids = set(following(viewer_uid)) if viewer_uid is not None else set()
     viewer_key = f"u{int(viewer_uid)}" if viewer_uid is not None else None
+    viewer = U.get(viewer_uid) if viewer_uid is not None else None
     with _lock:
         d = _load()
         posts = [dict(p) for p in d["posts"]]
+    posts = [p for p in posts
+             if U.can_view_content(viewer, p.get("uid"), p.get("visibility"))]
     posts.sort(key=lambda p: (0 if p.get("uid") in followed_ids else 1,
                               -int(p.get("created") or 0)))
     return [_view(p, viewer_key, followed_ids) for p in posts[:limit]]

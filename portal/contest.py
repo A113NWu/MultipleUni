@@ -79,15 +79,20 @@ def my_vote_id(voter, aid=None):
     return None
 
 
-def add_entry(uid, username, title, raw, filename, aid=1):
+def add_entry(uid, username, title, raw, filename, aid=1, user=None):
     ext = os.path.splitext(filename or "")[1].lower()
     if ext not in IMG_EXT:
         raise ValueError("仅支持 JPG / PNG / WEBP / GIF")
     if len(raw) > MAX_UPLOAD:
         raise ValueError("图片超过 15MB")
     stored = f"{int(time.time())}_{uuid.uuid4().hex[:8]}{ext}"
-    with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
-        f.write(raw)
+    if user and user.get("id") is not None:
+        import cloud as CL
+        CL.save_user_upload(user, "contest", raw, stored)
+    else:
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
+            f.write(raw)
     with _lock:
         d = _load()
         eid = int(d.get("next_id", 1))
@@ -119,7 +124,10 @@ def file_path(stored):
     if not stored or "/" in stored or "\\" in stored or stored.startswith("."):
         return None
     p = os.path.join(UPLOAD_DIR, stored)
-    return p if os.path.isfile(p) else None
+    if os.path.isfile(p):
+        return p
+    import cloud as CL
+    return CL.find_user_upload("contest", stored)
 
 
 def vote(voter, entry_id):

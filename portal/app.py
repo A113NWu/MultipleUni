@@ -55,6 +55,74 @@ CLOUD_PREFIX = "/files"
 ONLINE_TTL = 300
 _online_users = {}
 _online_lock = threading.Lock()
+ASSET_MIME = {".gif": "image/gif", ".webp": "image/webp", ".png": "image/png",
+              ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml"}
+# 前后端分离：稳定的 /api/v1 别名，方便外部前端与第三方工具调用
+API_V1_ALIASES = {
+    "/api/v1/me": "/api/me",
+    "/api/v1/sidebar": "/api/sidebar",
+    "/api/v1/social/feed": "/social-api/feed",
+    "/api/v1/social/post": "/social-api/post",
+    "/api/v1/social/like": "/social-api/like",
+    "/api/v1/social/comment": "/social-api/comment",
+    "/api/v1/social/follow": "/social-api/follow",
+    "/api/v1/social/upload": "/social-api/upload",
+    "/api/v1/blog/list": "/blog-api/list",
+    "/api/v1/blog/get": "/blog-api/get",
+    "/api/v1/blog/save": "/blog-api/save",
+    "/api/v1/blog/like": "/blog-api/like",
+    "/api/v1/blog/favorite": "/blog-api/favorite",
+    "/api/v1/blog/comment": "/blog-api/comment",
+    "/api/v1/blog/upload": "/blog-api/upload",
+    "/api/v1/activities": "/activities-api/list",
+    "/api/v1/chat/messages": "/chat-api/messages",
+    "/api/v1/chat/send": "/chat-api/send",
+    "/api/v1/chat/upload": "/chat-api/upload",
+    "/api/v1/notifications": "/notify-api/list",
+    "/api/v1/dm/threads": "/dm-api/threads",
+    "/api/v1/dm/thread": "/dm-api/thread",
+    "/api/v1/dm/send": "/dm-api/send",
+    "/api/v1/cloud/list": "/cloud-api/list",
+    "/api/v1/cloud/upload": "/cloud-api/upload",
+    "/api/v1/cloud/mkdir": "/cloud-api/mkdir",
+    "/api/v1/cloud/delete": "/cloud-api/delete",
+    "/api/v1/cloud/rename": "/cloud-api/rename",
+    "/api/v1/mc/status": "/MC-Server-api/status",
+    "/api/v1/federation/status": "/federation-api/status",
+    "/api/v1/feedback/request": "/ops-api/request",
+    "/api/v1/feedback/status": "/ops-api/status",
+}
+
+
+def asset_dirs():
+    return [os.path.join(os.path.dirname(os.path.abspath(__file__)), "Assets"),
+            os.path.join(C.DATA, "Assets")]
+
+
+def asset_files():
+    names = []
+    for d in asset_dirs():
+        if not os.path.isdir(d):
+            continue
+        try:
+            for name in sorted(os.listdir(d)):
+                if os.path.splitext(name)[1].lower() in ASSET_MIME and name not in names:
+                    names.append(name)
+        except OSError:
+            continue
+    return names
+
+
+def asset_path(name):
+    if not name or "/" in name or "\\" in name or name.startswith("."):
+        return None
+    if os.path.splitext(name)[1].lower() not in ASSET_MIME:
+        return None
+    for d in asset_dirs():
+        p = os.path.join(d, name)
+        if os.path.isfile(p):
+            return p
+    return None
 
 
 def _fmt_bytes(n):
@@ -488,17 +556,51 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             self.send_header("Connection", "close")
 
+    def _api_path(self, path=None):
+        p = path if path is not None else urlsplit(self.path).path
+        return p.startswith("/api/") or "-api/" in p or p in ("/mcp", "/mcp/")
+
+    def _cors_headers(self):
+        try:
+            cfg = C.load_config()
+        except Exception:
+            cfg = {}
+        allowed = ((cfg.get("api") or {}).get("allowed_origins") or ["*"])
+        origin = (self.headers.get("Origin") or "").strip()
+        if "*" in allowed:
+            allow = "*"
+        elif origin and origin in allowed:
+            allow = origin
+        else:
+            return {}
+        return {
+            "Access-Control-Allow-Origin": allow,
+            "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+            "Access-Control-Allow-Headers": (
+                "Authorization,Content-Type,X-API-Token,X-Filename,X-MU-Client"),
+            "Access-Control-Max-Age": "600",
+        }
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        for k, v in self._cors_headers().items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _send(self, status, body: str, ctype="text/html; charset=utf-8", extra=None, cookie=None):
         if L.is_en() and ctype.startswith(("text/html", "text/plain")):
             body = L.localize(body)
         data = body.encode("utf-8")
+        headers = dict(self._cors_headers() if self._api_path() else {})
+        headers.update(extra or {})
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         if cookie:
             self.send_header("Set-Cookie", cookie)
-        for k, v in (extra or {}).items():
+        for k, v in headers.items():
             self.send_header(k, v)
         self._close_after()
         self.end_headers()
@@ -509,11 +611,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
 
     def _send_bytes(self, status, data: bytes, ctype: str, extra=None):
+        headers = dict(self._cors_headers() if self._api_path() else {})
+        headers.update(extra or {})
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        for k, v in (extra or {}).items():
+        for k, v in headers.items():
             self.send_header(k, v)
         self._close_after()
         self.end_headers()
@@ -651,25 +755,56 @@ class Handler(BaseHTTPRequestHandler):
         ck = self._login_cookie(f"u{rec['id']}") + "; " + clear
         return self._redirect("/", cookie=ck)
 
+    def _track_client(self, rec):
+        """记录已安装客户端（Android/Windows/Desktop）最近使用时间，用于决定是否发邮件通知。"""
+        try:
+            if not rec or rec.get("id") is None:
+                return
+            plat = (self.headers.get("X-MU-Client") or "").strip().lower()
+            if plat not in U.CLIENT_PLATFORMS:
+                ck = self._cookie_value("mu_client").strip().lower()
+                if ck in U.CLIENT_PLATFORMS:
+                    plat = ck
+            if plat not in U.CLIENT_PLATFORMS:
+                q = parse_qs(urlsplit(self.path).query)
+                val = (q.get("client", [""])[0] or "").strip().lower()
+                if val in U.CLIENT_PLATFORMS:
+                    plat = val
+            if plat in U.CLIENT_PLATFORMS:
+                U.mark_client_seen(rec.get("id"), plat)
+        except Exception:
+            pass
+
     def _current_user(self, cfg):
         sess = self._session_id()
+        rec = None
         if sess == "admin":
             rec = U.ensure_admin(cfg)
             rec.update({"username": cfg.get("admin_user", rec.get("username", "A113N")),
                         "is_admin": True})
-            _touch_online(rec.get("id"))
-            return rec
-        if sess.startswith("u"):
+        elif sess.startswith("u"):
             try:
                 uid = int(sess[1:])
             except ValueError:
-                return None
-            rec = U.get(uid)
-            if rec:
-                rec["is_admin"] = bool(rec.get("is_admin"))
-                _touch_online(rec.get("id"))
-                return rec
-        return None
+                uid = None
+            if uid is not None:
+                rec = U.get(uid)
+                if rec:
+                    rec["is_admin"] = bool(rec.get("is_admin"))
+        if rec is None:
+            # 外部前端 / AI / MCP 使用 Bearer Token 认证
+            auth = (self.headers.get("Authorization") or "").strip()
+            token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+            if not token:
+                token = (self.headers.get("X-API-Token") or "").strip()
+            if token:
+                rec = U.user_by_token(token)
+                if rec:
+                    rec["is_admin"] = bool(rec.get("is_admin"))
+        if rec:
+            _touch_online(rec.get("id"))
+            self._track_client(rec)
+        return rec
 
     def _voter(self):
         cookie = SimpleCookie()
@@ -774,6 +909,7 @@ class Handler(BaseHTTPRequestHandler):
         user = self._current_user(cfg)
         parsed = urlsplit(self.path)
         path = parsed.path
+        path = API_V1_ALIASES.get(path, path)
         _apply_lang(self, parsed)
         if path not in ("/health", "/power-api/status"):
             power.touch()
@@ -891,6 +1027,25 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/download":
             return self._send(200, ui.download_page(cfg, user))
+
+        if path == "/api/docs":
+            return self._send(200, ui.api_docs_page(cfg, user))
+        if path == "/api/docs.json":
+            return self._json(200, ui.api_docs_data(cfg, user))
+
+        # 加载动画等素材（来自 Assets 文件夹）
+        if path in ("/Assets/list", "/Assets/list.json", "/assets-list"):
+            return self._json(200, {"files": asset_files(),
+                                    "urls": [f"/Assets/{quote(x)}" for x in asset_files()]})
+        if path.startswith("/Assets/"):
+            fname = unquote(path[len("/Assets/"):])
+            fp = asset_path(fname)
+            if not fp:
+                return self._json(404, {"error": "not found"})
+            with open(fp, "rb") as f:
+                data = f.read()
+            ctype = ASSET_MIME.get(os.path.splitext(fp)[1].lower(), "application/octet-stream")
+            return self._send_bytes(200, data, ctype)
 
         # 原生网盘 API
         if path == "/cloud-api/list":
@@ -1023,7 +1178,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/home-api/sidebar":
             if not user:
                 return self._json(401, {"error": "auth"})
-            return self._json(200, {"html": ui.home_rail(_home_side_data(user))})
+            layout = U.get_layout(user["id"], cfg.get("layout_defaults")).get("rail")
+            return self._json(200, {"html": ui.home_rail(_home_side_data(user), layout)})
 
         # 社交动态
         if path == "/social":
@@ -1133,7 +1289,7 @@ class Handler(BaseHTTPRequestHandler):
                 pid = int(path[len("/blog/"):-len("/edit")].strip("/"))
             except ValueError:
                 pid = -1
-            post = B.get_post(pid)
+            post = B.get_post(pid, viewer=f"u{user['id']}")
             if not post:
                 return self._send(404, "文章不存在", "text/plain; charset=utf-8")
             if not (user.get("is_admin") or post.get("uid") == user.get("id")):
@@ -1319,6 +1475,14 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/avatar/"):
             fp = U.avatar_path(unquote(path[len("/avatar/"):]))
+            if not fp:
+                return self._json(404, {"error": "not found"})
+            with open(fp, "rb") as f:
+                data = f.read()
+            return self._send_bytes(200, data, mimetypes.guess_type(fp)[0] or "image/png")
+
+        if path.startswith("/user-banner/"):
+            fp = U.banner_path(unquote(path[len("/user-banner/"):]))
             if not fp:
                 return self._json(404, {"error": "not found"})
             with open(fp, "rb") as f:
@@ -1569,7 +1733,8 @@ class Handler(BaseHTTPRequestHandler):
             viewer_uid = user.get("id") if user else None
             is_following = (viewer_uid is not None
                             and rec.get("id") in S.following(viewer_uid))
-            blog_posts = B.list_posts(limit=30, author_uid=uid)
+            blog_posts = B.list_posts(limit=30, author_uid=uid,
+                                      viewer=f"u{user['id']}" if user else None)
             social_posts = _enrich_feed([p for p in S.feed(viewer_uid, 200)
                                          if p.get("uid") == uid][:20])
             if L.is_en():
@@ -1604,16 +1769,118 @@ class Handler(BaseHTTPRequestHandler):
 
         return self._send(404, "Not found", "text/plain; charset=utf-8")
 
+    # ---------- MCP（Model Context Protocol） ----------
+    def _mcp_one(self, cfg, user, req):
+        if not isinstance(req, dict):
+            return {"jsonrpc": "2.0", "id": None,
+                    "error": {"code": -32600, "message": "Invalid Request"}}
+        rid = req.get("id")
+        method = str(req.get("method") or "")
+        params = req.get("params") if isinstance(req.get("params"), dict) else {}
+
+        def ok(result):
+            return {"jsonrpc": "2.0", "id": rid, "result": result}
+
+        def err(code, msg):
+            return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": msg}}
+
+        if method == "initialize":
+            return ok({
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": "MultipleUni", "version": "3.0"},
+            })
+        if method in ("notifications/initialized", "initialized", "notifications/cancelled"):
+            return None
+        if method == "ping":
+            return ok({})
+        if method == "tools/list":
+            return ok({"tools": [
+                {"name": "home_sidebar", "description": "获取社区总览：在线人数、话题热度、MC 服务器、通知与最火博客",
+                 "inputSchema": {"type": "object", "properties": {}}},
+                {"name": "social_feed", "description": "获取社交动态列表",
+                 "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "default": 20}}}},
+                {"name": "create_post", "description": "发布一条社交动态（Markdown）",
+                 "inputSchema": {"type": "object", "properties": {"md": {"type": "string"}}, "required": ["md"]}},
+                {"name": "list_blogs", "description": "获取博客文章列表",
+                 "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "default": 20}}}},
+                {"name": "get_blog", "description": "读取一篇博客正文",
+                 "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
+                {"name": "list_activities", "description": "获取活动列表",
+                 "inputSchema": {"type": "object", "properties": {}}},
+            ]})
+        if method == "tools/call":
+            tool = str(params.get("name") or "")
+            args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+            try:
+                if tool == "home_sidebar":
+                    payload = _home_side_data(user)
+                elif tool == "social_feed":
+                    limit = max(1, min(100, int(args.get("limit") or 20)))
+                    payload = {"posts": _enrich_feed(S.feed(user.get("id"), limit))}
+                elif tool == "create_post":
+                    md = str(args.get("md") or "").strip()
+                    if not md:
+                        raise ValueError("md 不能为空")
+                    pid = S.add_post(user.get("id"), user.get("username", "成员"), md, [],
+                                     visibility=args.get("visibility"))
+                    payload = {"ok": True, "id": pid}
+                elif tool == "list_blogs":
+                    limit = max(1, min(50, int(args.get("limit") or 20)))
+                    payload = {"posts": B.list_posts(limit=limit, viewer=f"u{user['id']}")}
+                elif tool == "get_blog":
+                    pid = int(args.get("id") or 0)
+                    post = B.get_post(pid, count_view=False, viewer=f"u{user['id']}")
+                    if not post:
+                        raise ValueError("文章不存在或无权访问")
+                    payload = post
+                elif tool == "list_activities":
+                    payload = {"items": A.enabled_items()}
+                else:
+                    return ok({"content": [{"type": "text", "text": f"未知工具：{tool}"}],
+                               "isError": True})
+                return ok({"content": [{"type": "text",
+                                        "text": json.dumps(payload, ensure_ascii=False, indent=2)}],
+                           "isError": False})
+            except Exception as exc:
+                return ok({"content": [{"type": "text", "text": str(exc)}], "isError": True})
+        return err(-32601, f"Method not found: {method}")
+
+    def _handle_mcp(self, cfg, user, parsed):
+        if not user:
+            return self._json(401, {"error": "需要 API Token：Authorization: Bearer <token>"})
+        raw = _read_body(self)
+        try:
+            req = json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            return self._json(400, {"jsonrpc": "2.0", "id": None,
+                                    "error": {"code": -32700, "message": "Parse error"}})
+        if isinstance(req, list):
+            out = []
+            for item in req:
+                res = self._mcp_one(cfg, user, item)
+                if res is not None:
+                    out.append(res)
+            return self._json(200, out)
+        res = self._mcp_one(cfg, user, req)
+        if res is None:
+            return self._send(202, "", "application/json")
+        return self._json(200, res)
+
     # ---------- POST ----------
     def do_POST(self):
         cfg = C.load_config()
         user = self._current_user(cfg)
         parsed = urlsplit(self.path)
         path = parsed.path
+        path = API_V1_ALIASES.get(path, path)
         power.touch()
 
         # 先把请求体完整读入并缓存，避免分块/未读余量污染后续请求行
         _read_body(self)
+
+        if path in ("/mcp", "/mcp/"):
+            return self._handle_mcp(cfg, user, parsed)
 
         # 节点间协议：无 Cookie，使用节点身份与共享密钥认证
         if path.startswith("/federation/v1/"):
@@ -1781,12 +2048,15 @@ class Handler(BaseHTTPRequestHandler):
             name = (form.get("username") or "").strip()
             sig = (form.get("signature") or "").strip()[:120]
             hobbies = (form.get("hobbies") or "").strip()[:160]
+            location = (form.get("location") or "").strip()[:60]
+            birthday = (form.get("birthday") or "").strip()[:20]
             if not (1 <= len(name) <= 16):
                 return self._redirect("/settings?err=" + quote("用户名称需 1–16 个字"))
             dup = U.exists(username=name)
             if dup and name.lower() != user.get("username", "").lower():
                 return self._redirect("/settings?err=" + quote("该用户名称已被使用"))
-            U.update(user["id"], username=name, signature=sig, hobbies=hobbies)
+            U.update(user["id"], username=name, signature=sig, hobbies=hobbies,
+                     location=location, birthday=birthday)
             if user.get("is_admin"):
                 cfg["admin_user"] = name
                 C.save_config(cfg)
@@ -1802,6 +2072,81 @@ class Handler(BaseHTTPRequestHandler):
             fname = unquote(self.headers.get("X-Filename", "avatar.png"))
             U.save_avatar(user["id"], raw, fname)
             return self._json(200, {"ok": True})
+
+        if path == "/settings/banner":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            raw = _read_body(self)
+            if not raw or len(raw) > 8 * 1024 * 1024:
+                return self._json(400, {"error": "图片大小需在 8MB 以内"})
+            fname = unquote(self.headers.get("X-Filename", "banner.png"))
+            name = U.save_banner(user["id"], raw, fname)
+            return self._json(200, {"ok": True, "banner": name})
+
+        if path == "/settings/password":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            old = str(data.get("old_password") or "")
+            new = str(data.get("new_password") or "")
+            confirm = str(data.get("confirm_password") if data.get("confirm_password") is not None else new)
+            if len(new) < 6:
+                return self._json(400, {"error": "新密码至少 6 位"})
+            if new != confirm:
+                return self._json(400, {"error": "两次输入的新密码不一致"})
+            if user.get("is_admin") or user.get("id") == 0:
+                if not C.verify_password(old, cfg.get("admin_pwhash", "")):
+                    return self._json(400, {"error": "当前密码错误"})
+                cfg["admin_pwhash"] = C.hash_password(new)
+                C.save_config(cfg)
+            else:
+                rec = U.get(user["id"]) or {}
+                if not C.verify_password(old, rec.get("pwhash", "")):
+                    return self._json(400, {"error": "当前密码错误"})
+                U.set_password(user["id"], C.hash_password(new))
+            return self._json(200, {"ok": True})
+
+        if path == "/settings/layout":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            layout = U.normalize_layout(data.get("layout") or {})
+            U.set_layout(user["id"], layout)
+            if data.get("publish_default") and user.get("is_admin"):
+                cfg["layout_defaults"] = layout
+                C.save_config(cfg)
+            return self._json(200, {"ok": True, "layout": layout})
+
+        if path == "/settings/groups":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            groups = data.get("groups")
+            if not isinstance(groups, dict):
+                return self._json(400, {"error": "分组数据无效"})
+            rec = U.set_groups(user["id"], groups)
+            return self._json(200, {"ok": True, "groups": (rec or {}).get("groups") or {}})
+
+        if path == "/settings/blocked":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            rec = U.set_blocked(user["id"], data.get("blocked") or [])
+            return self._json(200, {"ok": True, "blocked": (rec or {}).get("blocked") or []})
+
+        if path == "/settings/tokens/create":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            raw_tok, item = U.create_token(user["id"], data.get("name") or "API Token")
+            return self._json(200, {"ok": True, "token": raw_tok, "item": item})
+
+        if path == "/settings/tokens/revoke":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            ok = U.revoke_token(user["id"], data.get("id"))
+            return self._json(200 if ok else 404, {"ok": ok})
 
         # 摄影大赛投稿（活动 id 见 query）
         if path == "/contest-api/upload":
@@ -1830,7 +2175,7 @@ class Handler(BaseHTTPRequestHandler):
             fname = unquote(self.headers.get("X-Filename", "photo.jpg"))
             try:
                 eid = K.add_entry(user["id"], user.get("username", ""), title, raw, fname,
-                                  aid=item["id"])
+                                  aid=item["id"], user=user)
             except ValueError as exc:
                 return self._json(400, {"error": str(exc)})
             K.ai_vote_async(item["id"], eid)
@@ -2001,7 +2346,7 @@ class Handler(BaseHTTPRequestHandler):
                 fname = unquote(self.headers.get("X-Filename", "file"))
                 mime = self.headers.get("Content-Type", "application/octet-stream")
                 try:
-                    return self._json(200, B.save_upload(raw, fname, mime))
+                    return self._json(200, B.save_upload(raw, fname, mime, user=user))
                 except ValueError as exc:
                     return self._json(413, {"error": str(exc)})
             if not user:
@@ -2021,7 +2366,9 @@ class Handler(BaseHTTPRequestHandler):
                     ok = B.update_post(pid, user.get("id"), title=title,
                                        md=data.get("md", ""), cover=data.get("cover", ""),
                                        media=data.get("media"),
-                                       admin=bool(user.get("is_admin")))
+                                       admin=bool(user.get("is_admin")),
+                                       visibility=data.get("visibility"),
+                                       blocked=data.get("blocked"))
                     if not ok:
                         return self._json(403, {"error": "无权修改这篇文章"})
                     CE.translate_async(f"blog:{pid}:title", title)
@@ -2030,7 +2377,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     pid = B.add_post(user.get("id"), user.get("username", "成员"),
                                      title, data.get("md", ""),
-                                     data.get("cover", ""), data.get("media"))
+                                     data.get("cover", ""), data.get("media"),
+                                     visibility=data.get("visibility"),
+                                     blocked=data.get("blocked"))
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
                 CE.translate_async(f"blog:{pid}:title", title)
@@ -2046,7 +2395,7 @@ class Handler(BaseHTTPRequestHandler):
                     pid = int(data.get("id"))
                 except (TypeError, ValueError):
                     return self._json(400, {"error": "文章无效"})
-                post = B.get_post(pid)
+                post = B.get_post(pid, viewer=f"u{user['id']}")
                 if not post:
                     return self._json(404, {"error": "文章不存在"})
                 title = str(post.get("title") or "无标题").replace("\n", " ")[:80]
@@ -2141,7 +2490,7 @@ class Handler(BaseHTTPRequestHandler):
                 fname = unquote(self.headers.get("X-Filename", "file"))
                 mime = self.headers.get("Content-Type", "application/octet-stream")
                 try:
-                    return self._json(200, S.save_upload(raw, fname, mime))
+                    return self._json(200, S.save_upload(raw, fname, mime, user=user))
                 except ValueError as exc:
                     return self._json(413, {"error": str(exc)})
 
@@ -2151,7 +2500,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(401, {"error": "请先登录"})
                 try:
                     pid = S.add_post(user.get("id"), user.get("username", "成员"),
-                                     data.get("md", ""), data.get("media"))
+                                     data.get("md", ""), data.get("media"),
+                                     visibility=data.get("visibility"))
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
                 CE.translate_async(f"social:{pid}:md", data.get("md", ""))
@@ -2294,7 +2644,7 @@ class Handler(BaseHTTPRequestHandler):
             fname = unquote(self.headers.get("X-Filename", "file"))
             mime = self.headers.get("Content-Type", "application/octet-stream")
             try:
-                meta = R.save_upload(raw, fname, mime)
+                meta = R.save_upload(raw, fname, mime, user=user)
             except ValueError as exc:
                 return self._json(413, {"error": str(exc)})
             return self._json(200, meta)
@@ -2405,6 +2755,22 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/admin/"):
             if not user or not user.get("is_admin"):
                 return self._json(403, {"error": "forbidden"})
+            if path == "/admin/broadcast":
+                form = _qs(self)
+                token = form.get("csrf", "")
+                if not C.hmac.compare_digest(token, C.csrf_token("admin", cfg.get("secret", ""))):
+                    return self._redirect("/admin?tab=modules&err=" + quote("CSRF 校验失败"))
+                text = str(form.get("text") or "").strip()[:280]
+                link = str(form.get("link") or "").strip()[:200] or "/download"
+                if not text:
+                    return self._redirect("/admin?tab=modules&err=" + quote("通知内容不能为空"))
+                count = 0
+                for u in U.all_users():
+                    if u.get("system"):
+                        continue
+                    if NT.add(u.get("id"), "system", text, link, user.get("username", "管理员")):
+                        count += 1
+                return self._redirect("/admin?tab=modules&ok=" + quote(f"已向 {count} 位用户发送通知"))
             if path == "/admin/brand-upload":
                 q = parse_qs(parsed.query)
                 token = self.headers.get("X-CSRF") or q.get("csrf", [""])[0]
@@ -2971,6 +3337,18 @@ def main():
     U.ensure_admin(cfg)
     FED.identity(cfg)
     ensure_ai_identity()
+    for _dir in asset_dirs():
+        try:
+            os.makedirs(_dir, exist_ok=True)
+        except OSError:
+            pass
+    try:
+        NT.broadcast_once(
+            "app_clients_2026", "system",
+            "MultipleUni 手机版与 Windows 电脑版客户端已经发布，可在下载中心下载安装。",
+            "/download")
+    except Exception:
+        pass
     try:
         threading.Thread(target=sync_fb_users, args=(cfg,), daemon=True).start()
     except Exception:

@@ -97,6 +97,16 @@ DEFAULTS = {
         "chat": "http://127.0.0.1:8082",
         "cloud": "http://127.0.0.1:8090",
     },
+    # 前后端分离：跨域与外部 API 前端设置
+    "api": {
+        "allowed_origins": ["*"],
+    },
+    # 管理员分发的默认界面布局（用户可在设置→个性化里覆盖）
+    "layout_defaults": {
+        "nav": ["home", "social", "blog", "mc", "activities", "chat",
+                "federation", "ops", "cloud"],
+        "rail": ["online", "topics", "server", "notices", "blog"],
+    },
     # 去中心化联邦：每台服务器保留独立网盘与聊天室，仅联邦大厅跨节点转发
     "federation": {
         "enabled": True,

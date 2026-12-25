@@ -139,13 +139,18 @@ def delete_message(mid: int):
     return False
 
 
-def save_upload(raw: bytes, filename: str, mime: str):
+def save_upload(raw: bytes, filename: str, mime: str, user=None):
     if len(raw) > MAX_UPLOAD:
         raise ValueError("文件超过 25MB")
     safe = re.sub(r"[^\w.\-（）()\u4e00-\u9fff ]", "_", os.path.basename(filename or "file"))[:120]
     stored = f"{int(time.time())}_{uuid.uuid4().hex[:8]}_{safe}"
-    with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
-        f.write(raw)
+    if user and user.get("id") is not None:
+        import cloud as CL
+        CL.save_user_upload(user, "chat", raw, stored)
+    else:
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
+            f.write(raw)
     kind = "image" if (mime or "").startswith("image/") else "file"
     return {
         "name": filename or safe,
@@ -161,7 +166,10 @@ def upload_path(stored: str):
     if not stored or "/" in stored or "\\" in stored or stored.startswith("."):
         return None
     p = os.path.join(UPLOAD_DIR, stored)
-    return p if os.path.isfile(p) else None
+    if os.path.isfile(p):
+        return p
+    import cloud as CL
+    return CL.find_user_upload("chat", stored)
 
 
 def wants_ai(text: str) -> bool:

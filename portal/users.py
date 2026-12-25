@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """用户账号：注册、查询、个人资料、头像（纯标准库）。"""
 
+import hashlib
 import json
 import os
 import re
@@ -156,12 +157,319 @@ def update(uid, **fields):
         for u in d["users"]:
             if u.get("id") == uid:
                 for k in ("username", "signature", "email", "phone", "avatar", "hobbies",
-                          "phone_verified"):
+                          "phone_verified", "location", "birthday", "banner"):
                     if k in fields and fields[k] is not None:
                         u[k] = fields[k]
                 _save(d)
                 return dict(u)
     return None
+
+
+def _mutate(uid, fn):
+    with _lock:
+        d = _load()
+        for u in d["users"]:
+            if u.get("id") == uid:
+                fn(u)
+                _save(d)
+                return dict(u)
+    return None
+
+
+# ---------------- 云盘内用户上传文件 ----------------
+
+def _user_file_rel(uid, subdir, name):
+    """用户上传文件在 data/files 下的相对路径（普通用户 users/u<id>/...，管理员直接在根下）。"""
+    rec = get(uid)
+    if rec and rec.get("is_admin"):
+        return f"{subdir}/{name}"
+    return f"users/u{int(uid)}/{subdir}/{name}"
+
+
+def save_user_file(uid, subdir, raw, filename, kinds=("png", "jpg", "jpeg", "gif", "webp"), default_ext=".png"):
+    import cloud as CL
+    rec = get(uid) or ({"id": uid, "is_admin": uid == 0})
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext.lstrip(".") not in kinds:
+        ext = default_ext
+    name = f"u{uid}_{secrets.token_hex(6)}{ext}"
+    CL.save_user_upload(rec, subdir, raw, name)
+    return _user_file_rel(uid, subdir, name)
+
+
+def resolve_user_file(rel):
+    """解析 avatar/banner 相对路径（也兼容旧版文件名）。"""
+    import cloud as CL
+    raw = str(rel or "").replace("\\", "/").strip("/")
+    if not raw or ".." in raw.split("/"):
+        return None
+    p = os.path.join(CL.FILES, raw)
+    base = os.path.realpath(CL.FILES)
+    rp = os.path.realpath(p)
+    if rp.startswith(base + os.sep) and os.path.isfile(rp):
+        return rp
+    return None
+
+
+def save_avatar(uid, raw, filename):
+    name = save_user_file(uid, "avatar", raw, filename, kinds=("png", "jpg", "jpeg", "gif", "webp"))
+    update(uid, avatar=name)
+    return name
+
+
+def avatar_path(name):
+    if not name:
+        return None
+    name = str(name)
+    if "/" in name:
+        return resolve_user_file(name)
+    if "\\" in name or name.startswith("."):
+        return None
+    p = os.path.join(AVATAR_DIR, name)
+    return p if os.path.isfile(p) else None
+
+
+def save_banner(uid, raw, filename):
+    name = save_user_file(uid, "banner", raw, filename, kinds=("png", "jpg", "jpeg", "gif", "webp"))
+    update(uid, banner=name)
+    return name
+
+
+def banner_path(name):
+    if not name:
+        return None
+    return resolve_user_file(name)
+
+
+# ---------------- 分组 / 屏蔽 / 可见范围 ----------------
+
+def get_groups(uid):
+    rec = get(uid) or {}
+    groups = rec.get("groups")
+    return dict(groups) if isinstance(groups, dict) else {}
+
+
+def set_groups(uid, groups):
+    clean = {}
+    if isinstance(groups, dict):
+        for name, members in groups.items():
+            key = str(name or "").strip()[:40]
+            if not key:
+                continue
+            ids = []
+            for x in members or []:
+                try:
+                    v = int(x)
+                except (TypeError, ValueError):
+                    continue
+                if v > 0 and v not in ids:
+                    ids.append(v)
+            clean[key] = ids[:500]
+            if len(clean) >= 50:
+                break
+    return _mutate(uid, lambda u: u.__setitem__("groups", clean))
+
+
+def _id_list(value):
+    out = []
+    for x in value or []:
+        try:
+            v = int(x)
+        except (TypeError, ValueError):
+            continue
+        if v > 0 and v not in out:
+            out.append(v)
+    return out
+
+
+def get_blocked(uid):
+    rec = get(uid) or {}
+    return _id_list(rec.get("blocked"))
+
+
+def set_blocked(uid, ids):
+    clean = _id_list(ids)
+    return _mutate(uid, lambda u: u.__setitem__("blocked", clean))
+
+
+def normalize_scope(raw):
+    """规范可见范围：public 或 restricted（指定分组/用户）。"""
+    if not isinstance(raw, dict):
+        return {"mode": "public", "groups": [], "users": []}
+    mode = str(raw.get("mode") or raw.get("type") or "").lower()
+    restricted = mode in ("restricted", "groups", "users", "private", "limited", "scope")
+    groups = []
+    for g in raw.get("groups") or []:
+        name = str(g or "").strip()[:40]
+        if name and name not in groups:
+            groups.append(name)
+    users = _id_list(raw.get("users"))[:300]
+    if not (groups or users):
+        restricted = False
+    return {"mode": "restricted" if restricted else "public",
+            "groups": groups[:30], "users": users}
+
+
+def _viewer_blocked_ids(viewer, author):
+    blocked = set(_id_list((author or {}).get("blocked") or []))
+    if viewer and viewer.get("id") is not None:
+        blocked |= set(_id_list(viewer.get("blocked") or []))
+    return blocked
+
+
+def can_view_content(viewer, author_id, visibility=None, blocked=None, admin=False):
+    """判断 viewer 是否能看到 author 发布的帖子/博客。"""
+    try:
+        aid = int(author_id)
+    except (TypeError, ValueError):
+        return True
+    vid = None
+    if viewer:
+        try:
+            vid = int(viewer.get("id"))
+        except (TypeError, ValueError):
+            vid = None
+    if vid is not None and vid == aid:
+        return True
+    if admin or (viewer or {}).get("is_admin"):
+        return True
+    author = get(aid) or {}
+    if vid is not None:
+        # 双向屏蔽：对方屏蔽我，或我屏蔽对方，都不展示
+        if vid in _id_list(author.get("blocked") or []):
+            return False
+        if aid in _id_list((viewer or {}).get("blocked") or []):
+            return False
+    if blocked and vid is not None and vid in _id_list(blocked):
+        return False
+    vis = normalize_scope(visibility)
+    if vis["mode"] == "public":
+        return True
+    if vid is None:
+        return False
+    if vid in vis["users"]:
+        return True
+    groups = get_groups(aid)
+    for g in vis["groups"]:
+        if vid in _id_list(groups.get(g) or []):
+            return True
+    return False
+
+
+# ---------------- 界面布局（个性化） ----------------
+
+DEFAULT_LAYOUT = {
+    "nav": ["home", "social", "blog", "mc", "activities", "chat", "federation", "ops", "cloud"],
+    "rail": ["online", "topics", "server", "notices", "blog"],
+}
+LAYOUT_NAV_IDS = ("home", "social", "blog", "mc", "activities", "chat", "federation", "ops", "cloud")
+LAYOUT_RAIL_IDS = ("online", "topics", "server", "notices", "blog")
+
+
+def normalize_layout(raw):
+    if not isinstance(raw, dict):
+        return json.loads(json.dumps(DEFAULT_LAYOUT))
+    nav = [x for x in (raw.get("nav") or []) if x in LAYOUT_NAV_IDS]
+    rail = [x for x in (raw.get("rail") or []) if x in LAYOUT_RAIL_IDS]
+    return {"nav": list(dict.fromkeys(nav)), "rail": list(dict.fromkeys(rail))}
+
+
+def get_layout(uid, cfg_defaults=None):
+    rec = get(uid) or {}
+    if isinstance(rec.get("layout"), dict):
+        return normalize_layout(rec.get("layout"))
+    if isinstance(cfg_defaults, dict) and cfg_defaults:
+        return normalize_layout(cfg_defaults)
+    return normalize_layout(DEFAULT_LAYOUT)
+
+
+def set_layout(uid, layout):
+    clean = normalize_layout(layout)
+    return _mutate(uid, lambda u: u.__setitem__("layout", clean))
+
+
+# ---------------- API Token（AI / MCP / 第三方前端） ----------------
+
+def _token_hash(raw):
+    return hashlib.sha256(str(raw).encode("utf-8")).hexdigest()
+
+
+def create_token(uid, name="API Token"):
+    raw = "mu_" + secrets.token_urlsafe(32)
+    rec = {"id": secrets.token_hex(6), "name": str(name or "API Token").strip()[:40] or "API Token",
+           "hash": _token_hash(raw), "created": int(time.time()), "last_used": 0}
+    _mutate(uid, lambda u: u.setdefault("api_tokens", []).append(rec))
+    return raw, {"id": rec["id"], "name": rec["name"], "created": rec["created"],
+                 "last_used": rec["last_used"]}
+
+
+def list_tokens(uid):
+    rec = get(uid) or {}
+    out = []
+    for t in rec.get("api_tokens") or []:
+        out.append({"id": t.get("id"), "name": t.get("name", "API Token"),
+                    "created": int(t.get("created") or 0),
+                    "last_used": int(t.get("last_used") or 0)})
+    out.sort(key=lambda x: -x["created"])
+    return out
+
+
+def revoke_token(uid, tid):
+    tid = str(tid or "")
+    removed = {"ok": False}
+
+    def mutate(u):
+        before = len(u.get("api_tokens") or [])
+        u["api_tokens"] = [t for t in (u.get("api_tokens") or []) if str(t.get("id")) != tid]
+        removed["ok"] = len(u["api_tokens"]) != before
+
+    _mutate(uid, mutate)
+    return removed["ok"]
+
+
+def user_by_token(raw):
+    key = str(raw or "").strip()
+    if not key:
+        return None
+    h = _token_hash(key)
+    now = int(time.time())
+    with _lock:
+        d = _load()
+        for u in d["users"]:
+            for t in u.get("api_tokens") or []:
+                if secrets.compare_digest(str(t.get("hash") or ""), h):
+                    if now - int(t.get("last_used") or 0) > 60:
+                        t["last_used"] = now
+                        _save(d)
+                    return dict(u)
+    return None
+
+
+# ---------------- 客户端安装标记 ----------------
+
+CLIENT_PLATFORMS = ("android", "windows", "desktop")
+
+
+def mark_client_seen(uid, platform):
+    platform = str(platform or "").strip().lower()
+    if platform not in CLIENT_PLATFORMS or uid is None:
+        return
+    now = int(time.time())
+
+    def mutate(u):
+        if u.get("client_platform") == platform and now - int(u.get("client_seen") or 0) < 600:
+            return
+        u["client_platform"] = platform
+        u["client_seen"] = now
+
+    _mutate(uid, mutate)
+
+
+def has_recent_client(user, days=60):
+    if not user:
+        return False
+    seen = int(user.get("client_seen") or 0)
+    return bool(user.get("client_platform")) and seen > 0 and (time.time() - seen) < days * 86400
 
 
 def create_oauth(provider, external_id, name, avatar=""):
@@ -223,25 +531,6 @@ def bind_oauth(uid, provider, external_id, name="", avatar=""):
 def oauth_bindings(uid):
     rec = get(uid) or {}
     return {k: v.get("name") or "" for k, v in (rec.get("oauth") or {}).items()}
-
-
-def save_avatar(uid, raw, filename):
-    os.makedirs(AVATAR_DIR, exist_ok=True)
-    ext = os.path.splitext(filename or "")[1].lower()
-    if ext not in (".png", ".jpg", ".jpeg", ".gif", ".webp"):
-        ext = ".png"
-    name = f"u{uid}_{secrets.token_hex(6)}{ext}"
-    with open(os.path.join(AVATAR_DIR, name), "wb") as f:
-        f.write(raw)
-    update(uid, avatar=name)
-    return name
-
-
-def avatar_path(name):
-    if not name or "/" in name or "\\" in name or name.startswith("."):
-        return None
-    p = os.path.join(AVATAR_DIR, name)
-    return p if os.path.isfile(p) else None
 
 
 def ensure_ai_admin(username="Aize"):

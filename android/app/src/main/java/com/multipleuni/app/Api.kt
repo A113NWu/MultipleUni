@@ -57,6 +57,7 @@ class ApiClient(private val prefs: SharedPreferences) {
         conn.readTimeout = 45000
         conn.instanceFollowRedirects = false
         conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("X-MU-Client", "android")
         if (cookie.isNotEmpty()) conn.setRequestProperty("Cookie", cookie)
         return conn
     }

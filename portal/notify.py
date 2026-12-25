@@ -35,6 +35,36 @@ def _save(d):
     os.replace(tmp, STORE)
 
 
+def _notify_email(rec):
+    """用户未安装/长期未使用客户端时，把这条通知通过邮件发给他。"""
+    try:
+        import users as U
+        import mailer as M
+        import config as C
+        cfg = C.load_config()
+        u = U.get(rec.get("uid")) or {}
+        email = str(u.get("email") or "").strip()
+        if not email or not M.configured(cfg):
+            return
+        if U.has_recent_client(u):
+            return
+        base = str((cfg.get("federation") or {}).get("public_url") or "").rstrip("/")
+        link = str(rec.get("link") or "/")
+        url = (base + link) if (base and link.startswith("/")) else link
+        download = (base + "/download") if base else "/download"
+        text = (
+            f"{rec.get('text', '')}\n\n"
+            f"查看详情：{url}\n\n"
+            "——\n"
+            "MultipleUni 已推出 Android 手机版与 Windows 电脑版程序，"
+            f"可在下载中心下载安装：{download}\n"
+            "安装并登录客户端后，站内互动将不再通过邮件提醒。\n"
+        )
+        M.send(cfg, email, "MultipleUni 新通知", text)
+    except Exception:
+        pass
+
+
 def add(uid, kind, text, link="", actor=""):
     """给 uid 增加一条通知；自己触发自己的操作会跳过。"""
     if uid is None:
@@ -52,7 +82,45 @@ def add(uid, kind, text, link="", actor=""):
             drop = {x["id"] for x in mine[:len(mine) - KEEP_PER_USER]}
             d["items"] = [x for x in d["items"] if x.get("id") not in drop]
         _save(d)
-        return dict(rec)
+        result = dict(rec)
+    try:
+        threading.Thread(target=_notify_email, args=(result,), daemon=True).start()
+    except Exception:
+        pass
+    return result
+
+
+BROADCAST_MARK = os.path.join(DATA, "broadcast.json")
+
+
+def broadcast_once(key, kind, text, link=""):
+    """向所有用户广播一次系统通知（按 key 去重）；返回新通知条数。"""
+    if not key:
+        return 0
+    with _lock:
+        os.makedirs(DATA, exist_ok=True)
+        marks = {}
+        if os.path.exists(BROADCAST_MARK):
+            try:
+                with open(BROADCAST_MARK, "r", encoding="utf-8") as f:
+                    marks = json.load(f) or {}
+            except Exception:
+                marks = {}
+        if marks.get(key):
+            return 0
+        marks[key] = int(time.time())
+        tmp = BROADCAST_MARK + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(marks, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, BROADCAST_MARK)
+    import users as U
+    count = 0
+    for u in U.all_users():
+        if u.get("system"):
+            continue
+        if add(u.get("id"), kind, text, link):
+            count += 1
+    return count
 
 
 def list_for(uid, limit=50):

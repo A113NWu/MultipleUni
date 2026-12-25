@@ -9,6 +9,9 @@ import secrets
 import threading
 import time
 
+import cloud as CL
+import users as U
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data", "blog")
 UPLOAD_DIR = os.path.join(DATA, "uploads")
@@ -48,15 +51,19 @@ def _save(d):
     os.replace(tmp, STORE)
 
 
-def save_upload(raw, filename, mime=""):
+def save_upload(raw, filename, mime="", user=None):
     if len(raw) > MAX_UPLOAD:
         raise ValueError("文件超过 25MB")
     ext = os.path.splitext(filename or "")[1].lower()
     if ext not in IMG_EXT and ext not in FILE_EXT:
         raise ValueError("不支持该文件类型")
     stored = f"{int(time.time())}_{secrets.token_hex(6)}{ext}"
-    with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
-        f.write(raw)
+    if user and user.get("id") is not None:
+        CL.save_user_upload(user, "blog", raw, stored)
+    else:
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        with open(os.path.join(UPLOAD_DIR, stored), "wb") as f:
+            f.write(raw)
     return {
         "name": os.path.basename(filename or stored)[:120] or stored,
         "url": "/blog-file/" + stored,
@@ -70,7 +77,9 @@ def upload_path(stored):
     if not stored or "/" in stored or "\\" in stored or stored.startswith("."):
         return None
     p = os.path.join(UPLOAD_DIR, stored)
-    return p if os.path.isfile(p) else None
+    if os.path.isfile(p):
+        return p
+    return CL.find_user_upload("blog", stored)
 
 
 def _norm_media(media):
@@ -116,7 +125,7 @@ def _excerpt(md, limit=110):
     return text[:limit]
 
 
-def add_post(uid, username, title, md, cover="", media=None):
+def add_post(uid, username, title, md, cover="", media=None, visibility=None, blocked=None):
     title = str(title or "").strip()[:80]
     md = str(md or "").strip()[:120000]
     media = _norm_media(media)
@@ -130,6 +139,8 @@ def add_post(uid, username, title, md, cover="", media=None):
         cover = ""
     if not cover:
         cover = _first_image(md, media)
+    scope = U.normalize_scope(visibility)
+    bypass = U._id_list(blocked)[:300]
     with _lock:
         d = _load()
         pid = int(d.get("next_id", 1))
@@ -138,14 +149,15 @@ def add_post(uid, username, title, md, cover="", media=None):
             "id": pid, "uid": uid, "username": username,
             "title": title, "md": md, "cover": cover, "media": media,
             "created": int(time.time()), "updated": int(time.time()),
-            "views": 0,
+            "views": 0, "visibility": scope, "blocked": bypass,
         }
         d["posts"].append(rec)
         _save(d)
         return pid
 
 
-def update_post(pid, uid, title=None, md=None, cover=None, media=None, admin=False):
+def update_post(pid, uid, title=None, md=None, cover=None, media=None, admin=False,
+                visibility=None, blocked=None):
     with _lock:
         d = _load()
         target = next((p for p in d["posts"] if p.get("id") == int(pid)), None)
@@ -161,6 +173,10 @@ def update_post(pid, uid, title=None, md=None, cover=None, media=None, admin=Fal
             target["media"] = _norm_media(media)
         if cover is not None:
             target["cover"] = str(cover or "").strip()
+        if visibility is not None:
+            target["visibility"] = U.normalize_scope(visibility)
+        if blocked is not None:
+            target["blocked"] = U._id_list(blocked)[:300]
         if not target.get("cover"):
             target["cover"] = _first_image(target.get("md"), target.get("media"))
         target["updated"] = int(time.time())
@@ -175,6 +191,17 @@ def get_post(pid, count_view=False, viewer=None):
         if not target:
             return None
         rec = dict(target)
+        if viewer:
+            try:
+                vid = int(str(viewer).lstrip("u"))
+            except (TypeError, ValueError):
+                vid = None
+            viewer_rec = U.get(vid) if vid is not None else None
+            if not U.can_view_content(viewer_rec, rec.get("uid"), rec.get("visibility"),
+                                      rec.get("blocked")):
+                return None
+        elif U.normalize_scope(rec.get("visibility"))["mode"] != "public":
+            return None
         if count_view:
             target["views"] = int(target.get("views") or 0) + 1
             rec["views"] = target["views"]
@@ -182,6 +209,7 @@ def get_post(pid, count_view=False, viewer=None):
         out = _card(rec, detail=True, viewer=viewer)
         out["views"] = rec.get("views", 0)
         out["updated"] = rec.get("updated", 0)
+        out["blocked"] = U._id_list(rec.get("blocked") or [])
         return out
 
 
@@ -220,6 +248,8 @@ def _card(p, detail=False, viewer=None):
         "liked": bool(viewer and viewer in likes),
         "favorited": bool(viewer and viewer in favs),
         "excerpt": _excerpt(p.get("md")),
+        "visibility": U.normalize_scope(p.get("visibility")),
+        "blocked": U._id_list(p.get("blocked") or []),
         "media": p.get("media", []) if detail else [],
         "md": p.get("md", "") if detail else "",
         "comments": [_comment_view(c, viewer) for c in comments] if detail else [],
@@ -238,12 +268,26 @@ def _comment_view(c, viewer=None):
     }
 
 
+def _viewer_record(viewer):
+    if not viewer:
+        return None
+    try:
+        vid = int(str(viewer).lstrip("u"))
+    except (TypeError, ValueError):
+        return None
+    return U.get(vid)
+
+
 def list_posts(limit=60, author_uid=None, viewer=None):
     with _lock:
         d = _load()
         posts = [dict(p) for p in d["posts"]]
     if author_uid is not None:
         posts = [p for p in posts if p.get("uid") == author_uid]
+    viewer_rec = _viewer_record(viewer)
+    posts = [p for p in posts
+             if U.can_view_content(viewer_rec, p.get("uid"), p.get("visibility"),
+                                   p.get("blocked"))]
     posts.sort(key=lambda p: -int(p.get("created") or 0))
     return [_card(p, viewer=viewer) for p in posts[:limit]]
 
@@ -254,6 +298,10 @@ def favorites_of(voter, limit=60):
     with _lock:
         d = _load()
         posts = [dict(p) for p in d["posts"] if voter in (p.get("favorites") or [])]
+    viewer_rec = _viewer_record(voter)
+    posts = [p for p in posts
+             if U.can_view_content(viewer_rec, p.get("uid"), p.get("visibility"),
+                                   p.get("blocked"))]
     posts.sort(key=lambda p: -int(p.get("created") or 0))
     return [_card(p, viewer=voter) for p in posts[:limit]]
 

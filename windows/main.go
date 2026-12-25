@@ -120,13 +120,24 @@ func (c *Controller) downloadURL() string {
 	return strings.TrimRight(c.currentServerURL(), "/") + "/download"
 }
 
+// clientURL marks the initial page load as coming from the Windows client
+// so the server can remember that this user has the desktop app installed.
+func clientURL(serverURL string) string {
+	u := strings.TrimRight(serverURL, "/")
+	sep := "?"
+	if strings.Contains(u, "?") {
+		sep = "&"
+	}
+	return u + sep + "client=windows"
+}
+
 // loadServer loads serverURL in win and watches whether it is reachable so
 // an unreachable server ends on the embedded offline page.
 func (c *Controller) loadServer(win *mygo.Window, serverURL string) {
 	if win == nil || win.Page() == nil {
 		return
 	}
-	if err := win.Page().LoadURL(serverURL); err != nil {
+	if err := win.Page().LoadURL(clientURL(serverURL)); err != nil {
 		log.Printf("[WARN] cannot load %s: %v", serverURL, err)
 		return
 	}
@@ -423,7 +434,7 @@ func main() {
 			MinHeight:       600,
 			StateKey:        "multipleuni-main",
 			BackgroundColor: "#0e0e10",
-			URL:             serverURL,
+			URL:             clientURL(serverURL),
 		})
 		ctrl.mu.Lock()
 		ctrl.mainWin = win
