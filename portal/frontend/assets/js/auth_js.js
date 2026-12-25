@@ -20,8 +20,25 @@
   }
   var li=$('#li-go');
   if(li) li.onclick=async function(){
-    var r=await post('/login',{identifier:$('#li-id').value.trim(),password:$('#li-pw').value});
-    if(r.ok){ location.reload(); } else { PortalUI.toast((r.data&&r.data.error)||'登录失败','err'); }
+    if(li.dataset.busy==='1') return;
+    var id=$('#li-id').value.trim(), pw=$('#li-pw').value;
+    if(!id||!pw){ PortalUI.toast('请输入账号和密码','err'); return; }
+    var old=li.textContent;
+    function reset(){ li.dataset.busy=''; li.disabled=false; li.textContent=old; }
+    li.dataset.busy='1'; li.disabled=true; li.textContent='登录中…';
+    var slow=setTimeout(function(){ if(li.dataset.busy==='1') li.textContent='网络较慢，正在登录…'; }, 4000);
+    var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    var kill=ctrl?setTimeout(function(){ ctrl.abort(); }, 60000):null;
+    try{
+      var r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:id,password:pw}),signal:ctrl?ctrl.signal:undefined});
+      var d={}; try{ d=await r.json(); }catch(e){}
+      clearTimeout(slow); if(kill) clearTimeout(kill);
+      if(r.ok){ li.textContent='登录成功，正在刷新…'; location.reload(); return; }
+      reset(); PortalUI.toast((d&&d.error)||'登录失败','err');
+    }catch(e){
+      clearTimeout(slow); if(kill) clearTimeout(kill);
+      reset(); PortalUI.toast('网络较慢或连接中断，请稍后重试','err');
+    }
   };
   var rg=$('#rg-go');
   if(rg) rg.onclick=async function(){
