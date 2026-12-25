@@ -82,7 +82,6 @@
     } else {
       html += '<div class="warn amber"><b>尚未绑定邮箱</b>绑定邮箱后可接收互动通知邮件</div>';
     }
-    html += '<div class="warn blue"><b>手机版 / 电脑版已上线</b><a href="/download">前往下载中心</a>，安装客户端后互动不再发送邮件</div>';
     if (!S.user.banner_url) {
       html += '<div class="warn blue"><b>还没有个人横幅</b>点击「更换横幅」上传图片，将展示在个人主页顶部</div>';
     }
