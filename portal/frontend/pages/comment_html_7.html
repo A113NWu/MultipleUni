@@ -1,0 +1,1 @@
+<div class="comment<%= (" reply" if reply else "") %>"><%= (cav) %><div class="cmain"><div class="cwrap"><%= (cname) %><%= (to_html) %><span class="cbody"><%= (C.render_markdown(c.get("md", ""))) %></span><span class="ctime"><%= (_rel_time(c.get("created"))) %></span><%= (rbtn) %><%= (cdel) %></div><%= (rbox) %><%= (extra) %></div></div>

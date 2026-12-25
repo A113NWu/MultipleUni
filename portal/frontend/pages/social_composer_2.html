@@ -1,0 +1,12 @@
+<div class="composer-md">
+  <textarea id="socialMd" maxlength="20000" placeholder="说点什么…"></textarea>
+  <div class="attach-list" id="attachList"></div>
+  <%= (scope_html) %>
+  <div class="composer-tools">
+    <button class="chip-pick" type="button" onclick="document.getElementById('socialImg').click()">🖼 图片</button>
+    <button class="chip-pick" type="button" onclick="document.getElementById('socialFile').click()">📎 文件</button>
+    <input type="file" id="socialImg" accept="image/*" multiple hidden>
+    <input type="file" id="socialFile" multiple hidden>
+    <button class="btn" type="button" id="socialGo">发布</button>
+  </div>
+</div>

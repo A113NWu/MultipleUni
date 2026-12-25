@@ -1,0 +1,5 @@
+<div class="ops-row">
+        <div class="grow"><b>#<%= (a.get('id')) %> <%= (escape(label)) %></b>
+        <div class="sub"><%= (escape(a.get('requester',''))) %> · <%= (escape(a.get('reason',''))) %> · <%= (_rel_time(a.get('created'))) %></div></div>
+        <button class="btn sm" type="button" data-approve="<%= (a.get('id')) %>">通过并执行</button>
+        <button class="btn ghost sm" type="button" data-reject="<%= (a.get('id')) %>">拒绝</button></div>

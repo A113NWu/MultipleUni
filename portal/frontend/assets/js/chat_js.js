@@ -1,5 +1,5 @@
 
-const ME = __ME__;
+const ME = window.MU_ME || {};
 let lastId = 0;
 const currentName = ME.name, isAdmin = ME.is_admin;
 const $ = s => document.querySelector(s);

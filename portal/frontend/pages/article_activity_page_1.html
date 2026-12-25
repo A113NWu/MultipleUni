@@ -1,0 +1,14 @@
+<main class="wrap">
+  <section class="hero" style="padding-bottom:12px">
+    <div class="sec-kicker">ACTIVITY</div>
+    <h1><%= (escape(item.get('title', '活动'))) %></h1>
+    <p><%= (escape(item.get('subtitle') or '')) %></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <span class="pill <%= (cls) %>"><%= (state) %></span>
+      <span class="pill"><%= (L.tx('开始', 'contest.start')) %> <%= (escape((item.get('start') or '').replace('T', ' ') or L.tx('立即', 'time.now'))) %></span>
+      <span class="pill"><%= (L.tx('截止', 'contest.deadline')) %> <%= (escape((item.get('deadline') or '').replace('T', ' ') or L.tx('未设置', 'common.unset'))) %></span>
+    </div>
+  </section>
+  <article class="chapter-body article"><%= (desc or '<p class="muted">活动介绍待补充。</p>') %></article>
+  <%= (f'<section class="chapter"><div class="sec-head"><div><span class="sec-kicker">RULES</span><h2>活动规则</h2></div><span class="sec-line"></span></div><article class="chapter-body article">{rules}</article></section>' if rules else '') %>
+</main>

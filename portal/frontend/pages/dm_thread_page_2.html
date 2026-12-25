@@ -1,0 +1,11 @@
+<main class="wrap">
+  <section class="dm-head"><a class="dm-back" href="/dm">← 私信</a>
+    <a class="dm-peer" href="/user/<%= (peer.get('id')) %>"><%= (_avatar(peer, 30)) %><span><%= (title) %></span></a></section>
+  <div class="dm-thread" id="dmMsgs" data-peer="<%= (peer.get('id')) %>" data-me="<%= (user.get('id')) %>" data-last="<%= (last_id) %>">
+    <%= (''.join(msgs_html) if msgs_html else '<p class="small muted">还没有消息，打个招呼吧。</p>') %>
+  </div>
+  <form class="dm-form" id="dmForm">
+    <input id="dmInput" maxlength="2000" placeholder="输入私信内容…" autocomplete="off">
+    <button class="btn" type="submit">发送</button>
+  </form>
+</main><script src="/frontend/assets/js/dm_js.js"></script>

@@ -1,0 +1,11 @@
+
+        <div class="row">
+          <label class="field">授权地址<input name="oauth_generic_authorize_url" value="<%= (escape(conf.get('authorize_url',''))) %>" placeholder="https://example.com/oauth/authorize"></label>
+          <label class="field">令牌地址<input name="oauth_generic_token_url" value="<%= (escape(conf.get('token_url',''))) %>" placeholder="https://example.com/oauth/token"></label>
+        </div>
+        <label class="field">用户信息地址<input name="oauth_generic_userinfo_url" value="<%= (escape(conf.get('userinfo_url',''))) %>" placeholder="https://example.com/api/user"></label>
+        <div class="row">
+          <label class="field">用户 ID 字段<input name="oauth_generic_id_field" value="<%= (escape(conf.get('id_field','id'))) %>" placeholder="id"></label>
+          <label class="field">昵称字段<input name="oauth_generic_name_field" value="<%= (escape(conf.get('name_field','name'))) %>" placeholder="name"></label>
+          <label class="field">头像字段<input name="oauth_generic_avatar_field" value="<%= (escape(conf.get('avatar_field','avatar'))) %>" placeholder="avatar"></label>
+        </div>

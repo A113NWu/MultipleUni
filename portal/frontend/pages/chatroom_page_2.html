@@ -1,0 +1,20 @@
+<main class="chat-shell">
+  <div class="room">
+    <div class="room-head"><span class="t"><%= (L.tx("# 大厅 · 本机 + 联邦", "chat.room")) %></span><span class="s" id="who"></span>
+      <div class="spacer"></div><button class="pill" type="button" id="btnAize"><%= (L.tx("让 Aize 发言", "chat.aize")) %></button>
+      <a class="pill" href="/settings"><%= (L.tx("个人设置", "nav.settings")) %></a></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="typing" id="typing"><%= (L.tx("Aize 正在输入…", "chat.typing")) %></div>
+    <div class="emoji-bar" id="emojiBar"><%= (emoji_html) %></div>
+    <div class="composer">
+      <div class="mention-pop" id="mentionPop"></div>
+      <button class="tool" type="button" id="btnEmoji" title="<%= (L.tx("表情", "chat.emoji")) %>">🙂</button>
+      <button class="tool" type="button" id="btnImg" title="<%= (L.tx("图片", "chat.image")) %>">🖼</button>
+      <button class="tool" type="button" id="btnFile" title="<%= (L.tx("文件", "chat.file")) %>">📎</button>
+      <textarea id="input" placeholder="<%= (L.tx("输入消息，@Aize 让 AI 回你…", "chat.placeholder")) %>" rows="1"></textarea>
+      <button class="btn" type="button" id="btnSend"><%= (L.tx("发送", "chat.send")) %></button>
+    </div>
+    <input type="file" id="imgInput" accept="image/*" multiple hidden>
+    <input type="file" id="fileInput" multiple hidden>
+  </div>
+</main><script>window.MU_ME=<%= me_json %>;</script><script src="/frontend/assets/js/chat_js.js"></script>

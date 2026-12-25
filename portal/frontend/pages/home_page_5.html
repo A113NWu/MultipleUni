@@ -1,0 +1,91 @@
+<main class="wrap">
+  <section class="hero">
+    <h1><%= (L.tx(f"你好，我是 {owner}", "home.hi", name=owner)) %></h1>
+    <p><%= (tagline) %></p>
+    <div class="hero-actions">
+      <%= (hero_btn) %>
+      <a class="btn ghost" href="/social"><%= (L.tx("进入社交动态", "home.enter_social")) %></a>
+      <a class="btn ghost" href="/chat-room"><%= (L.tx("进入聊天室", "home.enter_chat")) %></a>
+    </div>
+  </section>
+
+  <section class="chapter" id="about">
+    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 01</span><h2><%= (L.tx("关于我", "home.about")) %></h2></div><span class="sec-line"></span></div>
+    <article class="chapter-body article"><%= (intro_html) %></article>
+  </section>
+
+  <section class="chapter" id="humanaize">
+    <div class="sec-head"><div><span class="sec-kicker">CHAPTER 02</span><h2><%= (L.tx("关于 Humanaize", "home.about_ai")) %></h2></div><span class="sec-line"></span></div>
+    <article class="chapter-body article"><%= (humanaize_html) %></article>
+  </section>
+
+  <section class="music-sec">
+    <div class="sec-head"><div><span class="sec-kicker">LATEST RELEASE</span><h2><%= (L.tx("聆听最新单曲", "home.listen")) %></h2></div><span class="sec-line"></span></div>
+    <div class="player">
+      <div class="disc" id="disc"><div class="disc-core">A</div></div>
+      <div class="player-main">
+        <div class="now"><span id="nowTitle">加载中…</span><span class="pill" id="nowTag">NEW</span></div>
+        <div class="controls">
+          <button class="play" type="button" id="btnPlay">▶</button>
+          <span class="time" id="cur">0:00</span>
+          <input type="range" id="seek" min="0" max="1000" value="0">
+          <span class="time" id="dur">0:00</span>
+          <input type="range" id="vol" min="0" max="100" value="80" class="vol">
+        </div>
+        <canvas id="spectrum" height="90"></canvas>
+        <div class="tracklist" id="trackList"></div>
+      </div>
+    </div>
+    <audio id="audio" preload="metadata"></audio>
+  </section>
+
+  <div class="grid"><%= (''.join(cards)) %></div>
+  <footer class="site">
+    <span>私人服务器 · 本地模型 · 数据留在自己手中</span>
+    <span><button class="linklike" type="button" data-modal="serverNotice"><%= (L.tx("服务器公告", "footer.notice")) %></button> · <a href="/activities"><%= (L.tx("活动中心", "footer.events")) %></a> · <a href="/m"><%= (L.tx("手机版", "footer.mobile")) %></a></span>
+  </footer>
+</main>
+<div class="modal-bg" id="serverNoticeModal"><div class="modal wide notice-modal">
+  <button class="close" type="button" data-close>&times;</button>
+  <div class="sec-kicker"><%= (L.tx("SERVER NOTICE", "notice.kicker")) %></div>
+  <h2><%= (L.tx("关于服务器运行时间与电费", "notice.title")) %></h2>
+  <p><%= (L.tx("朋友您好：由于我们的经济实力不足以支持服务器 24 小时运行的电费，真的非常抱歉，希望您能够理解。", "notice.p1")) %></p>
+  <p><%= (L.tx("从即日起，工作日服务器仅在 08:00–12:00、14:00–18:00 在线，其余时间休眠省电；周末（周六、周日）连续 48 小时运行。给您带来的不便，敬请谅解。", "notice.p2")) %></p>
+  <p><%= (L.tx("如果你愿意支持服务器的电费，欢迎赞助我们；哪怕一点点，也会非常感谢。", "notice.p3")) %></p>
+  <p>MultipleUni 现已推出 <b>Android 手机版</b> 与 <b>Windows 电脑版</b> 客户端，欢迎前往 <a href="/download">下载中心</a> 下载安装。</p>
+  <div class="announce-actions">
+    <button class="btn" type="button" data-modal="donate" id="noticeDonate"><%= (L.tx("Donate · 赞助服务器", "notice.donate")) %></button>
+    <button class="btn ghost" type="button" data-close><%= (L.tx("我知道了", "notice.ok")) %></button>
+  </div>
+  <p class="small muted" style="margin-top:10px"><%= (L.tx("此公告只自动显示一次；之后可以在页脚「服务器公告」重新查看。", "notice.note")) %></p>
+</div></div>
+<div class="modal-bg" id="donateModal"><div class="modal">
+  <button class="close" type="button" data-close>&times;</button>
+  <h2>支持服务器</h2><p class="sub">感谢你愿意帮我们分担电费。</p>
+  <div class="panel" style="margin-top:14px;background:var(--bg-input)">
+    <div class="kv"><span>Buy me a coffee</span><b>￥5.00 / 月</b></div>
+    <div class="small muted">聊天室专属头衔「咖啡赞助者」</div>
+  </div>
+  <div class="panel" style="margin-top:10px;background:var(--bg-input)">
+    <div class="kv"><span>Buy me a Deepseek Api</span><b>￥10.00 / 月</b></div>
+    <div class="small muted">聊天室头衔「星夜赞助者」+ 云盘扩容到 2GB（默认 1GB）</div>
+  </div>
+  <p class="small muted" style="margin-top:12px">赞助时请在订单备注里填写你的门户用户名；已配置爱发电 API 时会自动发放，也可以联系管理员手动发放。</p>
+  <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+    <a class="btn" href="https://afdian.com/a/a113nwu" target="_blank" rel="noopener">爱发电赞助</a>
+    <a class="btn ghost" href="/chat-room">去聊天室</a>
+  </div>
+</div></div>
+<script>
+(function(){
+  var nm=document.getElementById('serverNoticeModal');
+  if(!nm)return;
+  var key='portal_notice_v1';
+  function seen(){ try{localStorage.setItem(key,'1')}catch(e){} }
+  nm.querySelectorAll('[data-close]').forEach(function(b){ b.addEventListener('click',seen); });
+  nm.addEventListener('click',function(e){ if(e.target===nm)seen(); });
+  var d=document.getElementById('noticeDonate');
+  if(d)d.addEventListener('click',function(){ seen(); nm.classList.remove('on'); });
+  try{ if(!localStorage.getItem(key)) setTimeout(function(){ nm.classList.add('on'); },650); }catch(e){}
+})();
+</script><script src="/frontend/assets/js/music_js.js"></script>

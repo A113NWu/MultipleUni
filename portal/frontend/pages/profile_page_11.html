@@ -1,0 +1,1 @@
+<button class="follow-btn<%= (on) %>" type="button" data-follow="<%= (rec.get("id")) %>" data-on="<%= (1 if is_following else 0) %>"><%= ("已关注" if is_following else "关注") %></button><a class="follow-btn" href="/dm/<%= (rec.get("id")) %>">私信</a>

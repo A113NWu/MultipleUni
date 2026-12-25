@@ -1,0 +1,12 @@
+<form class="panel" method="post" action="/admin/oauth" style="margin-top:14px">
+      <h2>第三方登录</h2>
+      <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+      <input type="hidden" name="tab" value="register">
+      <label class="switch"><input type="checkbox" name="oauth_enabled" <%= ("checked" if oauth_cfg.get("enabled", True) else "") %>> 开启第三方登录</label>
+      <p class="small muted">回调地址填到第三方平台后台：<code><%= (escape(cfg.get('_base_url',''))) %>/oauth/&lt;provider&gt;/callback</code>。QQ 需申请 QQ互联网站应用；微信需开放平台“网站应用”。</p>
+      <%= (_oauth_form("github", "GitHub 登录", "GitHub → Settings → Developer settings → OAuth Apps；回调填下方地址。")) %>
+      <%= (_oauth_form("qq", "QQ 登录", "QQ互联应用：授权回调域填本站域名。")) %>
+      <%= (_oauth_form("wechat", "微信登录", "微信开放平台网站应用：授权回调域填本站域名。")) %>
+      <%= (_oauth_form("generic", "通用 OAuth", "任意标准 OAuth 2.0 提供方，按你的服务填写地址与字段名。", generic=True)) %>
+      <div style="margin-top:16px"><button class="btn" type="submit">保存第三方登录</button></div>
+    </form>

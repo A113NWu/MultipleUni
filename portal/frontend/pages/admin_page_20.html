@@ -1,0 +1,10 @@
+<div class="admin-row"><div class="grow"><b><%= (escape(p.get('phone',''))) %></b>
+        <div class="sub">验证码 <%= (escape(p.get('code',''))) %> · <%= (when) %></div></div>
+        <form method="post" action="/admin/sms-confirm">
+          <input type="hidden" name="csrf" value="<%= (csrf) %>">
+          <input type="hidden" name="id" value="<%= (p.get('id')) %>">
+          <button class="pill">已收到</button></form>
+        <form method="post" action="/admin/sms-reject">
+          <input type="hidden" name="csrf" value="<%= (csrf) %>">
+          <input type="hidden" name="id" value="<%= (p.get('id')) %>">
+          <button class="danger-link">忽略</button></form></div>

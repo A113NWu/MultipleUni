@@ -1,0 +1,95 @@
+<main class="wrap">
+  <section class="hero" style="padding-bottom:12px">
+    <div class="sec-kicker">RAILWAY PHOTO CONTEST</div>
+    <h1><%= (escape(title)) %></h1>
+    <p><%= (escape(subtitle)) %></p>
+    <div class="contest-host">主办方：<b>@陆行中国</b> <b>@上局铁路迷Tong</b> <b>@沈局CRH380BG—5555</b> <b>@爱喝奶茶的一列CR400BF—Z</b></div>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap">
+      <span class="pill <%= (cls) %>"><%= (state) %></span>
+      <span class="pill"><%= (L.tx('开始', 'contest.start')) %>：<%= (escape(start_time.replace('T',' ') if start_time else L.tx('立即', 'time.now'))) %></span>
+      <span class="pill"><%= (L.tx('截止', 'contest.deadline')) %>：<%= (escape((deadline.replace('T',' ') if deadline else L.tx('未设置', 'common.unset')))) %></span>
+      <span class="countdown" id="cd" data-start="<%= (escape(start_time)) %>" data-deadline="<%= (escape(deadline)) %>"></span>
+      <%= (my_note) %>
+      <button class="pill" type="button" id="rulesBtn">查看规则</button>
+    </div>
+    <%= (winner_html) %>
+    <%= (upload) %>
+  </section>
+  <div class="contest-toolbar">
+    <div class="layout-toggle" id="layoutToggle">
+      <button type="button" data-layout="grid" class="on">平铺多列</button>
+      <button type="button" data-layout="list">单列大图</button>
+    </div>
+    <span class="small muted">共 <%= (len(entries)) %> 件作品</span>
+  </div>
+  <div class="contest-grid" id="contestGrid"><%= (''.join(cards)) %></div>
+  <footer class="site"><span>每人一票，可改投 · 截止后公布冠军</span><span><a href="/">返回首页</a></span></footer>
+</main>
+<div class="modal-bg" id="rulesModal"><div class="modal wide">
+  <button class="close" type="button" data-close>&times;</button>
+  <h2>活动规则</h2><div class="rules-box" style="max-height:60vh"><%= (rules_html) %></div>
+</div></div>
+<script>
+(function(){
+  var ENDED=<%= (str(ended).lower()) %>, STARTED=<%= (str(started).lower()) %>, AID=<%= (int(aid)) %>;
+  document.querySelectorAll('.vote-btn').forEach(function(b){
+    b.onclick=async function(){
+      if(ENDED||!STARTED) return;
+      var r=await fetch('/contest-api/vote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:parseInt(b.dataset.id)})});
+      if(r.ok) location.reload();
+      else { var t=await r.text(); PortalUI.alert('投票失败：'+t.slice(0,120),{type:'err'}); }
+    };
+  });
+  document.querySelectorAll('[data-del]').forEach(function(b){
+    b.onclick=async function(){
+      if(!(await PortalUI.confirm('确定删除这张作品？',{danger:true}))) return;
+      var r=await fetch('/contest-api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:parseInt(b.dataset.del)})});
+      if(r.ok) location.reload(); else PortalUI.alert('删除失败',{type:'err'});
+    };
+  });
+  var cg=document.getElementById('cGo');
+  if(cg) cg.onclick=async function(){
+    var f=document.getElementById('cFile').files[0];
+    if(!f){ PortalUI.alert('请选择图片'); return; }
+    cg.disabled=true; cg.textContent='上传中…';
+    var r=await fetch('/contest-api/upload?aid='+AID+'&title='+encodeURIComponent(document.getElementById('cTitle').value||''),
+      {method:'POST',headers:{'Content-Type':f.type||'image/jpeg','X-Filename':encodeURIComponent(f.name)},body:f});
+    if(r.ok) location.reload(); else { PortalUI.alert('上传失败：'+(await r.text()).slice(0,120),{type:'err'}); cg.disabled=false; cg.textContent='上传作品'; }
+  };
+  var rb=document.getElementById('rulesBtn');
+  if(rb) rb.onclick=function(){ document.getElementById('rulesModal').classList.add('on'); };
+  var grid=document.getElementById('contestGrid'), lt=document.getElementById('layoutToggle');
+  if(grid&&lt){
+    var saved=localStorage.getItem('contest_layout')||'grid';
+    function applyLayout(v){
+      grid.classList.toggle('list', v==='list');
+      lt.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.layout===v); });
+    }
+    applyLayout(saved);
+    lt.querySelectorAll('button').forEach(function(b){
+      b.onclick=function(){ var v=b.dataset.layout; localStorage.setItem('contest_layout',v); applyLayout(v); };
+    });
+  }
+  document.querySelectorAll('[data-close]').forEach(function(b){ b.onclick=function(){ document.querySelectorAll('.modal-bg').forEach(function(m){m.classList.remove('on')}); }; });
+  document.querySelectorAll('.modal-bg').forEach(function(bg){ bg.onclick=function(e){ if(e.target===bg) bg.classList.remove('on'); }; });
+  var cd=document.getElementById('cd');
+  if(cd){
+    var start=cd.dataset.start?new Date(cd.dataset.start).getTime():0;
+    var end=cd.dataset.deadline?new Date(cd.dataset.deadline).getTime():0;
+    function fmt(ms){
+      var s=Math.floor(ms/1000), days=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60);
+      return days+'天 '+h+'时 '+m+'分';
+    }
+    function tick(){
+      var now=Date.now();
+      if(start&&now<start){ cd.textContent='距开始 '+fmt(start-now); setTimeout(tick,30000); return; }
+      if(end){
+        var d=end-now;
+        if(d<=0){ cd.textContent='已截止'; return; }
+        cd.textContent='剩余 '+fmt(d); setTimeout(tick,30000); return;
+      }
+      cd.textContent='';
+    } tick();
+  }
+})();
+</script>

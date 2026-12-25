@@ -1,0 +1,9 @@
+<div style="margin-top:10px">
+      <div class="small muted"><%= (escape(label)) %></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">
+        <code style="font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--bg-input);
+          padding:6px 10px;border-radius:8px"><%= (escape(value)) %></code>
+        <button class="btn ghost sm" type="button" data-copyaddr="<%= (escape(value)) %>"><%= (L.tx("复制", "mc.copy")) %></button>
+      </div>
+      <%= (f'<div class="small muted" style="margin-top:4px">{escape(hint)}</div>' if hint else '') %>
+    </div>

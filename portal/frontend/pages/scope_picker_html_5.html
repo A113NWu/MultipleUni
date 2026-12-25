@@ -1,0 +1,13 @@
+<details class="scope-box" id="<%= (prefix) %>Scope">
+  <summary>可见范围：<b id="<%= (prefix) %>ScopeLabel"><%= (escape(label)) %></b>（点击设置）</summary>
+  <div class="scope-inner">
+    <div class="scope-row">
+      <label><input type="radio" name="<%= (prefix) %>ScopeMode" value="public"<%= (pub_chk) %>> 所有人可见</label>
+      <label><input type="radio" name="<%= (prefix) %>ScopeMode" value="restricted"<%= (res_chk) %>> 仅指定分组 / 用户可见</label>
+    </div>
+    <div class="small muted" style="margin:8px 0 4px">分组</div>
+    <div class="pick-grid" style="max-height:120px"><%= (g_html) %></div>
+    <div class="small muted" style="margin:8px 0 4px">指定用户</div>
+    <div class="pick-grid" style="max-height:150px"><%= (u_html) %></div>
+  </div>
+</details>

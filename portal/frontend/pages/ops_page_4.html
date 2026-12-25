@@ -1,0 +1,3 @@
+<div class="ops-row"><div class="grow">
+        <b><%= (escape(r.get('name',''))) %></b><div class="sub"><%= (escape(r.get('text',''))) %></div>
+        <div class="sub">Aize：<%= (escape(r.get('reply') or '处理中')) %> · <%= (_rel_time(r.get('created'))) %></div></div></div>

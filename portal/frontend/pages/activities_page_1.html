@@ -1,0 +1,7 @@
+<a class="activity-card<%= (cls) %>" href="/activity/<%= (a['id']) %>">
+  <span class="k">ACTIVITY · <%= (escape(a.get('kind', 'photo').upper())) %></span>
+  <h3><%= (escape(a.get('title', '活动'))) %></h3>
+  <p><%= (escape(a.get('subtitle') or '')) %></p>
+  <div class="meta"><span class="pill <%= (pill_cls) %>"><%= (state) %></span>
+    <span class="pill">开始 <%= (start) %></span><span class="pill">截止 <%= (deadline) %></span></div>
+</a>

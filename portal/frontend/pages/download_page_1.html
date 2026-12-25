@@ -1,0 +1,31 @@
+<main class="wrap">
+  <section class="hero" style="padding-bottom:16px">
+    <div class="sec-kicker">DOWNLOAD CENTER</div>
+    <h1>下载中心</h1>
+    <p>选择你的平台下载 MultipleUni 客户端，链接会自动指向 GitHub Release 上的最新版本。</p>
+  </section>
+  <div class="grid">
+    <div class="card dl-card">
+      <div class="icon"><img class="dl-icon" src="/icons/android.svg" alt="Android"></div>
+      <h3>Android 客户端</h3>
+      <p>Kotlin + Jetpack Compose 原生应用：首页与社交动态、博客、MC 状态、活动、聊天室、联邦、云盘、消息通知与个人中心。</p>
+      <div class="tags"><span class="tag">Android 7.0+</span><span class="tag">APK</span><span class="tag">原生</span></div>
+      <div class="foot"><a class="btn" href="<%= (android_url) %>" target="_blank" rel="noopener">下载 Android 版</a></div>
+    </div>
+    <div class="card dl-card">
+      <div class="icon"><img class="dl-icon" src="/icons/windows.svg" alt="Windows"></div>
+      <h3>Windows 客户端</h3>
+      <p>独立桌面窗口，完整呈现网页版所有功能，支持自定义服务器地址；同一套 UI，与站点保持同步更新。</p>
+      <div class="tags"><span class="tag">Windows 10/11</span><span class="tag">x64</span><span class="tag">EXE 安装包</span></div>
+      <div class="foot"><a class="btn" href="<%= (windows_url) %>" target="_blank" rel="noopener">下载 Windows 安装包</a></div>
+    </div>
+  </div>
+  <section class="chapter" style="margin-top:26px">
+    <div class="sec-head"><div><span class="sec-kicker">MORE</span><h2>安装说明</h2></div><span class="sec-line"></span></div>
+    <div class="panel">
+      <p class="small muted">Android：下载 APK 后按提示允许安装未知来源应用即可；也可以继续使用手机浏览器访问站点。</p>
+      <p class="small muted">Windows：下载 .exe 安装包后双击运行，按安装向导完成安装；首次启动可填写你的服务器地址。</p>
+      <p class="small muted" style="margin-top:10px"><a href="<%= (APP_RELEASE_PAGE) %>" target="_blank" rel="noopener">前往 GitHub Releases 查看全部版本与更新说明</a></p>
+    </div>
+  </section>
+</main>

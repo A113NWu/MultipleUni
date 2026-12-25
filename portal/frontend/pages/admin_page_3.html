@@ -1,0 +1,7 @@
+<div class="panel" style="margin-top:14px">
+  <strong>联邦互联</strong><span class="small muted"> · 新节点自动互联、跨节点共享存储</span>
+  <%= (chk('fed_auto_connect', '自动与新节点互联（关闭后只能用邀请码手动加入）', fed.get('auto_connect', True))) %>
+  <%= (chk('fed_share_storage', '共享存储空间（允许相邻节点浏览与下载共享目录）', fed.get('share_storage', True))) %>
+  <label class="field" style="margin-top:10px">本节点公开地址（用于自动互联，例如 https://your.domain）
+    <input name="fed_public_url" value="<%= (escape(fed.get('public_url') or '')) %>"></label>
+</div>

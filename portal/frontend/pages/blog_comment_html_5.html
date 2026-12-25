@@ -1,0 +1,6 @@
+<div class="blog-comment<%= (' reply' if reply else '') %>" data-cid="<%= (c.get('id')) %>">
+  <div class="blog-comment-head"><b><%= (escape(c.get('username') or '成员')) %></b><%= (to_html) %>
+    <span class="small muted"><%= (_rel_time(c.get('created'))) %></span><%= (reply_btn) %><%= (del_c) %></div>
+  <div class="article blog-comment-body"><%= (C.render_markdown(c.get('md', ''))) %></div>
+  <%= (reply_box) %><%= (extra) %>
+</div>

@@ -1,6 +1,6 @@
 
 (function(){
-  var me = __ME__;
+  var me = window.MU_ME || {};
   function $(id){ return document.getElementById(id); }
   function api(path, opts){
     opts = opts || {};

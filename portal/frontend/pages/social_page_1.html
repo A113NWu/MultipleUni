@@ -1,0 +1,11 @@
+<main class="home-social-wrap">
+  <section class="social-hero">
+    <div><div class="sec-kicker">YOUR TIMELINE</div><h1><%= (L.tx("社交动态", "card.social")) %></h1>
+    <p><%= (L.tx("关注更新、社区讨论与最新分享，都汇集在这里。", "home.feed_sub")) %></p></div>
+    <%= (f'<span class="pill ok">{L.tx(f"已关注 {following_count} 人", "social.following_n", n=following_count)}</span>' if following_count else '') %>
+  </section>
+  <div class="home-social-grid">
+    <div class="home-social-main"><%= (_social_feed_html(user, feed, cfg)) %></div>
+    <%= (home_rail(rail or {}, _user_layout(user, cfg).get("rail"))) %>
+  </div>
+</main><script src="/frontend/assets/js/social_js.js"></script><script src="/frontend/assets/js/home_rail_js.js"></script>

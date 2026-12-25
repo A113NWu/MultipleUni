@@ -1,0 +1,3 @@
+<a class="card" href="/activity/<%= (a['id']) %>"><div class="icon"><%= ("🚉" if kind == "photo" else "◆") %></div>
+    <h3><%= (escape(a.get('title', '活动'))) %></h3><p><%= (desc) %></p>
+    <div class="foot"><span class="dot"></span><%= (L.tx("活动", "home.event")) %> · <%= (escape(activities_state_text(a))) %></div></a>

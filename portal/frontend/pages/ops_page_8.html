@@ -1,0 +1,23 @@
+<section class="chapter"><div class="sec-head">
+      <div><span class="sec-kicker">APPROVALS</span><h2>敏感操作审批</h2></div><span class="sec-line"></span></div>
+      <div class="panel ops-list"><%= (approval_rows) %></div>
+      <div class="panel" style="margin-top:14px"><h2>管理员控制台</h2>
+        <p class="small muted">只读命令直接执行；重启、写操作等敏感命令会进入上方审批队列。</p>
+        <div class="composer-tools" style="margin:10px 0">
+          <button class="chip-pick" type="button" data-ops-action="health">健康检查</button>
+          <button class="chip-pick" type="button" data-ops-action="disk">磁盘</button>
+          <button class="chip-pick" type="button" data-ops-action="memory">内存</button>
+          <button class="chip-pick" type="button" data-ops-action="wake">唤醒服务</button>
+          <button class="chip-pick" type="button" data-ops-action="cleanup_logs">清理日志</button>
+          <button class="chip-pick" type="button" data-ops-action="sync_federation">同步联邦</button>
+          <button class="chip-pick" type="button" data-ops-action="restart_portal">重启门户</button>
+          <button class="chip-pick" type="button" data-ops-action="restart_humanaize">重启 Humanaize</button>
+          <button class="chip-pick" type="button" data-ops-action="restart_llama">重启 llama</button>
+        </div>
+        <form id="opsExecForm">
+          <div class="row"><label class="field" style="flex:1">执行命令
+            <input id="opsCmd" placeholder="例如：df -h /home/allenwu/homeserver"></label></div>
+          <button class="btn ghost" type="submit" style="margin-top:8px">执行 / 提交审批</button>
+        </form>
+        <pre class="ops-output" id="opsOutput" hidden></pre>
+      </div></section>

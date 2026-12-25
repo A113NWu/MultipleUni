@@ -1,0 +1,10 @@
+<div class="entry">
+  <div class="ph"><%= (rank) %><a href="<%= (escape(e['url'])) %>" target="_blank"><img src="<%= (escape(e['url'])) %>" alt=""></a></div>
+  <div class="info">
+    <div class="ti"><%= (escape(e['title'])) %></div>
+    <div class="au"><span class="author">by <%= (author) %><%= (' · AI' if e.get('is_ai') else '') %></span></div>
+    <div class="bar"><button class="vote-btn<%= (voted) %>" type="button" data-id="<%= (e['id']) %>"<%= (dis) %>><%= (btn_text) %></button>
+      <span class="vcount"><%= (e['count']) %> 票</span></div>
+    <%= (del_btn) %>
+  </div>
+</div>

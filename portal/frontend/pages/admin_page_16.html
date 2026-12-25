@@ -1,0 +1,8 @@
+<div class="admin-row"><div class="grow">
+        <b><%= (escape(p.get('title') or '无标题')) %></b>
+        <div class="sub"><%= (escape(p.get('username') or '成员')) %> · <%= (_rel_time(p.get('created'))) %></div></div>
+        <a class="pill" href="/blog/<%= (p.get('id')) %>" target="_blank">查看</a>
+        <form method="post" action="/admin/blog-delete" data-confirm="删除这篇文章？" data-danger>
+          <input type="hidden" name="csrf" value="<%= (csrf) %>">
+          <input type="hidden" name="id" value="<%= (p.get('id')) %>">
+          <button class="danger-link">删除</button></form></div>

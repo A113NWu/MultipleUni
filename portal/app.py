@@ -940,7 +940,7 @@ class Handler(BaseHTTPRequestHandler):
             if os.path.isfile(_css_fp):
                 with open(_css_fp, "rb") as f:
                     return self._send_bytes(200, f.read(), "text/css; charset=utf-8")
-            return self._send(200, ui.CSS, "text/css; charset=utf-8")
+            return self._send(404, "/* css not found */", "text/css; charset=utf-8")
         if path.startswith("/icons/"):
             icon_name = unquote(path[len("/icons/"):])
             if ("/" in icon_name or "\\" in icon_name or icon_name.startswith(".")
@@ -1579,14 +1579,7 @@ class Handler(BaseHTTPRequestHandler):
             if os.path.isfile(fp):
                 with open(fp, "rb") as f:
                     return self._send_bytes(200, f.read(), "text/html; charset=utf-8")
-            q = parse_qs(parsed.query)
-            return self._send(200, ui.settings_page(
-                cfg, user,
-                notice=q.get("ok", [""])[0],
-                error=q.get("err", [""])[0],
-                sponsor=U.sponsor_state(user),
-                used=U.usage_bytes(user.get("id")),
-                quota=U.quota_for(user)))
+            return self._send(500, "设置页静态文件缺失", "text/plain; charset=utf-8")
 
         if path.startswith("/avatar/"):
             fp = U.avatar_path(unquote(path[len("/avatar/"):]))

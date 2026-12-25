@@ -1,0 +1,8 @@
+<main class="social-wrap">
+  <section class="social-hero">
+    <div><div class="sec-kicker">SOCIAL FEED</div><h1>社交动态</h1>
+    <p>Markdown 帖子 · 图片文件 · 点赞评论；你关注的人会排在前面。</p></div>
+    <%= (f'<span class="pill ok">{L.tx(f"已关注 {following_count} 人", "social.following_n", n=following_count)}</span>' if following_count else '') %>
+  </section>
+  <%= (_social_feed_html(user, feed, cfg)) %>
+</main><script src="/frontend/assets/js/social_js.js"></script>

@@ -1,0 +1,6 @@
+<div class="panel blog-comment-form">
+  <textarea id="blogCommentInput" placeholder="<%= (L.tx("写下你的评论…支持 Markdown", "blog.comment_ph")) %>" style="min-height:96px"></textarea>
+  <div style="display:flex;justify-content:flex-end;margin-top:10px">
+    <button class="btn" type="button" id="blogCommentSend" data-id="<%= (post.get('id')) %>"><%= (L.tx("发表评论", "blog.comment_send")) %></button>
+  </div>
+</div>

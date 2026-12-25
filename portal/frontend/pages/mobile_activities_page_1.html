@@ -1,0 +1,4 @@
+<a class="activity-card" href="/m/activity/<%= (a['id']) %>">
+  <span class="k">ACTIVITY</span><h3><%= (escape(a.get('title', '活动'))) %></h3>
+  <p><%= (escape(a.get('subtitle') or '')) %></p>
+  <div class="meta"><span class="pill <%= (pill_cls) %>"><%= (state) %></span></div></a>

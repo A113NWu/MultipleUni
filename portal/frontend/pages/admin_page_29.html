@@ -1,0 +1,25 @@
+<form class="panel" method="post" action="/admin/activity-save">
+      <h2><%= ('编辑活动' if is_edit else '新建活动') %></h2>
+      <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+      <input type="hidden" name="tab" value="activities">
+      <input type="hidden" name="aid" value="<%= (edit_item.get('id', 0)) %>">
+      <div class="row">
+        <label class="field">活动名称<input name="title" maxlength="40" required value="<%= (escape(edit_item.get('title',''))) %>"></label>
+        <label class="field">类型<select name="kind"><%= (kind_opts) %></select></label>
+      </div>
+      <label class="field">一句话介绍<input name="subtitle" maxlength="200" value="<%= (escape(edit_item.get('subtitle',''))) %>"></label>
+      <div class="row">
+        <label class="field">开始时间（留空=立即）<input type="datetime-local" name="start" value="<%= (escape(edit_item.get('start',''))) %>"></label>
+        <label class="field">截止时间<input type="datetime-local" name="deadline" value="<%= (escape(edit_item.get('deadline',''))) %>"></label>
+      </div>
+      <label class="switch"><input type="checkbox" name="enabled" <%= ("checked" if edit_item.get("enabled", True) else "") %>> 上线此活动</label>
+      <label class="switch"><input type="checkbox" name="show_home" <%= ("checked" if edit_item.get("show_home", True) else "") %>> 在首页显示入口</label>
+      <label class="switch"><input type="checkbox" name="ended" <%= ("checked" if edit_item.get("ended") else "") %>> 标记为已结束</label>
+      <label class="field">活动介绍（Markdown，图文活动展示）<textarea name="desc" style="min-height:150px"><%= (escape(edit_item.get('desc',''))) %></textarea></label>
+      <label class="field">活动规则（Markdown）<textarea name="rules" style="min-height:150px"><%= (escape(edit_item.get('rules',''))) %></textarea></label>
+      <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn" type="submit">保存活动</button>
+        <%= ('<a class="btn ghost" href="/admin?tab=activities">新建活动</a>' if is_edit else '') %>
+        <%= ('<a class="btn ghost" href="/activity/' + str(edit_item.get('id')) + '" target="_blank">查看前台</a>' if is_edit else '') %>
+      </div>
+    </form>

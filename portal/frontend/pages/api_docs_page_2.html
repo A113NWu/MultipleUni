@@ -1,0 +1,23 @@
+<main class="wrap">
+  <section class="hero" style="padding-bottom:14px"><div class="sec-kicker">API · FRONTEND / BACKEND</div>
+    <h1>MultipleUni API</h1>
+    <p>前后端分离接口文档：所有页面数据均通过 JSON API 提供，外部前端、AI 工具或移动端可直接调用。</p></section>
+  <div class="settings-sec">
+    <h3>认证方式</h3>
+    <div class="kv"><span>网页会话</span><span><%= (escape(data["auth"]["cookie"])) %></span></div>
+    <div class="kv"><span>API Token</span><span><%= (escape(data["auth"]["token"])) %></span></div>
+    <div class="kv"><span>跨域 CORS</span><span><%= (escape(", ".join(str(x) for x in data["cors"]))) %></span></div>
+    <div class="kv"><span>MCP 端点</span><code><%= (escape(data["mcp_url"])) %></code></div>
+    <p class="small muted" style="margin-top:10px">Token 可在 <a href="/settings">设置 → AI 与 MCP</a> 中创建；支持 <code>Authorization: Bearer</code> 请求头，也支持 JSON 文档 <a href="/api/docs.json">/api/docs.json</a>。</p>
+  </div>
+  <div class="settings-sec" style="margin-top:16px">
+    <h3>接口列表</h3>
+    <div class="kv" style="align-items:flex-start"><span><b>GET</b> <code>/api/docs.json</code></span><span class="small muted">机器可读接口清单</span></div>
+    <%= (rows) %>
+  </div>
+  <div class="settings-sec" style="margin-top:16px">
+    <h3>前端扩展说明</h3>
+    <p class="small muted">后端只负责 JSON API 与静态资源服务，任何独立前端（Web / 桌面 / 移动端）都可以通过上述接口登录并读写数据；<code>/Assets/</code> 目录用于加载动画与提示图片，<code>/download</code> 为客户端下载中心。</p>
+    <div class="mcp-code">curl -H "Authorization: Bearer &lt;token&gt;" <%= (escape(data["docs_url"].replace("/api/docs", "/api/sidebar"))) %></div>
+  </div>
+</main>

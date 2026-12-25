@@ -1,0 +1,8 @@
+<div class="admin-row" style="flex-wrap:wrap">
+        <div class="grow"><b><%= (escape(a.get('title',''))) %></b>
+        <div class="sub"><%= (escape(a.get('kind','photo'))) %> · <%= (escape(state)) %> · <%= (L.tx("主页入口：", "admin.home_entry")) %><%= (_home_v) %> · <%= (L.tx("上线：", "admin.live")) %><%= (_live_v) %></div></div>
+        <a class="pill" href="/admin?tab=activities&aid=<%= (a.get('id')) %>">编辑</a>
+        <form method="post" action="/admin/activity-delete" data-confirm="删除该活动及其投稿？" data-danger>
+          <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+          <input type="hidden" name="aid" value="<%= (a.get('id')) %>">
+          <button class="danger-link">删除</button></form></div>

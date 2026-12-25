@@ -1,0 +1,2 @@
+<a class="rail-blog-title" href="/blog/<%= (int(blog.get('id') or 0)) %>"><%= (escape(str(blog.get('title') or ''))) %></a>
+    <div class="rail-item-meta"><%= (escape(str(blog.get('username') or ''))) %> · <%= (L.tx(f"{views} 阅读", "blog.views", n=views)) %> · <%= (int(blog.get('like_count') or 0)) %> 赞</div>

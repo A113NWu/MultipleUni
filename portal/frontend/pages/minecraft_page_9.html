@@ -1,0 +1,41 @@
+<main class="wrap">
+  <div class="panel" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+    <%= (favicon_html) %>
+    <div style="flex:1;min-width:220px">
+      <div class="sec-kicker">MINECRAFT · FORGE 1.20.1</div>
+      <h1 style="margin:6px 0 4px"><%= (escape(st.get("motd") or L.tx("Minecraft 服务器", "mc.motd_fallback"))) %></h1>
+      <div class="small muted"><%= (L.tx("服务器状态", "mc.status")) %> <span id="mcDot" class="dot<%= ("" if online else " off") %>"></span>
+        <b id="mcState"><%= (L.tx("在线", "mc.online") if online else L.tx("离线", "mc.offline")) %></b>
+        <span id="mcPlayers">(<%= (st.get('players_online', 0)) %> / <%= (st.get('players_max', 0)) %>)</span>
+        · <%= (L.tx("版本", "mc.status")) %> <%= (escape(st.get('version') or L.tx('未知', 'mc.unknown'))) %> · <%= (L.tx("模组", "mc.mods")) %> <%= (st.get('mods', 0)) %></div>
+    </div>
+    <a class="btn" href="https://codeload.github.com/A113NWu/MultipleUni/zip/refs/heads/minecraft-modpack" target="_blank" rel="noopener"><%= (L.tx("下载客户端整合包", "mc.download")) %></a>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0"><%= (L.tx("加入地址", "mc.join")) %></h2>
+    <p class="small muted" style="margin-top:0"><%= (L.tx("Minecraft 客户端只认「主机:端口」，不能直接用网页地址进服。下面的地址复制后填到游戏里的「多人游戏 → 添加服务器」即可。", "mc.join_note")) %></p>
+    <%= (addr_box(L.tx("局域网直连（同一 WiFi 下可用）", "mc.lan"), lan_addr)) %>
+    <%= (ext_html) %>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0"><%= (L.tx("怎么加入", "mc.steps")) %></h2>
+    <ol class="small" style="line-height:1.9;margin:0;padding-left:18px">
+      <li><%= (L.tx("安装 Forge 1.20.1 并导入与本服相同的模组（见下方列表，缺模组会被拒绝进入）", "mc.step1")) %></li>
+      <li><%= (L.tx("启动游戏 → 多人游戏 → 添加服务器", "mc.step2")) %></li>
+      <li><%= (L.tx("服务器地址填上面复制到的「主机:端口」，然后双击进入", "mc.step3")) %></li>
+    </ol>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0"><%= (L.tx("在线玩家", "mc.players")) %></h2>
+    <%= (players_html) %>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0"><%= (L.tx("模组列表", "mc.mods")) %>（<%= (st.get('mods', 0)) %>）</h2>
+    <p class="small muted" style="margin-top:0"><%= (L.tx("这是 Forge 1.20.1 整合服，客户端需要安装同样的模组才能进入。", "mc.mods_note")) %></p>
+    <div class="tags"><%= (mods_html) %></div>
+  </div>
+</main><script src="/frontend/assets/js/mc_js.js"></script>

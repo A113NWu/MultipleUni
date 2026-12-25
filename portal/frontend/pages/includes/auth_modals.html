@@ -1,0 +1,39 @@
+<div class="modal-bg" id="loginModal"><div class="modal">
+  <button class="close" type="button" data-close>&times;</button>
+  <h2>登录</h2><p class="sub">使用邮箱、手机号或用户名称登录</p>
+  <label class="field">账号<input id="li-id" autocomplete="username" placeholder="邮箱 / 手机号 / 用户名称"></label>
+  <label class="field">密码<input id="li-pw" type="password" autocomplete="current-password"></label>
+  <div style="margin-top:20px"><button class="btn" type="button" id="li-go" style="width:100%">登录</button></div>
+  <%= _oauth_buttons(cfg) %>
+</div></div>
+<div class="modal-bg" id="regModal"><div class="modal wide">
+  <button class="close" type="button" data-close>&times;</button>
+  <h2>注册</h2><p class="sub">用邮箱或手机号注册；验证通过后即可登录</p>
+  <div class="seg" id="regTabs">
+    <button type="button" class="on" data-reg="email">邮箱注册</button>
+    <button type="button" data-reg="phone">手机号注册</button>
+  </div>
+  <div id="regEmail">
+    <label class="field">用户名称<input id="rg-name" maxlength="16" placeholder="显示名称"></label>
+    <label class="field">邮箱<input id="rg-mail" type="email" placeholder="you@example.com"></label>
+    <label class="field">密码<input id="rg-pw" type="password" placeholder="至少 6 位"></label>
+    <label class="field" style="margin-top:16px">用户协议</label>
+    <div class="rules-box" id="termsBox">加载中…</div>
+    <label class="checkline"><input type="checkbox" id="rg-agree"> 我已阅读并同意用户协议与隐私政策</label>
+    <div style="margin-top:18px"><button class="btn" type="button" id="rg-go" style="width:100%">提交注册</button></div>
+    <p class="small muted" style="margin:12px 0 0" id="rg-hint">未配置邮件服务时，注册申请会转交管理员审核。</p>
+  </div>
+  <div id="regPhone" hidden>
+    <label class="field">用户名称<input id="rp-name" maxlength="16" placeholder="显示名称"></label>
+    <label class="field">手机号<input id="rp-phone" inputmode="tel" placeholder="13800138000"></label>
+    <label class="field">密码<input id="rp-pw" type="password" placeholder="至少 6 位"></label>
+    <label class="checkline" style="margin-top:14px"><input type="checkbox" id="rp-agree"> 我已阅读并同意用户协议与隐私政策</label>
+    <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn ghost" type="button" id="rp-send">获取验证码</button>
+      <button class="btn" type="button" id="rp-go" disabled>完成注册</button>
+    </div>
+    <p class="small muted" id="rp-hint" style="margin:12px 0 0">点击「获取验证码」，然后按提示向服务器号码发送短信。</p>
+  </div>
+  <%= _oauth_buttons(cfg) %>
+</div></div>
+<script src="/frontend/assets/js/auth_js.js"></script>

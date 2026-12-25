@@ -1,0 +1,11 @@
+<div class="admin-row" style="flex-wrap:wrap">
+        <div class="grow"><b><%= (who) %></b>
+        <div class="sub"><%= (mail) %> · <%= (via) %> · <%= (when) %></div></div>
+        <form method="post" action="/admin/pending-approve">
+          <input type="hidden" name="csrf" value="<%= (csrf) %>">
+          <input type="hidden" name="token" value="<%= (escape(p.get('token',''))) %>">
+          <button class="pill">通过</button></form>
+        <form method="post" action="/admin/pending-reject" data-confirm="拒绝该注册申请？" data-danger>
+          <input type="hidden" name="csrf" value="<%= (csrf) %>">
+          <input type="hidden" name="token" value="<%= (escape(p.get('token',''))) %>">
+          <button class="danger-link">拒绝</button></form></div>

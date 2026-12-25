@@ -1,0 +1,5 @@
+<a class="dm-row" href="/dm/<%= (t.get('peer')) %>">
+      <div class="dm-ava"><%= (_avatar(peer or {"username": name}, 40)) %></div>
+      <div class="grow"><div class="dm-name"><%= (name) %><%= (f'<span class="dm-badge">{unread}</span>' if unread else '') %></div>
+      <div class="sub"><%= (last) %></div></div>
+      <div class="dm-time"><%= (_rel_time(t.get('last_time'))) %></div></a>

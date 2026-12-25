@@ -1,0 +1,4 @@
+<div class="admin-row"><img src="<%= (escape(e['url'])) %>" alt="">
+        <div class="grow"><b><%= (escape(e['title'])) %></b>
+        <div class="sub"><%= (escape(e['username'])) %> · <%= (e['count']) %> 票</div></div>
+        <form method="post" action="/admin/contest-delete"><input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>"><input type="hidden" name="id" value="<%= (e['id']) %>"><button class="danger-link">删除</button></form></div>

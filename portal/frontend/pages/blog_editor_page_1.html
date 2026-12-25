@@ -1,0 +1,26 @@
+<main class="wrap">
+  <section class="hero" style="padding-bottom:14px"><div class="sec-kicker"><%= (kicker) %></div>
+  <h1><%= (heading) %></h1><p>支持 Markdown、封面、图片与文件附件；右侧实时预览。</p></section>
+  <div class="blog-editor">
+    <div class="panel">
+      <label class="field">标题<input id="blogTitle" maxlength="80" placeholder="给文章起个标题" value="<%= (escape(post.get('title', ''))) %>"></label>
+      <div class="blog-cover-pick" id="blogCoverBox"></div>
+      <input type="file" id="blogCoverFile" accept="image/*" hidden>
+      <label class="field">正文（Markdown）<textarea id="blogMd" style="min-height:420px" placeholder="开始写正文…支持 # 标题、**加粗**、~~删除线~~、[链接](https://…)、![图片](https://…)"><%= (escape(post.get('md', ''))) %></textarea></label>
+      <div class="attach-list" id="blogAttachList"></div>
+      <%= (_scope_picker_html(user, cfg, "blog", post.get("visibility"))) %>
+      <%= (_blocked_picker_html(user, cfg, "blog", post.get("blocked"))) %>
+      <div class="composer-tools">
+        <button class="chip-pick" type="button" onclick="document.getElementById('blogCoverFile').click()">🖼 封面</button>
+        <button class="chip-pick" type="button" onclick="document.getElementById('blogAttachFile').click()">📎 附件</button>
+        <input type="file" id="blogAttachFile" multiple hidden>
+        <button class="btn" type="button" id="blogGo" data-label="<%= (btn_label) %>"><%= (btn_label) %></button>
+      </div>
+    </div>
+    <aside class="panel blog-preview-panel">
+      <div class="sec-kicker">PREVIEW</div>
+      <h2 id="blogPreviewTitle" style="margin:8px 0 4px"><%= (escape(post.get('title', '')) or '标题预览') %></h2>
+      <div class="article" id="blogPreview"><p class="muted small">输入正文后这里会实时显示渲染效果。</p></div>
+    </aside>
+  </div>
+</main><script>window.BLOG_INIT=<%= (init_json) %>;</script><script src="/frontend/assets/js/blog_js.js"></script>

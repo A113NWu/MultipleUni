@@ -1,0 +1,37 @@
+<main class="wrap">
+  <%= (banner_html) %>
+  <section class="panel" style="margin-top:20px">
+    <div class="profile-head">
+      <%= (_avatar(rec, 96)) %>
+      <div>
+        <div class="profile-name"><%= (name) %><span class="pill"><%= (role) %></span></div>
+        <div class="profile-sig"><%= (sig) %></div>
+        <div class="profile-meta">
+          <div class="kv"><span>加入时间</span><b><%= (joined or '—') %></b></div>
+          <div class="kv"><span>动态</span><b><%= (social_counts.get('posts', 0)) %></b></div>
+          <div class="kv"><span>博客</span><b><%= (len(blog_posts)) %></b></div>
+          <div class="kv"><span>关注</span><b><%= (following_n) %></b></div>
+          <div class="kv"><span>粉丝</span><b><%= (followers) %></b></div>
+          <div class="kv"><span>获赞</span><b><%= (social_counts.get('likes', 0)) %></b></div>
+          <div class="kv"><span>上传作品</span><b><%= (len(works)) %></b></div>
+          <div class="kv"><span>获得票数</span><b><%= (total_votes) %></b></div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><%= (follow_btn) %><%= (self_link) %></div>
+    </div>
+  </section>
+  <section class="chapter">
+    <div class="sec-head"><div><span class="sec-kicker">WORKS</span><h2>TA 的作品</h2></div><span class="sec-line"></span></div>
+    <div class="works-grid"><%= (''.join(cards)) %></div>
+  </section>
+  <section class="chapter">
+    <div class="sec-head"><div><span class="sec-kicker">BLOG</span><h2>TA 的博客</h2></div><span class="sec-line"></span></div>
+    <%= (blog_html) %>
+  </section>
+  <section class="chapter">
+    <div class="sec-head"><div><span class="sec-kicker">SOCIAL</span><h2>TA 的动态</h2></div><span class="sec-line"></span></div>
+    <div class="profile-social"><%= (social_html) %></div>
+  </section>
+  <footer class="site"><span>个人主页</span><span><a href="/blog">博客</a> · <a href="/social">社交动态</a> · <a href="/activities">活动中心</a> · <a href="/chat-room">聊天室</a></span></footer>
+</main><script src="/frontend/assets/js/social_js.js"></script>

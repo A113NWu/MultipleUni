@@ -1,0 +1,1 @@
+<button class="follow-btn<%= (on) %>" type="button" data-follow="<%= (uid) %>" data-on="<%= (1 if post.get("followed") else 0) %>"><%= ("已关注" if post.get("followed") else "关注") %></button>

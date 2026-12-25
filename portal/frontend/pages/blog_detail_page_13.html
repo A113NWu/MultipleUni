@@ -1,0 +1,30 @@
+<main class="wrap">
+  <article class="blog-detail">
+    <%= (cover_html) %>
+    <div class="blog-detail-head">
+      <div class="sec-kicker">BLOG · <%= (_rel_time(post.get('created'))) %></div>
+      <h1><%= (escape(post.get('title', ''))) %></h1>
+      <div class="blog-detail-meta"><span class="author"><%= (author_link) %></span>
+        <span class="small muted"><%= (L.tx(f"{post.get('views', 0)} 次阅读", "blog.views", n=post.get('views', 0))) %></span><%= (edit_btn) %><%= (del_btn) %><%= (share_btns) %></div>
+    </div>
+    <div class="blog-actions">
+      <button class="act-btn<%= (' on' if liked else '') %>" type="button" id="blogLike" data-id="<%= (post.get('id')) %>">
+        <span class="heart"><%= ('♥' if liked else '♡') %></span><span id="blogLikeCount"><%= (like_count) %></span> <%= (L.tx("赞", "blog.like")) %></button>
+      <button class="act-btn<%= (' on' if favorited else '') %>" type="button" id="blogFav" data-id="<%= (post.get('id')) %>">
+        <span class="star"><%= ('★' if favorited else '☆') %></span><span id="blogFavCount"><%= (fav_count) %></span> <%= (L.tx("收藏", "blog.fav")) %></button>
+      <a class="act-btn" href="#comments">💬 <span id="blogCommentCount"><%= (len(comments)) %></span> <%= (L.tx("评论", "blog.comment")) %></a>
+    </div>
+    <div class="chapter-body article blog-body"><%= (C.render_markdown(post.get('md', ''))) %></div>
+    <%= (media_html) %>
+    <div style="margin-top:24px;display:flex;gap:10px;flex-wrap:wrap">
+      <a class="btn ghost" href="/blog"><%= (L.tx("返回博客", "blog.back")) %></a>
+      <%= (f'<a class="btn ghost" href="/user/{post.get("uid")}">{L.tx("查看作者主页", "blog.author_home")}</a>' if post.get('uid') is not None else '') %>
+    </div>
+  </article>
+
+  <section id="comments" class="blog-comments">
+    <h2 style="margin:24px 0 12px"><%= (L.tx("评论", "blog.comments")) %></h2>
+    <%= (comment_rows) %>
+    <%= (comment_form) %>
+  </section>
+</main><script src="/frontend/assets/js/blog_js.js"></script><script src="/frontend/assets/js/social_js.js"></script><script src="/frontend/assets/js/blog_detail_js.js"></script>

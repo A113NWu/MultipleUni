@@ -1,0 +1,22 @@
+<main class="wrap">
+  <section class="hero" style="padding-bottom:14px"><div class="sec-kicker">AI OPERATIONS</div>
+  <h1>Aize 运维</h1><p>Aize 会在后台巡检服务器、回应大家的需求；涉及重启等敏感操作时，会先交给管理员审批。</p></section>
+  <div class="panel">
+    <div class="ops-checks"><%= (check_html) %></div>
+    <div class="ops-meta"><span><%= (disk_html) %></span><span><%= (mem_html) %></span>
+      <span><%= (L.tx(f"待审批 {health.get('pending_approvals', 0)} · 待处理需求 {health.get('open_requests', 0)}", "ops.pending", a=health.get('pending_approvals', 0), b=health.get('open_requests', 0))) %></span></div>
+  </div>
+  <section class="chapter"><div class="sec-head"><div><span class="sec-kicker">REQUEST</span>
+    <h2>向 Aize 提需求</h2></div><span class="sec-line"></span></div>
+    <form class="panel" id="opsRequestForm">
+      <label class="field">说说你需要什么帮助<textarea id="opsRequestText" style="min-height:100px" placeholder="例如：服务器好像打不开了 / 帮我看看磁盘 / 清理一下日志 / 重启门户"></textarea></label>
+      <div style="margin-top:12px"><button class="btn" type="submit">提交需求</button></div>
+      <p class="small muted">Aize 会先做安全检查；重启等敏感操作会进入上方审批队列。</p>
+    </form>
+  </section>
+  <%= (admin_block) %>
+  <section class="chapter"><div class="sec-head"><div><span class="sec-kicker">REQUESTS</span><h2>最近需求</h2></div><span class="sec-line"></span></div>
+    <div class="panel ops-list"><%= (request_rows) %></div></section>
+  <section class="chapter"><div class="sec-head"><div><span class="sec-kicker">LOG</span><h2>运维日志</h2></div><span class="sec-line"></span></div>
+    <div class="panel ops-list"><%= (log_rows) %></div></section>
+</main><script src="/frontend/assets/js/ops_js.js"></script>

@@ -1,0 +1,10 @@
+<div class="login-wrap"><form class="login-card" method="post" action="/login">
+  <h1><%= (L.tx("登录", "login.title")) %></h1><div class="sub"><%= (L.tx("聊天室、云盘、博客与活动需要登录后使用", "login.sub")) %></div>
+  <%= (err) %>
+  <input type="hidden" name="next" value="<%= (escape(next_url)) %>">
+  <label class="field"><%= (L.tx("账号", "login.account")) %><input name="identifier" autocomplete="username" placeholder="<%= (L.tx("邮箱 / 手机号 / 用户名称", "login.account_ph")) %>" required></label>
+  <label class="field"><%= (L.tx("密码", "login.password")) %><input name="password" type="password" autocomplete="current-password" required></label>
+  <div style="margin-top:22px"><button class="btn" type="submit" style="width:100%"><%= (L.tx("登录", "login.btn")) %></button></div>
+  <%= (_oauth_buttons(cfg)) %>
+  <p class="small muted" style="margin:16px 0 0"><a href="/"><%= (L.tx("返回首页", "login.back")) %></a> · <%= (L.tx("还没有账号？回首页点「注册」。", "login.no_account")) %></p>
+</form></div>

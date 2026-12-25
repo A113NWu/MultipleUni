@@ -1,0 +1,7 @@
+<div class="inbox-row<%= (' unread' if unread else '') %>">
+      <div class="inbox-ico <%= (escape(kind)) %>"><%= (icons.get(kind, '•')) %></div>
+      <div class="grow"><a href="<%= (escape(link)) %>"><%= (assets_text_html(str(it.get('text') or ''))) %></a>
+      <div class="sub"><%= (escape(it.get('actor') or '')) %> · <%= (_rel_time(it.get('created'))) %></div></div>
+      <%= (f'<button class="pill" type="button" data-nread="{it.get("id")}">已读</button>' if unread else '') %>
+      <button class="danger-link" type="button" data-ndel="<%= (it.get('id')) %>">删除</button>
+    </div>

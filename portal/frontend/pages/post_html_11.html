@@ -1,0 +1,15 @@
+<article class="<%= (cls) %>">
+  <div class="post-head"><%= (av) %><div><div class="who"><%= (name) %></div>
+    <div class="time"><%= (_rel_time(post.get("created"))) %></div></div><%= (follow_btn) %></div>
+  <%= (f'<div class="{body_cls}">{C.render_markdown(post.get("md", ""))}</div>' if post.get("md") else '') %>
+  <%= (_media_html(post.get("media"))) %>
+  <div class="post-bar">
+    <button class="act-btn<%= (like_cls) %>" type="button" data-like="<%= (post['id']) %>">
+      <span class="heart"><%= ("♥" if post.get("liked") else "♡") %></span>
+      <span class="lc"><%= (post.get("like_count", 0)) %></span> 赞</button>
+    <span class="act-btn" style="cursor:default"><%= (L.tx(f"💬 {post.get('comment_count', 0)} 评论", "post.comments", n=post.get('comment_count', 0))) %></span>
+    <%= (del_btn) %>
+  </div>
+  <%= (f'<div class="comments">{comments}</div>' if comments else '') %>
+  <%= (comment_form) %>
+</article>

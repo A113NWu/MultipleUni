@@ -1,0 +1,11 @@
+<main class="wrap">
+  <section class="blog-hero"><div><div class="sec-kicker">DIRECT MESSAGE</div><h1>私信</h1>
+  <p>一对一会话，只有你和对方能看到。</p></div></section>
+  <form class="panel" method="get" action="/dm" style="margin-bottom:14px">
+    <div class="row" style="align-items:flex-end;gap:10px">
+      <label class="field" style="flex:1">发起私信<input name="to" placeholder="输入用户名称"></label>
+      <button class="btn ghost" type="submit">开始聊天</button>
+    </div>
+  </form>
+  <div class="dm-list"><%= (rows) %></div>
+</main>

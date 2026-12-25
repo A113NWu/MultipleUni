@@ -1,0 +1,8 @@
+<form class="sponsor-form" method="post" action="/admin/user-sponsor">
+        <input type="hidden" name="csrf" value="<%= (csrf) %>">
+        <input type="hidden" name="uid" value="<%= (u.get("id")) %>">
+        <select name="tier"><%= (opts) %></select>
+        <input name="days" type="number" min="0" value="30" title="天数，0=永久" style="width:62px">
+        <input name="title" maxlength="16" placeholder="头衔（可空）" style="width:110px">
+        <button class="pill">发放</button></form>
+        <div class="sub">赞助到期：<%= (until_txt) %></div>

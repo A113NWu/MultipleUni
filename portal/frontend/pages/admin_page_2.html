@@ -1,0 +1,5 @@
+<div class="panel" style="margin-top:14px">
+  <strong><%= (label) %></strong><span class="small muted"> · <%= (desc) %></span>
+  <%= (chk(f'{key}_enabled', '上线此功能', m.get('enabled', True))) %>
+  <%= (chk(f'{key}_public', '公开访问（关闭则需登录）', m.get('public', False))) %>
+</div>

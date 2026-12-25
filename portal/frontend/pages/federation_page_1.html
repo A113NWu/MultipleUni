@@ -1,0 +1,36 @@
+<main class="wrap">
+  <section class="hero">
+    <h1>联邦节点</h1>
+    <p>每台 MultipleUni 服务器各自保管网盘和聊天记录；联邦消息已经并入聊天室。</p>
+    <div id="fedNode" class="small muted">正在读取节点信息…</div>
+  </section>
+
+  <div class="panel" style="margin-top:18px">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn" type="button" id="btnInvite">生成邀请码</button>
+      <button class="btn ghost" type="button" id="btnJoin">用邀请码加入</button>
+      <button class="btn ghost" type="button" id="btnSync">同步消息</button>
+      <a class="btn ghost" href="/chat-room">进入聊天室</a>
+      <span class="small muted">邀请入网需要管理员账号</span>
+    </div>
+    <div id="inviteBox" style="display:none;margin-top:14px"></div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0">已连接节点</h2>
+    <p class="small muted" style="margin-top:0">发送消息时会按实测延迟选择最快节点作为主转发节点，失败会自动换下一台。</p>
+    <div id="peerList"></div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2 style="margin-top:0">共享存储</h2>
+    <p class="small muted" style="margin-top:0">开启共享后，联邦内的节点可以互相浏览并下载各自的共享目录，容量按节点汇总。</p>
+    <div id="storageStats" class="small muted">正在读取存储信息…</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+      <input type="file" id="fedUp" style="display:none">
+      <button class="btn sm" type="button" id="btnFedUp">上传到共享目录</button>
+      <span class="small muted" id="fedUpTip"></span>
+    </div>
+    <div id="nodeStorage"></div>
+  </div>
+</main><script>window.MU_ME=<%= me_json %>;</script><script src="/frontend/assets/js/federation_js.js"></script>

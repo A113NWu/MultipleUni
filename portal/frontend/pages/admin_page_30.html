@@ -1,0 +1,227 @@
+<main class="wrap">
+  <section class="hero" style="padding-bottom:16px"><h1>管理员</h1>
+  <p><%= (L.tx(f"已登录：{user.get('username','')} · 修改立即生效", "admin.signed_in", name=escape(user.get('username','')))) %></p></section>
+  <%= (notice_html) %>
+  <div class="tabs">
+    <button class="<%= ('on' if tab=='modules' else '') %>" data-tab="modules">功能与权限</button>
+    <button class="<%= ('on' if tab=='brand' else '') %>" data-tab="brand">品牌外观</button>
+    <button class="<%= ('on' if tab=='content' else '') %>" data-tab="content">首页内容</button>
+    <button class="<%= ('on' if tab=='activities' else '') %>" data-tab="activities">活动</button>
+    <button class="<%= ('on' if tab=='social' else '') %>" data-tab="social">动态管理</button>
+    <button class="<%= ('on' if tab=='register' else '') %>" data-tab="register">注册与邮件</button>
+    <button class="<%= ('on' if tab=='account' else '') %>" data-tab="account">账号安全</button>
+    <button class="<%= ('on' if tab=='users' else '') %>" data-tab="users">用户</button>
+    <button class="<%= ('on' if tab=='sponsor' else '') %>" data-tab="sponsor">赞助</button>
+    <button class="<%= ('on' if tab=='aize' else '') %>" data-tab="aize">Aize</button>
+  </div>
+
+  <section class="tabpane <%= ('on' if tab=='modules' else '') %>" id="pane-modules">
+    <form method="post" action="/admin/save">
+      <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+      <input type="hidden" name="tab" value="modules">
+      <div class="row">
+        <label class="field">站点标题<input name="site_title" value="<%= (escape(cfg.get('site_title',''))) %>"></label>
+        <label class="field">显示名称<input name="owner_name" value="<%= (escape(cfg.get('owner_name',''))) %>"></label>
+      </div>
+      <label class="field">一句话介绍<input name="tagline" value="<%= (escape(cfg.get('tagline',''))) %>"></label>
+      <%= (module_rows) %>
+      <div style="margin-top:20px"><button class="btn" type="submit">保存功能设置</button></div>
+    </form>
+    <div class="panel" style="margin-top:16px">
+      <h2>发送系统通知</h2>
+      <p class="small muted">通知会发送给所有用户。支持 <code>$[assetsload 文件名 left|right]</code>（图片放在 /Assets 目录）：放在文本顶部会吸附左上/右上角，放在文本末尾会吸附左下/右下角；也可以直接写 &lt;img ...&gt; HTML 标签。</p>
+      <form method="post" action="/admin/broadcast">
+        <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+        <label class="field">通知内容<textarea name="text" style="min-height:90px" placeholder="$[assetsload loading-1.gif left]
+新功能上线通知…"></textarea></label>
+        <label class="field">跳转链接（可选）<input name="link" placeholder="/download"></label>
+        <div style="margin-top:12px"><button class="btn" type="submit">发送给所有用户</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="tabpane <%= ('on' if tab=='brand' else '') %>" id="pane-brand">
+    <div class="panel">
+      <h2>自定义站标与背景</h2>
+      <p class="small muted">站标显示在顶部品牌区与浏览器标签图标；背景图铺满全站，会自动叠加半透明遮罩保证内容清晰。支持 PNG / JPG / WebP / GIF / BMP / AVIF，站标不超过 4MB，背景图不超过 20MB。</p>
+      <div class="brand-admin-grid">
+        <div class="brand-box">
+          <strong>站标</strong>
+          <div class="brand-logo-preview" id="brandLogoPreview"><%= (brand_logo_preview) %></div>
+          <input type="file" id="brandLogoFile" class="brand-file-input" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <label class="btn ghost sm" for="brandLogoFile" id="brandLogoPick"><%= ('更换站标' if logo_url else '上传站标') %></label>
+            <%= (brand_remove_logo) %>
+          </div>
+        </div>
+        <div class="brand-box">
+          <strong>背景图</strong>
+          <div class="brand-bg-preview" id="brandBgPreview"<%= (brand_bg_style) %>><%= ('' if bg_url else '尚未设置背景图') %></div>
+          <input type="file" id="brandBgFile" class="brand-file-input" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <label class="btn ghost sm" for="brandBgFile" id="brandBgPick"><%= ('更换背景图' if bg_url else '上传背景图') %></label>
+            <%= (brand_remove_bg) %>
+          </div>
+        </div>
+      </div>
+      <p class="small muted" style="margin-top:14px">上传后立即全站生效；建议站标使用正方形图片，背景图使用横向高清图片。</p>
+    </div>
+  </section>
+
+  <section class="tabpane <%= ('on' if tab=='content' else '') %>" id="pane-content">
+    <form method="post" action="/admin/content">
+      <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+      <input type="hidden" name="tab" value="content">
+      <label class="field">第一章 · 关于我（Markdown）<textarea name="intro" style="min-height:240px"><%= (escape(cfg.get('_intro',''))) %></textarea></label>
+      <label class="field">第二章 · 关于 Humanaize（Markdown）<textarea name="humanaize" style="min-height:240px"><%= (escape(cfg.get('_humanaize',''))) %></textarea></label>
+      <label class="field">用户协议（Markdown，注册弹窗展示）<textarea name="terms" style="min-height:220px"><%= (escape(cfg.get('_terms') or C.load_terms())) %></textarea></label>
+      <div style="margin-top:16px"><button class="btn" type="submit">保存首页内容</button></div>
+    </form>
+  </section>
+
+  <section class="tabpane <%= ('on' if tab=='activities' else '') %>" id="pane-activities">
+    <%= (activity_form) %>
+    <div class="panel" style="margin-top:16px"><h2>全部活动</h2>
+      <div class="admin-list"><%= (activity_rows) %></div></div>
+    <div class="panel" style="margin-top:16px"><h2>摄影比赛投稿</h2>
+      <div class="admin-list"><%= (entry_rows) %></div></div>
+  </section>
+
+  <section class="tabpane <%= ('on' if tab=='social' else '') %>" id="pane-social">
+    <div class="panel"><h2>动态管理</h2>
+      <p class="small muted">删除违规动态；普通用户只能删除自己的动态，管理员可删除全部。</p>
+      <div class="admin-list"><%= (social_rows) %></div></div>
+    <div class="panel" style="margin-top:14px"><h2>博客管理</h2>
+      <p class="small muted">管理员可以删除任意文章；用户只能删除自己的文章。</p>
+      <div class="admin-list"><%= (blog_rows) %></div></div>
+  </section>
+
+  <section class="tabpane <%= ('on' if tab=='register' else '') %>" id="pane-register">
+    <form class="panel" method="post" action="/admin/smtp">
+      <h2>邮箱验证与 SMTP</h2>
+      <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+      <input type="hidden" name="tab" value="register">
+      <div class="kv"><span>邮件服务</span><b><%= ('已配置，注册会发送验证邮件' if smtp_ready else '未配置，注册转为管理员审核') %></b></div>
+      <label class="switch"><input type="checkbox" name="email_verification" <%= ("checked" if cfg.get("email_verification", True) else "") %>> 开启邮箱验证注册</label>
+      <div class="row">
+        <label class="field">SMTP 主机<input name="smtp_host" value="<%= (escape(smtp.get('host',''))) %>" placeholder="smtp.example.com"></label>
+        <label class="field">端口<input name="smtp_port" type="number" value="<%= (escape(str(smtp.get('port',465)))) %>"></label>
+      </div>
+      <div class="row">
+        <label class="field">发件邮箱<input name="smtp_from" value="<%= (escape(smtp.get('from',''))) %>" placeholder="noreply@example.com"></label>
+        <label class="field">SMTP 用户名<input name="smtp_user" value="<%= (escape(smtp.get('user',''))) %>"></label>
+      </div>
+      <label class="field">SMTP 密码<input name="smtp_password" type="password" placeholder="已配置时留空保持不变"></label>
+      <label class="switch"><input type="checkbox" name="clear_smtp_password" value="1"> 清除已保存的 SMTP 密码</label>
+      <label class="switch"><input type="checkbox" name="smtp_ssl" <%= ("checked" if smtp.get("ssl", True) else "") %>> 使用 SSL（常见 465 端口）</label>
+      <label class="switch"><input type="checkbox" name="smtp_starttls" <%= ("checked" if smtp.get("starttls") else "") %>> 使用 STARTTLS（常见 587 端口）</label>
+      <p class="small muted">未配置 SMTP 时，所有注册都会进入下方待审核列表；管理员通过后即可登录。配置 SMTP 后会直接给注册邮箱发送 24 小时有效的验证链接。</p>
+      <div style="margin-top:16px"><button class="btn" type="submit">保存邮件设置</button></div>
+    </form>
+    <%= (sms_form) %>
+    <%= (oauth_form) %>
+    <div class="panel" style="margin-top:14px"><h2>待审核注册</h2>
+      <p class="small muted">邮箱验证未完成或未配置 SMTP 的申请会出现在这里。</p>
+      <div class="admin-list"><%= (pending_rows) %></div></div>
+  </section>
+
+  <section class="tabpane <%= ('on' if tab=='account' else '') %>" id="pane-account">
+    <form class="panel" method="post" action="/admin/password">
+      <h2>修改管理员密码</h2>
+      <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+      <input type="hidden" name="tab" value="account">
+      <label class="field">目前密码<input name="current" type="password" required></label>
+      <label class="field">新密码<input name="new" type="password" required minlength="6"></label>
+      <div style="margin-top:18px"><button class="btn" type="submit">更新密码</button></div>
+    </form>
+  </section>
+
+  <section class="tabpane <%= ('on' if tab=='users' else '') %>" id="pane-users">
+    <div class="panel"><h2>已注册用户</h2><div class="admin-list"><%= (user_rows or '<p class="small muted">暂无用户。</p>') %></div></div>
+  </section>
+
+  <section class="tabpane <%= ('on' if tab=='sponsor' else '') %>" id="pane-sponsor">
+    <form class="panel" method="post" action="/admin/sponsor-config">
+      <h2>爱发电自动发放</h2>
+      <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+      <input type="hidden" name="tab" value="sponsor">
+      <div class="kv"><span>当前状态</span><b><%= ('已配置，自动轮询中' if (cfg.get('afdian_user_id') and cfg.get('afdian_token')) else '未配置（仅手动发放生效）') %></b></div>
+      <label class="field">爱发电 user_id<input name="afdian_user_id" value="<%= (escape(cfg.get('afdian_user_id',''))) %>" placeholder="在爱发电后台开发者页面获取"></label>
+      <label class="field">API Token<input name="afdian_token" type="password" placeholder="已配置时留空保持不变"></label>
+      <label class="switch"><input type="checkbox" name="clear_token" value="1"> 清除已保存的 Token</label>
+      <p class="small muted">赞助者下单时在订单备注里填写本门户用户名，系统每 10 分钟查询一次已支付订单，按金额发放 30 天权益（≥￥10 为星夜赞助者）。</p>
+      <div style="margin-top:16px"><button class="btn" type="submit">保存爱发电配置</button></div>
+    </form>
+    <div class="panel" style="margin-top:14px">
+      <h2>手动发放</h2>
+      <p class="small muted">到「用户」页，在目标用户下方选择套餐与天数后点「发放」；天数填 0 表示永久。手动发放会立即生效，并覆盖自动发放的到期时间。</p>
+      <div class="kv"><span>￥5 / 月</span><b>聊天室头衔「咖啡赞助者」</b></div>
+      <div class="kv"><span>￥10 / 月</span><b>头衔「星夜赞助者」+ 云盘 2GB</b></div>
+    </div>
+  </section>
+
+  <section class="tabpane <%= ('on' if tab=='aize' else '') %>" id="pane-aize">
+    <form class="panel" method="post" action="/admin/aize-save">
+      <h2>Aize 自主社交</h2>
+      <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+      <input type="hidden" name="tab" value="aize">
+      <div class="kv"><span>账号身份</span><b>管理员 · 系统 AI 成员</b></div>
+      <label class="switch"><input type="checkbox" name="aize_social_enabled" <%= ("checked" if cfg.get("aize_social_enabled") else "") %>> 允许 Aize 自主冲浪、发动态、评论点赞</label>
+      <div class="row">
+        <label class="field">逛站间隔（分钟）<input type="number" min="5" name="aize_social_min" value="<%= (max(5, int((cfg.get('aize_social_interval') or 3600) // 60))) %>"></label>
+        <label class="field">主动聊天间隔（分钟）<input type="number" min="5" name="aize_chat_min" value="<%= (max(5, int((cfg.get('aize_chat_interval') or 1800) // 60))) %>"></label>
+      </div>
+      <label class="switch"><input type="checkbox" name="aize_chat_enabled" <%= ("checked" if cfg.get("aize_chat_enabled") else "") %>> 允许 Aize 主动去聊天室说话</label>
+      <div class="row">
+        <label class="switch"><input type="checkbox" name="aize_ops_enabled" <%= ("checked" if cfg.get("aize_ops_enabled", True) else "") %>> 允许 Aize 在后台运维、回应需求</label>
+        <label class="field">巡检间隔（分钟）<input type="number" min="2" name="aize_ops_min" value="<%= (max(2, int((cfg.get('aize_ops_interval') or 900) // 60))) %>"></label>
+      </div>
+      <label class="field">冲浪信息源（RSS/Atom，每行一个）<textarea name="aize_feeds" style="min-height:120px"><%= (escape(chr(10).join(cfg.get('aize_feeds') or []))) %></textarea></label>
+      <p class="small muted">间隔只决定 Aize 多久去网站看一眼，不等于到点必发。她会先匹配大家最近爱看什么、之前哪类动态反响更好，再判断这次是否值得分享；没有合适的就不发。她也会给别人的动态点赞、评论，并偶尔去聊天室插话。Aize 拥有管理员权限，可删除违规动态与消息。运维巡检发现异常会到聊天室汇报，敏感操作需管理员审批。</p>
+      <div style="margin-top:16px"><button class="btn" type="submit">保存 Aize 设置</button></div>
+    </form>
+    <div class="panel" style="margin-top:14px">
+      <h2>立即执行</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+        <form method="post" action="/admin/aize-run"><input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>"><input type="hidden" name="kind" value="post"><button class="btn ghost">冲浪并分享</button></form>
+        <form method="post" action="/admin/aize-run"><input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>"><input type="hidden" name="kind" value="comment"><button class="btn ghost">去评论一条</button></form>
+        <form method="post" action="/admin/aize-run"><input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>"><input type="hidden" name="kind" value="like"><button class="btn ghost">去点赞</button></form>
+        <form method="post" action="/admin/aize-run"><input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>"><input type="hidden" name="kind" value="chat"><button class="btn ghost">去聊天室说话</button></form>
+      </div>
+      <p class="small muted" style="margin-top:10px">手动执行在后台进行，可能需要几十秒；稍后刷新动态或聊天室查看。</p>
+    </div>
+  </section>
+</main>
+<script>
+document.querySelectorAll('.tabs button').forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll('.tabs button').forEach(function(x){x.classList.remove('on')});
+    document.querySelectorAll('.tabpane').forEach(function(x){x.classList.remove('on')});
+    b.classList.add('on');
+    var p=document.getElementById('pane-'+b.dataset.tab); if(p)p.classList.add('on');
+  };
+});
+(function(){
+  var csrf="<%= (csrf) %>";
+  function bindBrand(inputId,btnId,kind){
+    var input=document.getElementById(inputId), btn=document.getElementById(btnId);
+    if(!input) return;
+    input.onchange=function(){
+      var f=input.files[0]; if(!f) return;
+      var old=btn.textContent; btn.disabled=true; btn.textContent='上传中…';
+      fetch('/admin/brand-upload?kind='+kind+'&csrf='+encodeURIComponent(csrf),{
+        method:'POST',
+        headers:{'Content-Type':f.type||'application/octet-stream','X-Filename':encodeURIComponent(f.name),'X-CSRF':csrf},
+        body:f
+      }).then(function(r){
+        return r.json().catch(function(){return {};}).then(function(d){return {ok:r.ok,d:d};});
+      }).then(function(x){
+        if(x.ok){ PortalUI.toast(kind==='logo'?'站标已更新':'背景图已更新','ok'); setTimeout(function(){location.reload();},350); }
+        else { btn.disabled=false; btn.textContent=old; PortalUI.toast((x.d&&x.d.error)||'上传失败','err'); }
+      }).catch(function(){ btn.disabled=false; btn.textContent=old; PortalUI.toast('上传失败','err'); });
+    };
+  }
+  bindBrand('brandLogoFile','brandLogoPick','logo');
+  bindBrand('brandBgFile','brandBgPick','background');
+})();
+</script>

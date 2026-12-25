@@ -1,0 +1,18 @@
+<div class="panel" style="margin-top:14px">
+      <h2>手机号短信验证</h2>
+      <p class="small muted">用户向你配置的号码发送「验证码」短信。用短信转发 App（如 SMS Forwarder、Tasker、MacroDroid）把收到的短信转发到
+        <code><%= (L.tx("本站地址", "admin.site_url")) %>/sms-api/inbound</code>，请求头带 <code>X-Sms-Token</code>，JSON 体为
+        <code>{"from":"<%= (L.tx("发送者号码", "admin.sender_number")) %>","text":"<%= (L.tx("短信内容", "admin.sms_body")) %>"}</code>。</p>
+      <form method="post" action="/admin/sms">
+        <input type="hidden" name="csrf" value="<%= (csrf) %>">
+        <label class="switch"><input type="checkbox" name="sms_enabled" <%= ("checked" if sms.get("enabled", True) else "") %>> 开启手机号验证</label>
+        <div class="row">
+          <label class="field">接收短信的号码<input name="sms_number" value="<%= (escape(sms.get('receive_number',''))) %>" placeholder="例如 +8613800138000"></label>
+          <label class="field">验证码有效期（分钟）<input type="number" min="2" name="sms_ttl" value="<%= (max(2, int((sms.get('ttl') or 900) // 60))) %>"></label>
+        </div>
+        <label class="field">转发接口 Token<input name="sms_token" value="<%= (escape(sms.get('token',''))) %>" placeholder="留空自动生成"></label>
+        <div style="margin-top:14px"><button class="btn" type="submit">保存短信设置</button></div>
+      </form>
+      <h2 style="margin-top:22px">待确认短信</h2>
+      <div class="admin-list"><%= (sms_rows) %></div>
+    </div>

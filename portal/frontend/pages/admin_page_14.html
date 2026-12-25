@@ -1,0 +1,7 @@
+<div class="admin-row"><div class="grow">
+        <b><%= (escape(p.get('username') or '成员')) %></b>
+        <div class="sub"><%= (escape((p.get('md') or '').replace(chr(10), ' ')[:60]) or '（仅附件）') %> · <%= (p.get('likes',0)) %> 赞 · <%= (p.get('comments',0)) %> 评论</div></div>
+        <form method="post" action="/admin/social-delete" data-confirm="删除这条动态？" data-danger>
+          <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+          <input type="hidden" name="id" value="<%= (p.get('id')) %>">
+          <button class="danger-link">删除</button></form></div>

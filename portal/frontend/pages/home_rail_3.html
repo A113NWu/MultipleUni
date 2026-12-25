@@ -1,0 +1,3 @@
+<a class="rail-item<%= (unread) %>" href="<%= (escape(link)) %>">
+      <div class="rail-item-title"><%= (assets_text_html(str(item.get('text') or ''))) %></div>
+      <div class="rail-item-meta"><%= (escape(str(item.get('actor') or ''))) %> · <%= (_rel_time(item.get('created'))) %></div></a>

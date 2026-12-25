@@ -1,0 +1,21 @@
+<main class="wrap">
+  <section class="blog-hero">
+    <div><div class="sec-kicker">INBOX</div><h1>消息通知</h1>
+    <p>通知和私信都汇集在这里。</p></div>
+    <div><button class="btn ghost" type="button" id="inboxReadAll">全部标记已读</button></div>
+  </section>
+  <section class="chapter">
+    <div class="sec-head"><div><span class="sec-kicker">NOTIFICATIONS</span><h2>通知</h2></div><span class="sec-line"></span></div>
+    <div class="panel inbox-list"><%= (''.join(rows)) %></div>
+  </section>
+  <section class="chapter">
+    <div class="sec-head"><div><span class="sec-kicker">DIRECT MESSAGE</span><h2>私信</h2></div><span class="sec-line"></span></div>
+    <form class="panel" method="get" action="/dm" style="margin-bottom:14px">
+      <div class="row" style="align-items:flex-end;gap:10px">
+        <label class="field" style="flex:1">发起私信<input name="to" placeholder="输入用户名称"></label>
+        <button class="btn ghost" type="submit">开始聊天</button>
+      </div>
+    </form>
+    <div class="dm-list"><%= (dm_rows) %></div>
+  </section>
+</main><script src="/frontend/assets/js/inbox_js.js"></script>

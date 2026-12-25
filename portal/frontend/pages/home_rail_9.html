@@ -1,0 +1,6 @@
+<section class="rail-card">
+    <div class="rail-card-head"><h2><%= (L.tx("服务器信息", "home.server_info")) %></h2><a class="rail-more" href="/MC-Server"><%= (L.tx("查看", "home.view")) %></a></div>
+    <div class="rail-server-name"><span class="dot<%= ('' if server_online else ' off') %>"></span> <%= (escape(str(server.get('motd') or 'Minecraft'))) %></div>
+    <div class="rail-server-meta"><%= (server_state) %> · <%= (escape(str(server.get('version') or '1.20.1'))) %> · <%= (int(server.get('players_online') or 0)) %> / <%= (int(server.get('players_max') or 0)) %> · <%= (int(server.get('mods') or 0)) %> <%= (L.tx("模组", "mc.mods")) %></div>
+    <%= (f'<div class="rail-address">{escape(server_address)}</div>' if server_address else '') %>
+  </section>

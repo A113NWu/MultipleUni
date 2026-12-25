@@ -1,0 +1,7 @@
+<main class="wrap">
+  <section class="blog-hero">
+    <div><div class="sec-kicker">BLOG</div><h1><%= (L.tx("我的收藏", "blog.fav_title") if only_fav else L.tx("博客", "blog.title")) %></h1><p><%= (intro) %></p><%= (tabs) %></div>
+    <div><%= (editor_btn) %></div>
+  </section>
+  <div class="blog-grid"><%= (grid) %></div>
+</main><script src="/frontend/assets/js/blog_js.js"></script>

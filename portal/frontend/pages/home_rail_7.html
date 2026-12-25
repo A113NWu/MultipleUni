@@ -1,0 +1,5 @@
+<section class="rail-card">
+    <div class="rail-card-head"><h2><%= (L.tx("当前在线用户", "home.online_now")) %></h2><span class="rail-label">LIVE</span></div>
+    <div class="rail-big"><%= (int(data.get('online') or 0)) %></div>
+    <div class="rail-live"><span class="dot"></span><%= (L.tx("最近 5 分钟活跃", "home.active_hint")) %></div>
+  </section>

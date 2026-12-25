@@ -1,0 +1,5 @@
+<a class="blog-card" href="/blog/<%= (p.get('id')) %>">
+  <%= (cover_html) %>
+  <div class="blog-card-body"><h3><%= (escape(p.get('title', ''))) %></h3>
+  <p><%= (escape(p.get('excerpt', ''))) %></p>
+  <span class="small muted"><%= (_rel_time(p.get('created'))) %> · <%= (L.tx(f"{p.get('views', 0)} 次阅读", "profile.views", n=p.get('views', 0))) %></span></div></a>
