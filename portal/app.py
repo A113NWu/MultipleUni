@@ -61,6 +61,16 @@ ASSET_MIME = {".gif": "image/gif", ".webp": "image/webp", ".png": "image/png",
 API_V1_ALIASES = {
     "/api/v1/me": "/api/me",
     "/api/v1/sidebar": "/api/sidebar",
+    "/api/v1/settings": "/api/settings",
+    "/api/v1/settings/profile": "/api/settings/profile",
+    "/api/v1/settings/password": "/api/settings/password",
+    "/api/v1/settings/layout": "/api/settings/layout",
+    "/api/v1/settings/groups": "/api/settings/groups",
+    "/api/v1/settings/blocked": "/api/settings/blocked",
+    "/api/v1/settings/avatar": "/api/settings/avatar",
+    "/api/v1/settings/banner": "/api/settings/banner",
+    "/api/v1/settings/tokens/create": "/api/settings/tokens/create",
+    "/api/v1/settings/tokens/revoke": "/api/settings/tokens/revoke",
     "/api/v1/social/feed": "/social-api/feed",
     "/api/v1/social/post": "/social-api/post",
     "/api/v1/social/like": "/social-api/like",
@@ -925,6 +935,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             return self._send(200, "ok", "text/plain; charset=utf-8")
         if path == "/portal.css":
+            _css_fp = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   "frontend", "assets", "portal.css")
+            if os.path.isfile(_css_fp):
+                with open(_css_fp, "rb") as f:
+                    return self._send_bytes(200, f.read(), "text/css; charset=utf-8")
             return self._send(200, ui.CSS, "text/css; charset=utf-8")
         if path.startswith("/icons/"):
             icon_name = unquote(path[len("/icons/"):])
@@ -1032,6 +1047,71 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, ui.api_docs_page(cfg, user))
         if path == "/api/docs.json":
             return self._json(200, ui.api_docs_data(cfg, user))
+
+        # 独立前端静态资源（前后端分离：/frontend 下的 HTML/CSS/JS 由后端原样提供）
+        if path.startswith("/frontend/"):
+            rel = unquote(path[len("/frontend/"):])
+            base_dir = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend"))
+            fp = os.path.realpath(os.path.join(base_dir, rel))
+            if not fp.startswith(base_dir + os.sep) or not os.path.isfile(fp):
+                return self._json(404, {"error": "not found"})
+            with open(fp, "rb") as f:
+                data = f.read()
+            ctype = mimetypes.guess_type(fp)[0] or "application/octet-stream"
+            return self._send_bytes(200, data, ctype)
+
+        # 设置页数据 API（独立前端页面 /frontend/settings 使用）
+        if path in ("/api/settings", "/api/settings/"):
+            if not user:
+                return self._json(401, {"error": "auth"})
+            uid = user.get("id")
+            rec = U.get(uid) or user
+            if rec.get("is_admin"):
+                rec["username"] = cfg.get("admin_user", rec.get("username", ""))
+            layout = U.get_layout(uid, cfg.get("layout_defaults"))
+            default_layout = U.normalize_layout(cfg.get("layout_defaults") or U.DEFAULT_LAYOUT)
+            groups = U.get_groups(uid)
+            blocked = U.get_blocked(uid)
+            tokens = U.list_tokens(uid)
+            users = [{"id": u.get("id"), "username": u.get("username", "")}
+                     for u in U.all_users()
+                     if u.get("id") and not u.get("system") and u.get("id") != uid]
+            avatar = rec.get("avatar") or ""
+            banner = rec.get("banner") or ""
+            banner_url = ("/user-banner/" + quote(banner)) if (banner and U.banner_path(banner)) else ""
+            try:
+                import hobbies as H
+                topics = [x.get("tag") for x in (H.learn().get("top") or [])[:6]]
+            except Exception:
+                topics = []
+            notices = [{"text": n.get("text", ""), "actor": n.get("actor", ""),
+                        "created": n.get("created", 0), "read": bool(n.get("read"))}
+                       for n in NT.list_for(uid, 5)]
+            sp = U.sponsor_state(rec)
+            return self._json(200, {
+                "user": {
+                    "id": uid, "username": rec.get("username", ""),
+                    "email": rec.get("email", ""), "phone": rec.get("phone", ""),
+                    "phone_verified": bool(rec.get("phone_verified")),
+                    "signature": rec.get("signature", ""), "hobbies": rec.get("hobbies", ""),
+                    "location": rec.get("location", ""), "birthday": rec.get("birthday", ""),
+                    "is_admin": bool(rec.get("is_admin")),
+                    "avatar": avatar,
+                    "avatar_url": ("/avatar/" + quote(avatar)) if avatar else "",
+                    "banner": banner, "banner_url": banner_url,
+                },
+                "sponsor": {"title": sp.get("title", ""), "tier": sp.get("tier", 0),
+                            "until": sp.get("until", 0), "permanent": bool(sp.get("permanent"))},
+                "quota": {"used": U.usage_bytes(uid), "limit": U.quota_for(rec)},
+                "layout": layout, "default_layout": default_layout,
+                "groups": groups, "blocked": blocked, "tokens": tokens, "users": users,
+                "notifications": notices, "trends": topics,
+                "unread_notify": NT.unread_count(uid) + DM.unread(uid),
+                "sms": {"enabled": bool((cfg.get("sms") or {}).get("enabled", True))},
+                "oauth": U.oauth_bindings(uid),
+                "lang": "en" if L.is_en() else "zh",
+                "base_url": self._base_url(cfg),
+            })
 
         # 加载动画等素材（来自 Assets 文件夹）
         if path in ("/Assets/list", "/Assets/list.json", "/assets-list"):
@@ -1464,6 +1544,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/settings":
             if not user:
                 return self._redirect("/login?next=/settings")
+            fp = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "frontend", "settings", "index.html")
+            if os.path.isfile(fp):
+                with open(fp, "rb") as f:
+                    return self._send_bytes(200, f.read(), "text/html; charset=utf-8")
             q = parse_qs(parsed.query)
             return self._send(200, ui.settings_page(
                 cfg, user,
@@ -1881,6 +1966,31 @@ class Handler(BaseHTTPRequestHandler):
 
         if path in ("/mcp", "/mcp/"):
             return self._handle_mcp(cfg, user, parsed)
+
+        # 设置页独立前端 API：个人资料更新 + 统一别名到 /settings/*
+        if path in ("/api/settings/profile", "/settings/profile"):
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            name = str(data.get("username") or user.get("username") or "").strip()
+            if not (1 <= len(name) <= 16):
+                return self._json(400, {"error": "用户名称需 1–16 个字"})
+            dup = U.exists(username=name)
+            if dup and name.lower() != str(user.get("username", "")).lower():
+                return self._json(400, {"error": "该用户名称已被使用"})
+            U.update(user["id"], username=name,
+                     signature=str(data.get("signature") or "")[:120],
+                     hobbies=str(data.get("hobbies") or "")[:160],
+                     location=str(data.get("location") or "")[:60],
+                     birthday=str(data.get("birthday") or "")[:20])
+            if user.get("is_admin"):
+                cfg["admin_user"] = name
+                C.save_config(cfg)
+            return self._json(200, {"ok": True})
+        if path.startswith("/api/settings/"):
+            path = "/settings/" + path[len("/api/settings/"):]
+        if path == "/api/settings":
+            return self._json(200, {"ok": True})
 
         # 节点间协议：无 Cookie，使用节点身份与共享密钥认证
         if path.startswith("/federation/v1/"):
