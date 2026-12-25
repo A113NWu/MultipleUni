@@ -3016,19 +3016,18 @@ def _post_html(post, viewer, mobile=False):
                 f'{rbox}{extra}</div></div>')
 
     comments = ""
+    all_comment_ids = {c.get("id") for c in all_comments}
     root_comments = [c for c in all_comments if not c.get("parent_id")]
-    shown_ids = set()
     for root in root_comments:
-        shown_ids.add(root.get("id"))
         sub = replies_map.get(root.get("id")) or []
         sub_html = ""
         if sub:
             sub_html = '<div class="comment-replies">' + "".join(
                 _comment_html(c, reply=True) for c in sub) + '</div>'
         comments += _comment_html(root, extra=sub_html)
-    # 兜底：父评论缺失的回复按普通评论展示
+    # 兜底：仅当父评论已经不存在时，才把该回复当作普通评论展示
     for c in all_comments:
-        if c.get("parent_id") and c.get("id") not in shown_ids:
+        if c.get("parent_id") and c.get("parent_id") not in all_comment_ids:
             comments += _comment_html(c)
     comment_form = ""
     if viewer:
@@ -3657,18 +3656,17 @@ def blog_detail_page(cfg: dict, user: dict, post: dict, author: dict = None) -> 
 </div>"""
 
     comment_rows = ""
-    shown_ids = set()
+    all_comment_ids = {c.get("id") for c in comments}
     for root in [c for c in comments if not c.get("parent_id")]:
-        shown_ids.add(root.get("id"))
         sub = replies_map.get(root.get("id")) or []
         sub_html = ""
         if sub:
             sub_html = ('<div class="blog-replies">' +
                         "".join(_blog_comment_html(c, reply=True) for c in sub) + '</div>')
         comment_rows += _blog_comment_html(root, extra=sub_html)
-    # 兜底：父评论缺失的回复按普通评论展示
+    # 兜底：仅当父评论已经不存在时，才把该回复当作普通评论展示
     for c in comments:
-        if c.get("parent_id") and c.get("id") not in shown_ids:
+        if c.get("parent_id") and c.get("parent_id") not in all_comment_ids:
             comment_rows += _blog_comment_html(c, reply=True)
     if not comment_rows:
         comment_rows = (f'<p class="small muted">'
