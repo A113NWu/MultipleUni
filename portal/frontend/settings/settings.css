@@ -155,6 +155,12 @@ textarea.input{min-height:120px;resize:vertical;line-height:1.6}
 .nt-av{width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,#3ec8b5,#4f7bff);color:#081816;font-size:10px;font-weight:700;display:grid;place-items:center;flex:none}
 .nt b{display:block;color:var(--text);font-weight:500;font-size:11px;line-height:1.4}
 .trend{display:inline-block;margin:4px 6px 0 0;padding:4px 9px;border-radius:8px;background:var(--panel2);border:1px solid var(--border);font-size:11px;color:var(--text)}
+.trend-chart{width:100%;height:auto;display:block;margin-top:4px;overflow:visible}
+.trend-chart .grid{stroke:var(--border);stroke-width:1}
+.trend-chart .line{fill:none;stroke:var(--teal);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.trend-chart .area{fill:url(#trendFill)}
+.trend-chart .dot{fill:var(--teal);stroke:var(--panel);stroke-width:1.5}
+.trend-chart .xl{fill:var(--muted);font-size:8px;text-anchor:middle}
 .rail-sync{font-size:10.5px;color:var(--muted);text-align:center}
 .rail-sync .pill{margin-top:8px}
 

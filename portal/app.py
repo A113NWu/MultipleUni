@@ -1084,6 +1084,31 @@ class Handler(BaseHTTPRequestHandler):
                 topics = [x.get("tag") for x in (H.learn().get("top") or [])[:6]]
             except Exception:
                 topics = []
+            # 最近 7 天社区活跃趋势（动态 + 博客发布数），供设置页折线图使用
+            trend_series = []
+            try:
+                now_ts = int(time.time())
+                buckets = [0] * 7
+                for post in S.feed(None, 400):
+                    created = int(post.get("created") or 0)
+                    if not created:
+                        continue
+                    idx = (now_ts - created) // 86400
+                    if 0 <= idx < 7:
+                        buckets[6 - idx] += 1
+                for bpost in B.list_posts(limit=200):
+                    created = int(bpost.get("created") or 0)
+                    if not created:
+                        continue
+                    idx = (now_ts - created) // 86400
+                    if 0 <= idx < 7:
+                        buckets[6 - idx] += 1
+                trend_series = [
+                    {"label": time.strftime("%m/%d", time.localtime(now_ts - (6 - i) * 86400)),
+                     "value": buckets[i]} for i in range(7)
+                ]
+            except Exception:
+                trend_series = []
             notices = [{"text": n.get("text", ""), "actor": n.get("actor", ""),
                         "created": n.get("created", 0), "read": bool(n.get("read"))}
                        for n in NT.list_for(uid, 5)]
@@ -1105,7 +1130,7 @@ class Handler(BaseHTTPRequestHandler):
                 "quota": {"used": U.usage_bytes(uid), "limit": U.quota_for(rec)},
                 "layout": layout, "default_layout": default_layout,
                 "groups": groups, "blocked": blocked, "tokens": tokens, "users": users,
-                "notifications": notices, "trends": topics,
+                "notifications": notices, "trends": topics, "trend_series": trend_series,
                 "unread_notify": NT.unread_count(uid) + DM.unread(uid),
                 "sms": {"enabled": bool((cfg.get("sms") or {}).get("enabled", True))},
                 "oauth": U.oauth_bindings(uid),
