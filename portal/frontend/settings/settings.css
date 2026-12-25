@@ -49,6 +49,9 @@ button,input,textarea,select{font-family:inherit;font-size:inherit}
 .side-nav-links a:hover{background:rgba(255,255,255,.04);color:var(--text)}
 .side-nav-links a.on{background:rgba(62,200,181,.14);border-color:rgba(62,200,181,.32);color:var(--teal);font-weight:600}
 .side-nav-links a.on .nav-ico{color:var(--teal);border-color:rgba(62,200,181,.32)}
+.nav-toggle{display:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);cursor:pointer;font-size:15px;place-items:center;flex:none}
+.side-nav-head{display:none}
+.side-nav-bg{display:none}
 
 .center{min-width:0;padding:16px 18px 60px}
 .page-head{display:flex;align-items:center;gap:10px;margin:4px 0 14px}
@@ -58,7 +61,12 @@ button,input,textarea,select{font-family:inherit;font-size:inherit}
 .center-grid{display:grid;grid-template-columns:228px minmax(0,1fr);gap:16px;align-items:start}
 
 /* ---------- 设置左侧子菜单（按参考图分组 + 警告卡片 + 搜索） ---------- */
-.set-side{display:flex;flex-direction:column;gap:6px;position:sticky;top:72px}
+.set-side{display:flex;flex-direction:column;gap:6px;position:sticky;top:72px;min-width:0}
+.set-side-body{display:flex;flex-direction:column;gap:6px}
+.set-side-toggle{display:none;align-items:center;gap:9px;width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:12.5px;cursor:pointer;text-align:left}
+.set-side-toggle-ico{width:24px;height:24px;border-radius:7px;background:var(--panel2);border:1px solid var(--border);display:grid;place-items:center;font-size:11px;color:var(--teal);flex:none}
+.set-side-toggle-arrow{margin-left:auto;color:var(--muted);transition:transform .2s}
+.set-side.open .set-side-toggle-arrow{transform:rotate(180deg)}
 .warn{border-radius:10px;padding:9px 11px;font-size:11px;line-height:1.55;border:1px solid var(--border);background:var(--panel);color:var(--muted)}
 .warn.amber{border-color:rgba(240,180,80,.28);background:rgba(240,180,80,.09);color:#f0c27a}
 .warn.blue{border-color:rgba(120,170,255,.25);background:rgba(120,170,255,.08);color:#a9c6ff}
@@ -170,5 +178,32 @@ textarea.input{min-height:120px;resize:vertical;line-height:1.6}
 .toast.ok{border-color:rgba(99,210,165,.45);color:#a9efd1}
 
 @media(max-width:1200px){.layout{grid-template-columns:182px minmax(0,1fr) 196px}.center{padding:14px 16px 60px}.center-grid{grid-template-columns:214px minmax(0,1fr);gap:12px}}
-@media(max-width:900px){.layout{grid-template-columns:176px minmax(0,1fr)}.rail{display:none}}
-@media(max-width:720px){.topbar{padding:8px;gap:4px;height:auto}.brand .wordmark{font-size:15px}.topbar .theme-toggle,.topbar .bell{width:28px;height:28px;border-radius:8px;font-size:12px}.topbar .uchip{font-size:12px;padding:2px;gap:0}.topbar .uchip span:last-child{display:none}.topbar .uchip .uav{width:26px;height:26px}.topbar .pill{font-size:11px;padding:3px 7px}.topbar .pill.dl .dl-label{display:none}.layout{display:flex;flex-direction:column}.side-nav{position:static;height:auto;width:100%;display:flex;overflow-x:auto;padding:8px 10px;border-right:0;border-bottom:1px solid var(--border)}.side-nav-links{flex-direction:row;gap:4px}.side-nav-links a{white-space:nowrap}.center-grid{grid-template-columns:1fr}.set-side{position:static}.two,.theme-choice{grid-template-columns:1fr}}
+@media(max-width:900px){
+  .layout{grid-template-columns:176px minmax(0,1fr)}
+  .rail{display:none}
+  .set-side{position:static;top:auto}
+  .set-side-toggle{display:flex}
+  .set-side-body{display:none;padding:8px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}
+  .set-side.open .set-side-body{display:flex}
+}
+@media(max-width:720px){
+  .topbar{padding:8px;gap:4px;height:auto}
+  .brand .wordmark{font-size:15px}
+  .nav-toggle{display:grid;width:28px;height:28px;border-radius:8px;font-size:13px}
+  .topbar .theme-toggle,.topbar .bell{width:28px;height:28px;border-radius:8px;font-size:12px}
+  .topbar .uchip{font-size:12px;padding:2px;gap:0}
+  .topbar .uchip span:last-child{display:none}
+  .topbar .uchip .uav{width:26px;height:26px}
+  .topbar .pill{font-size:11px;padding:3px 7px}
+  .topbar .pill.dl .dl-label{display:none}
+  .layout{display:block}
+  .side-nav{position:fixed;left:0;top:0;bottom:0;height:auto;width:min(240px,78vw);z-index:60;border-right:1px solid var(--border);padding:calc(14px + env(safe-area-inset-top)) 12px 18px;transform:translateX(-105%);visibility:hidden;transition:transform .25s ease,visibility .25s ease;box-shadow:0 18px 50px rgba(0,0,0,.45);overflow-y:auto}
+  .side-nav.open{transform:none;visibility:visible}
+  .side-nav-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px 8px;color:var(--muted);font-size:12px;letter-spacing:.12em}
+  .side-nav-close{background:none;border:0;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;padding:2px 6px}
+  .side-nav-links{gap:4px}
+  .side-nav-links a{padding:10px 12px;font-size:14px}
+  .side-nav-bg.on{display:block;position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
+  .center-grid{grid-template-columns:1fr}
+  .two,.theme-choice{grid-template-columns:1fr}
+}

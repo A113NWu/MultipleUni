@@ -96,15 +96,22 @@
         if (it.href) {
           html += '<a class="menu-item" href="' + esc(it.href) + '"><span class="menu-ico">' + esc(it.icon) + '</span>' + esc(it.label) + '</a>';
         } else {
-          html += '<button type="button" class="menu-item' + (it.id === current ? ' on' : '') + '" data-pane="' + esc(it.id) + '"><span class="menu-ico">' + esc(it.icon) + '</span>' + esc(it.label) + '</button>';
+          html += '<button type="button" class="menu-item' + (it.id === current ? ' on' : '') + '" data-pane="' + esc(it.id) + '" data-label="' + esc(it.label) + '"><span class="menu-ico">' + esc(it.icon) + '</span>' + esc(it.label) + '</button>';
         }
       });
     });
     $('#setMenu').innerHTML = html;
+    function syncSideCur(b) {
+      var cur = $('#setSideCur');
+      if (cur && b) cur.textContent = b.dataset.label || '设置菜单';
+    }
     document.querySelectorAll('#setMenu [data-pane]').forEach(function (b) {
+      if (b.dataset.pane === current) syncSideCur(b);
       b.onclick = function () {
         current = b.dataset.pane;
         document.querySelectorAll('#setMenu .menu-item').forEach(function (x) { x.classList.toggle('on', x === b); });
+        syncSideCur(b);
+        if (window.__closeSetSide) window.__closeSetSide();
         showPane();
         window.scrollTo(0, 0);
       };
@@ -612,6 +619,33 @@
       $('#setMain').innerHTML = '<div class="card"><h3>加载失败</h3><p class="sub">' + esc(e.message || '请刷新重试') + '</p></div>';
     });
   }
+
+  // 侧栏随屏幕大小折叠：窄屏全站导航抽屉 + 设置子菜单折叠
+  (function () {
+    var sb = $('#sideNav'), bg = $('#sideNavBg'), tg = $('#navToggle'), cl = $('#navClose');
+    function openNav() { if (!sb) return; sb.classList.add('open'); if (bg) bg.classList.add('on'); }
+    function closeNav() { if (!sb) return; sb.classList.remove('open'); if (bg) bg.classList.remove('on'); }
+    if (tg) tg.addEventListener('click', openNav);
+    if (cl) cl.addEventListener('click', closeNav);
+    if (bg) bg.addEventListener('click', closeNav);
+    if (sb) sb.querySelectorAll('a').forEach(function (a) { a.addEventListener('click', closeNav); });
+    var setSide = $('#setSide'), setTg = $('#setSideToggle');
+    function closeSetSide() {
+      if (!setSide) return;
+      setSide.classList.remove('open');
+      if (setTg) setTg.setAttribute('aria-expanded', 'false');
+    }
+    window.__closeSetSide = closeSetSide;
+    if (setTg) setTg.addEventListener('click', function () {
+      var isOpen = setSide.classList.toggle('open');
+      setTg.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      closeNav();
+      closeSetSide();
+    });
+  })();
 
   $('#stSearch').addEventListener('input', function () {
     var q = (this.value || '').trim().toLowerCase();

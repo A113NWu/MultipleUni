@@ -9,6 +9,7 @@
 </head>
 <body>
 <div class="topbar">
+  <button class="nav-toggle" type="button" id="navToggle" aria-label="打开导航">☰</button>
   <a class="brand" href="/"><span class="wordmark">MultipleUni</span></a>
   <div class="spacer"></div>
   <button class="theme-toggle" type="button" id="themeToggle" title="切换亮色/暗色">☾</button>
@@ -27,8 +28,10 @@
   </a>
 </div>
 
+<div class="side-nav-bg" id="sideNavBg"></div>
 <div class="layout">
-  <aside class="side-nav">
+  <aside class="side-nav" id="sideNav" aria-label="主导航">
+    <div class="side-nav-head"><span>导航</span><button class="side-nav-close" type="button" id="navClose" aria-label="关闭">×</button></div>
     <div class="side-nav-links">
       <a href="/" data-nav="home"><span class="nav-ico">⌂</span>首页</a>
       <a href="/social" data-nav="social"><span class="nav-ico">◎</span>动态</a>
@@ -45,10 +48,15 @@
   <main class="center">
     <div class="page-head"><span class="ph-ico">⚙</span><div><div class="ph-kicker">SETTINGS</div><h1>设置</h1></div></div>
     <div class="center-grid">
-      <aside class="set-side">
-        <div id="warnCards"></div>
-        <input id="stSearch" class="search" placeholder="搜索">
-        <div id="setMenu"></div>
+      <aside class="set-side" id="setSide">
+        <button class="set-side-toggle" type="button" id="setSideToggle" aria-expanded="false">
+          <span class="set-side-toggle-ico">⚙</span><span id="setSideCur">设置菜单</span><span class="set-side-toggle-arrow">▾</span>
+        </button>
+        <div class="set-side-body">
+          <div id="warnCards"></div>
+          <input id="stSearch" class="search" placeholder="搜索">
+          <div id="setMenu"></div>
+        </div>
       </aside>
       <section class="set-main" id="setMain"></section>
     </div>
