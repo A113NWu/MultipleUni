@@ -520,46 +520,50 @@
       return '<div class="nt"><span class="nt-av">' + esc(initial) + '</span><div><b>' + esc((n.text || '').slice(0, 40)) + '</b>' + esc(t) + '</div></div>';
     }).join('') || '<p class="sub">暂无通知</p>';
     $('#noticeCard').innerHTML = '<div class="rail-title">通知</div>' + nt;
-    var series = S.trend_series || [];
-    if (!series.length && (S.trends || []).length) {
-      series = S.trends.map(function (t, i) {
-        return { label: (typeof t === 'string' ? t : (t.tag || '')), value: i + 1 };
-      });
+    var tr = trendChart(S.trend_series || []);
+    $('#trendCard').innerHTML = '<div class="rail-title"># 趋势</div>' + tr;
+  }
+
+  function trendChart(series) {
+    var pts = series || [];
+    if (!pts.length) return '<p class="sub">暂无趋势数据</p>';
+    var W = 200, H = 100, padL = 8, padR = 8, padT = 10, padB = 18;
+    var max = 0;
+    pts.forEach(function (p) { var n = Number(p.count) || 0; if (n > max) max = n; });
+    if (max <= 0) max = 1;
+    var stepX = pts.length > 1 ? (W - padL - padR) / (pts.length - 1) : 0;
+    var coords = pts.map(function (p, i) {
+      var v = Number(p.count) || 0;
+      return {
+        x: pts.length > 1 ? padL + stepX * i : W / 2,
+        y: padT + (H - padT - padB) * (1 - v / max),
+        label: p.label || '',
+        count: v
+      };
+    });
+    var line = coords.map(function (c) { return c.x.toFixed(1) + ',' + c.y.toFixed(1); }).join(' ');
+    var baseY = H - padB;
+    var area = line + ' ' + (W - padR) + ',' + baseY + ' ' + padL + ',' + baseY;
+    var dots = coords.map(function (c) {
+      return '<circle class="tc-dot" cx="' + c.x.toFixed(1) + '" cy="' + c.y.toFixed(1) + '" r="2.3"></circle>';
+    }).join('');
+    var labels = coords.map(function (c, i) {
+      if (pts.length > 4 && i % 2 === 1 && i !== coords.length - 1) return '';
+      return '<text class="tc-label" x="' + c.x.toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle">' + esc(c.label) + '</text>';
+    }).join('');
+    var grid = '';
+    for (var g = 0; g < 3; g++) {
+      var gy = padT + (H - padT - padB) * g / 2;
+      grid += '<line class="tc-grid" x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + gy.toFixed(1) + '"></line>';
     }
-    var trendHTML;
-    if (!series.length) {
-      trendHTML = '<p class="sub">暂无趋势</p>';
-    } else {
-      var W = 176, H = 108, padL = 10, padR = 10, padT = 12, padB = 22;
-      var vals = series.map(function (p) { return Number(p.value || 0); });
-      var maxV = Math.max.apply(null, vals.concat([1]));
-      var n = vals.length;
-      var pts = vals.map(function (v, i) {
-        var x = padL + (n > 1 ? i * (W - padL - padR) / (n - 1) : (W - padL - padR) / 2);
-        var y = padT + (H - padT - padB) * (1 - v / maxV);
-        return [x, y, v];
-      });
-      var poly = pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ');
-      var area = poly + ' ' + pts[n - 1][0].toFixed(1) + ',' + (H - padB) + ' ' + pts[0][0].toFixed(1) + ',' + (H - padB);
-      var dots = pts.map(function (p) {
-        return '<circle class="dot" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.6"></circle>';
-      }).join('');
-      var labels = series.map(function (item, i) {
-        return '<text class="xl" x="' + pts[i][0].toFixed(1) + '" y="' + (H - 6) + '">' +
-          esc(String(item.label || '').slice(-5)) + '</text>';
-      }).join('');
-      var grids = [0, 0.5, 1].map(function (f) {
-        var y = padT + (H - padT - padB) * f;
-        return '<line class="grid" x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '"></line>';
-      }).join('');
-      trendHTML = '<svg class="trend-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="趋势折线图">' +
-        '<defs><linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">' +
-        '<stop offset="0%" stop-color="#3ec8b5" stop-opacity="0.32"/>' +
-        '<stop offset="100%" stop-color="#3ec8b5" stop-opacity="0"/></linearGradient></defs>' +
-        grids + '<polygon class="area" points="' + area + '"></polygon>' +
-        '<polyline class="line" points="' + poly + '"></polyline>' + dots + labels + '</svg>';
-    }
-    $('#trendCard').innerHTML = '<div class="rail-title"># 趋势 · 近 7 天活跃</div>' + trendHTML;
+    return '<svg class="trend-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet">' +
+      '<defs><linearGradient id="tcFill" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#3ec8b5" stop-opacity=".34"/>' +
+      '<stop offset="100%" stop-color="#3ec8b5" stop-opacity="0"/></linearGradient></defs>' +
+      grid +
+      '<polygon points="' + area + '" fill="url(#tcFill)"></polygon>' +
+      '<polyline class="tc-line" points="' + line + '"></polyline>' + dots + labels + '</svg>' +
+      '<div class="trend-note">近 7 天动态 / 评论 / 博客互动 · 峰值 ' + max + '</div>';
   }
 
   function renderShell() {

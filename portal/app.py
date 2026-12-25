@@ -1084,34 +1084,39 @@ class Handler(BaseHTTPRequestHandler):
                 topics = [x.get("tag") for x in (H.learn().get("top") or [])[:6]]
             except Exception:
                 topics = []
-            # 最近 7 天社区活跃趋势（动态 + 博客发布数），供设置页折线图使用
-            trend_series = []
-            try:
-                now_ts = int(time.time())
-                buckets = [0] * 7
-                for post in S.feed(None, 400):
-                    created = int(post.get("created") or 0)
-                    if not created:
-                        continue
-                    idx = (now_ts - created) // 86400
-                    if 0 <= idx < 7:
-                        buckets[6 - idx] += 1
-                for bpost in B.list_posts(limit=200):
-                    created = int(bpost.get("created") or 0)
-                    if not created:
-                        continue
-                    idx = (now_ts - created) // 86400
-                    if 0 <= idx < 7:
-                        buckets[6 - idx] += 1
-                trend_series = [
-                    {"label": time.strftime("%m/%d", time.localtime(now_ts - (6 - i) * 86400)),
-                     "value": buckets[i]} for i in range(7)
-                ]
-            except Exception:
-                trend_series = []
             notices = [{"text": n.get("text", ""), "actor": n.get("actor", ""),
                         "created": n.get("created", 0), "read": bool(n.get("read"))}
                        for n in NT.list_for(uid, 5)]
+            # 近 7 天社区互动趋势（动态/评论/博客/博客评论）
+            try:
+                from datetime import datetime, timedelta
+                today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+                buckets = [0] * 7
+
+                def _bucket(ts):
+                    try:
+                        d = datetime.fromtimestamp(int(ts)).date()
+                    except (TypeError, ValueError, OSError):
+                        return -1
+                    delta = (today.date() - d).days
+                    return 6 - delta if 0 <= delta <= 6 else -1
+
+                for p in S.feed(None, 1000):
+                    idx = _bucket(p.get("created"))
+                    if idx >= 0:
+                        buckets[idx] += 1
+                    for c in p.get("comments") or []:
+                        ci = _bucket(c.get("created"))
+                        if ci >= 0:
+                            buckets[ci] += 1
+                for p in B.list_posts(limit=500, viewer=None):
+                    idx = _bucket(p.get("created"))
+                    if idx >= 0:
+                        buckets[idx] += 1
+                trend_series = [{"label": (today - timedelta(days=6 - i)).strftime("%m-%d"),
+                                 "count": buckets[i]} for i in range(7)]
+            except Exception:
+                trend_series = []
             sp = U.sponsor_state(rec)
             return self._json(200, {
                 "user": {
