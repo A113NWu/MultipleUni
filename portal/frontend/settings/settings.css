@@ -172,15 +172,15 @@ textarea.input{min-height:120px;resize:vertical;line-height:1.6}
 .trend-note{font-size:10.5px;color:var(--muted);margin-top:4px}
 
 /* 局部加载提示（与主站一致的局部叠加，不遮挡整页） */
-img.mu-img-loading{background-image:var(--mu-load-gif,none);background-position:center;background-repeat:no-repeat;background-size:min(28px,70%);background-color:var(--panel2)}
+img.mu-img-loading{background-image:var(--mu-load-gif,none);background-position:center;background-repeat:no-repeat;background-size:min(56px,80%);background-color:var(--panel2)}
 .mu-load-host{position:relative}
-.mu-local-load{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:rgba(10,12,14,.42);backdrop-filter:blur(1px);border-radius:inherit;pointer-events:none;overflow:hidden}
-.mu-local-load .mu-local-load-gif{width:32px;height:32px;max-width:56%;max-height:56%;object-fit:contain;border-radius:8px;margin:0 auto}
-.mu-local-load-txt{font-size:11px;color:var(--muted);letter-spacing:.06em;text-align:center}
+.mu-local-load{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(10,12,14,.42);backdrop-filter:blur(1px);border-radius:inherit;pointer-events:none;overflow:hidden}
+.mu-local-load .mu-local-load-gif{width:72px;height:auto;max-width:70%;max-height:70%;object-fit:contain;border-radius:10px;margin:0 auto}
+.mu-local-load-txt{font-size:11.5px;color:var(--muted);letter-spacing:.06em;text-align:center}
 .mu-local-load.sm{background:rgba(10,12,14,.3)}
-.mu-local-load.sm .mu-local-load-gif{width:15px;height:15px;max-width:50%;max-height:50%;border-radius:4px}
+.mu-local-load.sm .mu-local-load-gif{width:24px;height:auto;max-width:60%;max-height:60%;border-radius:4px}
 .mu-local-load.xs{background:transparent}
-.mu-local-load.xs .mu-local-load-gif{width:12px;height:12px;border-radius:3px}
+.mu-local-load.xs .mu-local-load-gif{width:16px;height:auto;border-radius:4px}
 
 /* toast */
 .toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--panel);border:1px solid var(--border);color:var(--text);padding:10px 16px;border-radius:10px;font-size:12.5px;opacity:0;pointer-events:none;transition:.2s;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.35)}
