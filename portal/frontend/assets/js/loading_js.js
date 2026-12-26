@@ -214,7 +214,10 @@
     box.appendChild(im);
     box.appendChild(txt);
     ov.appendChild(box);
-    document.documentElement.appendChild(ov);
+    var rootEl=document.documentElement;
+    // 过渡期间先隐藏新页面内容，等 loading-2.gif 播放结束再展示
+    rootEl.classList.add('mu-nav-intro-hide');
+    rootEl.appendChild(ov);
     var finished=false;
     function showGif(name){
       im.src=assetUrl(name);
@@ -235,6 +238,7 @@
         if(started) return;
         started=true;
         setTimeout(function(){
+          rootEl.classList.remove('mu-nav-intro-hide');
           ov.classList.add('out');
           setTimeout(function(){ if(ov.parentNode) ov.parentNode.removeChild(ov); }, 200);
         }, playMs);
