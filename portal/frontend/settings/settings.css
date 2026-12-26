@@ -40,7 +40,7 @@ button,input,textarea,select{font-family:inherit;font-size:inherit}
 [data-theme="light"] .topbar .pill.dl:hover{color:#fff}
 
 /* ---------- 主站同款布局：左侧导航 + 中间内容 + 右侧栏 ---------- */
-.layout{display:grid;grid-template-columns:190px minmax(0,1fr) 210px;min-height:calc(100vh - 56px);max-width:1440px;margin:0 auto}
+.layout{display:grid;grid-template-columns:190px minmax(0,1fr) 210px;min-height:calc(100vh - 56px);max-width:none;margin:0}
 .side-nav{position:sticky;top:56px;align-self:start;height:calc(100vh - 56px);padding:16px 12px 20px;background:var(--panel);border-right:1px solid var(--border);overflow-y:auto;scrollbar-width:none}
 .side-nav::-webkit-scrollbar{display:none}
 .side-nav-links{display:flex;flex-direction:column;gap:3px}

@@ -59,7 +59,7 @@ a:hover{color:#c3caff}
 .pill.off{color:var(--danger);border-color:rgba(242,104,94,.35)}
 .pill.dl{display:inline-flex;align-items:center;gap:4px;color:var(--accent);border-color:rgba(62,200,181,.45)}
 .pill.dl:hover{color:#fff;border-color:var(--accent);background:rgba(62,200,181,.12)}
-.wrap{max-width:1080px;margin:0 auto;padding:38px 24px 70px}
+.wrap{max-width:none;margin:0;padding:32px 28px 70px}
 .hero{padding:26px 0 30px}
 .hero h1{font-size:clamp(28px,4vw,44px);margin:0 0 10px;letter-spacing:-.02em}
 .hero p{color:var(--muted);margin:0;max-width:640px;font-size:15px}
@@ -441,7 +441,7 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(47,179,161,.14
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
 /* ---------- 社交动态 ---------- */
-.social-wrap{max-width:720px;margin:0 auto;padding:26px 18px 80px}
+.social-wrap{max-width:none;margin:0;padding:26px 28px 80px}
 .social-hero{display:flex;align-items:flex-end;gap:14px;margin-bottom:18px;flex-wrap:wrap}
 .social-hero h1{margin:4px 0 0;font-size:26px;letter-spacing:-.02em}
 .social-hero p{margin:6px 0 0;color:var(--muted);font-size:13.5px}
@@ -504,7 +504,7 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(47,179,161,.14
 .attach .rm{background:none;border:0;color:var(--muted);cursor:pointer;font-size:14px}
 .attach .rm:hover{color:var(--danger)}
 /* 登录后的首页：动态主栏 + 独立信息栏 */
-.home-social-wrap{max-width:1680px;margin:0 auto;padding:24px 24px 80px}
+.home-social-wrap{max-width:none;margin:0;padding:24px 28px 80px}
 .home-social-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
 .home-social-main{min-width:0}
 .home-rail{display:flex;flex-direction:column;gap:14px;position:sticky;top:82px;max-height:calc(100vh - 100px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
@@ -602,7 +602,7 @@ body.mobile{background:var(--bg);padding-bottom:0}
 .blog-tabs a{padding:5px 12px;border-radius:999px;border:1px solid var(--border);font-size:12px;color:var(--muted)}
 .blog-tabs a.on{background:var(--bg-hover);color:var(--text);border-color:var(--border-strong)}
 .blog-actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 4px}
-.blog-comments{max-width:860px;margin:0 auto}
+.blog-comments{max-width:none;margin:0}
 .blog-comment{border-top:1px solid var(--border);padding:14px 0}
 .blog-comment-head{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-size:13px}
 .blog-comment-head .linklike{font-size:12px}
@@ -617,7 +617,7 @@ body.mobile{background:var(--bg);padding-bottom:0}
 .blog-reply-box{margin-top:8px}
 .blog-reply-box textarea{width:100%;border-radius:10px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);padding:8px 10px;font-family:inherit;font-size:13px;resize:vertical;min-height:64px}
 .blog-comment-form textarea{width:100%;border-radius:10px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);padding:10px 12px;font-family:inherit;font-size:13.5px;resize:vertical}
-.blog-detail{max-width:860px;margin:0 auto}
+.blog-detail{max-width:none;margin:0}
 .blog-detail-cover{aspect-ratio:2.2/1;overflow:hidden;border-radius:16px;border:1px solid var(--border);margin-top:10px}
 .blog-detail-cover img{width:100%;height:100%;object-fit:cover;display:block}
 .blog-detail-head{margin:24px 0 8px}
