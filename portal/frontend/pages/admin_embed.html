@@ -1,0 +1,31 @@
+<!doctype html><html lang="<%= ('en' if L.is_en() else 'zh-CN') %>"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>管理员设置</title>
+<link rel="stylesheet" href="/portal.css">
+<script>(function(){try{var t=localStorage.getItem('mu_theme');if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<script>window.MU_LANG=<%= ('"en"' if L.is_en() else '"zh"') %>;</script>
+</head><body class="admin-embed">
+<%= (body) %>
+<script>
+(function(){
+  function fix(href){
+    if(!href || href.indexOf('/admin?')!==0) return href;
+    if(href.indexOf('embed=')>=0) return href;
+    return href + (href.indexOf('?')>=0 ? '&' : '?') + 'embed=1';
+  }
+  function fixRoot(root){
+    if(!root || root.nodeType!==1 || !root.querySelectorAll) return;
+    root.querySelectorAll('a[href^="/admin?"]').forEach(function(a){
+      a.setAttribute('href', fix(a.getAttribute('href')||''));
+    });
+  }
+  fixRoot(document);
+  document.addEventListener('click', function(e){
+    var a=e.target && e.target.closest ? e.target.closest('a[href^="/admin?"]') : null;
+    if(!a) return;
+    a.setAttribute('href', fix(a.getAttribute('href')||''));
+  }, true);
+})();
+</script>
+<% include "includes/ui_modals.html" %>
+</body></html>

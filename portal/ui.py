@@ -612,7 +612,7 @@ def _contest_status(cfg):
 def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: str = "modules",
                users_list=None, entries_list=None, activities_list=None,
                social_list=None, edit_item=None, pending_list=None,
-               blog_list=None, sms_pending=None) -> str:
+               blog_list=None, sms_pending=None, embed: bool = False) -> str:
     mods = cfg.get("modules", {})
     users_list = users_list or []
     entries_list = entries_list or []
@@ -774,6 +774,8 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     activity_form = render("admin_page_29.html", locals())
 
     body = render("admin_page_30.html", locals())
+    if embed:
+        return render("admin_embed.html", locals())
     return layout("管理员", body, cfg, user, "")
 
 

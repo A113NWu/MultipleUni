@@ -171,6 +171,10 @@ textarea.input{min-height:120px;resize:vertical;line-height:1.6}
 .trend-chart .tc-label{fill:var(--muted);font-size:7px}
 .trend-note{font-size:10.5px;color:var(--muted);margin-top:4px}
 
+/* 内嵌管理员设置（与设置页保持同一套外壳，不跳转到旧页面） */
+.admin-frame{display:block;width:100%;height:calc(100vh - 160px);min-height:560px;border:1px solid var(--border);border-radius:14px;background:var(--bg)}
+@media(max-width:900px){.admin-frame{height:calc(100vh - 190px);min-height:520px}}
+
 /* 局部加载提示（与主站一致的局部叠加，不遮挡整页） */
 img.mu-img-loading{background-image:var(--mu-load-gif,none);background-position:center;background-repeat:no-repeat;background-size:min(56px,80%);background-color:var(--panel2)}
 .mu-load-host{position:relative}

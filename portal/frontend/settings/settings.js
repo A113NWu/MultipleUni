@@ -75,16 +75,16 @@
     ];
     if (S && S.user && S.user.is_admin) {
       groups.push({ title: '管理员设置', items: [
-        { href: '/admin?tab=modules', icon: '⚙', label: '功能与权限' },
-        { href: '/admin?tab=brand', icon: '◈', label: '品牌外观' },
-        { href: '/admin?tab=content', icon: '▤', label: '首页内容' },
-        { href: '/admin?tab=activities', icon: '✦', label: '活动管理' },
-        { href: '/admin?tab=social', icon: '◎', label: '动态与博客管理' },
-        { href: '/admin?tab=register', icon: '✉', label: '注册与邮件' },
-        { href: '/admin?tab=account', icon: '⛨', label: '管理员密码' },
-        { href: '/admin?tab=users', icon: '☺', label: '用户管理' },
-        { href: '/admin?tab=sponsor', icon: '☕', label: '赞助配置' },
-        { href: '/admin?tab=aize', icon: '⚡', label: 'Aize 设置' }
+        { id: 'admin:modules', icon: '⚙', label: '功能与权限' },
+        { id: 'admin:brand', icon: '◈', label: '品牌外观' },
+        { id: 'admin:content', icon: '▤', label: '首页内容' },
+        { id: 'admin:activities', icon: '✦', label: '活动管理' },
+        { id: 'admin:social', icon: '◎', label: '动态与博客管理' },
+        { id: 'admin:register', icon: '✉', label: '注册与邮件' },
+        { id: 'admin:account', icon: '⛨', label: '管理员密码' },
+        { id: 'admin:users', icon: '☺', label: '用户管理' },
+        { id: 'admin:sponsor', icon: '☕', label: '赞助配置' },
+        { id: 'admin:aize', icon: '⚡', label: 'Aize 设置' }
       ]});
     }
     return groups;
@@ -541,13 +541,27 @@
 
   try {
     var qp = (new URLSearchParams(location.search).get('pane') || '').trim();
-    if (qp && PANES[qp]) current = qp;
+    if (qp && (PANES[qp] || qp.indexOf('admin:') === 0)) current = qp;
   } catch (e) {}
 
+  function adminPane(tab) {
+    return {
+      html: function () {
+        return '<iframe class="admin-frame" id="adminFrame" title="管理员设置" src="/admin?tab=' +
+          encodeURIComponent(tab) + '&embed=1"></iframe>';
+      },
+      bind: function () {}
+    };
+  }
+  function paneFor(name) {
+    if (name && name.indexOf('admin:') === 0) return adminPane(name.slice(6));
+    return PANES[name] || PANES.profile;
+  }
+
   function showPane() {
-    var pane = PANES[current] || PANES.profile;
+    var pane = paneFor(current) || PANES.profile;
     var main = $('#setMain');
-    main.innerHTML = '<div class="pane on" id="pane-' + current + '">' + pane.html() + '</div>';
+    main.innerHTML = '<div class="pane on" id="pane-' + String(current).replace(/:/g, '-') + '">' + pane.html() + '</div>';
     if (pane.bind) pane.bind();
   }
 

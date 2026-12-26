@@ -795,6 +795,10 @@ img.mu-img-loading{background-image:var(--mu-load-gif,none);background-position:
 .mu-page-load-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;max-width:84vw;text-align:center}
 .mu-page-load-box img{width:clamp(96px,15vw,200px);height:auto;max-width:70vw;max-height:40vh;object-fit:contain;border-radius:14px}
 .mu-page-load-txt{font-size:clamp(12px,1.4vw,15px);color:#e8edf2;letter-spacing:.06em;text-shadow:0 1px 6px rgba(0,0,0,.45)}
+/* 设置页内嵌的管理员设置（不显示旧页面顶栏与侧栏） */
+body.admin-embed{background:var(--bg);min-height:100vh}
+body.admin-embed .wrap{padding:16px 18px 50px;max-width:none}
+body.admin-embed .hero{display:none}
 .asset-text-wrap{position:relative;min-height:1.5em}
 .asset-load{max-width:120px;max-height:120px;border-radius:10px;object-fit:contain}
 .asset-load.top-left{position:absolute;left:6px;top:6px}

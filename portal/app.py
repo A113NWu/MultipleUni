@@ -639,6 +639,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
 
     def _redirect(self, location, cookie=None):
+        try:
+            if isinstance(location, str) and (location == "/admin" or location.startswith("/admin?")):
+                if "embed=1" not in location:
+                    ref = self.headers.get("Referer") or ""
+                    if "embed=1" in ref:
+                        location += ("&" if "?" in location else "?") + "embed=1"
+        except Exception:
+            pass
         self._send(302, "", extra={"Location": location}, cookie=cookie)
 
     def _json(self, status, payload):
@@ -1817,6 +1825,7 @@ class Handler(BaseHTTPRequestHandler):
             view["_base_url"] = self._base_url(cfg)
             q = parse_qs(parsed.query)
             tab = q.get("tab", ["modules"])[0]
+            embed = q.get("embed", [""])[0] == "1"
             notice = q.get("ok", [""])[0]
             edit_item = {}
             try:
@@ -1840,7 +1849,7 @@ class Handler(BaseHTTPRequestHandler):
                 activities_list=A.all_items(), social_list=social_list,
                 blog_list=blog_list,
                 edit_item=edit_item, pending_list=U.list_pending(),
-                sms_pending=SMS.list_pending()))
+                sms_pending=SMS.list_pending(), embed=embed))
 
         # 用户主页（聊天室/大赛头像点入）
         if path.startswith("/user/"):
