@@ -241,6 +241,8 @@
       }
       im.addEventListener('load', startTimer);
       im.addEventListener('error', startTimer);
+      // 加载完成后切换为 loading-2.gif：桌面端全屏铺满播放，手机端居中显示
+      ov.classList.add('intro2');
       showGif(INTRO_GIF);
       if(im.complete && im.naturalWidth>0) startTimer();
       // 图片迟迟未就绪也不让遮罩一直停留
