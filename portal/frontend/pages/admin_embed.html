@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="/portal.css">
 <script>(function(){try{var t=localStorage.getItem('mu_theme');if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
 <script>window.MU_LANG=<%= ('"en"' if L.is_en() else '"zh"') %>;</script>
+<% include "includes/loading_ui.html" %>
 </head><body class="admin-embed">
 <%= (body) %>
 <script>

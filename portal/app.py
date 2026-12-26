@@ -1599,8 +1599,14 @@ class Handler(BaseHTTPRequestHandler):
             fp = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                               "frontend", "settings", "index.html")
             if os.path.isfile(fp):
-                with open(fp, "rb") as f:
-                    return self._send_bytes(200, f.read(), "text/html; charset=utf-8")
+                with open(fp, "r", encoding="utf-8") as f:
+                    html = f.read()
+                inc = ui.loading_include(cfg)
+                if "<!--MU_LOADING-->" in html:
+                    html = html.replace("<!--MU_LOADING-->", inc, 1)
+                else:
+                    html = html.replace("</head>", inc + "</head>", 1)
+                return self._send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8")
             return self._send(500, "设置页静态文件缺失", "text/plain; charset=utf-8")
 
         if path.startswith("/avatar/"):

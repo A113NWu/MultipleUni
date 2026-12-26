@@ -1,23 +1,28 @@
-/* 局部加载提示：哪里在加载就在哪里叠加 /Assets 里的加载动图，不使用全屏遮罩 */
+/* 加载体验：
+ * - 所有加载图标统一使用 loading-1.gif（循环播放）
+ * - 站内跳转：点击后旧页面显示 loading-1.gif 全屏模糊遮罩；新页面加载完成后全屏播放一遍
+ *   loading-2.gif 再展示页面；加载总时长 >= 5 秒则播完整一轮，否则总播放时长为加载总时长的 1/3
+ * - 图片等媒体加载仍在自身位置显示 loading-1.gif 占位
+ */
 (function(){
   try{
     var q=new URLSearchParams(location.search).get('client');
     if(q && /^(android|windows|desktop)$/i.test(q)) document.cookie='mu_client='+q.toLowerCase()+'; path=/; max-age=31536000; SameSite=Lax';
   }catch(e){}
 
-  var assets=(window.MU_ASSETS||[]).filter(function(n){ return /\.(gif|webp|png|jpg|jpeg|svg)$/i.test(n); });
-  var preferred=assets.filter(function(n){ return /load/i.test(n) && /\.gif$/i.test(n); });
-  if(!preferred.length) preferred=assets.filter(function(n){ return /\.gif$/i.test(n); });
-  if(!preferred.length) preferred=assets;
-  var GIFS=preferred.length?preferred:['loading-1.gif'];
+  var LOAD_GIF='loading-1.gif';
+  var INTRO_GIF='loading-2.gif';
+  var NAV_KEY='mu_nav_start';
   var TEXTS={};
   try{ TEXTS=window.MU_LOADING_TEXTS||{}; }catch(e){ TEXTS={}; }
-  var gifIdx=0;
+  var META=window.MU_LOADING_META||{};
+  var INTRO_FULL_MS=Number(META.loading2_ms)||2200;
+  function assetUrl(n){ return '/Assets/'+encodeURIComponent(n); }
+  function gifText(n){ return TEXTS[n]||''; }
   function nextGifInfo(){
-    var n=GIFS[gifIdx % GIFS.length]; gifIdx++;
-    return {name:n, url:'/Assets/'+encodeURIComponent(n), text:TEXTS[n]||''};
+    return {name:LOAD_GIF, url:assetUrl(LOAD_GIF), text:gifText(LOAD_GIF)};
   }
-  function nextGif(){ return nextGifInfo().url; }
+  function nextGif(){ return assetUrl(LOAD_GIF); }
 
   /* ---------- 图片加载占位：在图片自身位置显示加载动图 ---------- */
   function isSkipped(img){ return img.hasAttribute('data-mu-skip'); }
@@ -127,6 +132,7 @@
   var pageRemove=null;
   function coverPage(){
     if(pageRemove) return pageRemove;
+    try{ sessionStorage.setItem(NAV_KEY, String(Date.now())); }catch(e){}
     var info=nextGifInfo();
     var ov=document.createElement('div');
     ov.className='mu-page-load';
@@ -173,10 +179,61 @@
   }, true);
 
   window.addEventListener('pageshow', function(){
+    try{ sessionStorage.removeItem(NAV_KEY); }catch(e){}
     var list=activeCovers.slice();
     for(var i=0;i<list.length;i++){ try{ list[i](); }catch(_){} }
     if(pageRemove) pageRemove();
   });
+
+  /* ---------- 跳转后的全屏过渡：加载中显示 loading-1.gif，加载完成后播放一遍 loading-2.gif ---------- */
+  function readNavStart(){
+    var raw=null;
+    try{ raw=sessionStorage.getItem(NAV_KEY); if(raw) sessionStorage.removeItem(NAV_KEY); }catch(e){}
+    var t=parseInt(raw,10);
+    if(!t) return 0;
+    if(Date.now()-t>120000) return 0;
+    return t;
+  }
+  function runIntro(start){
+    if(!start) return;
+    var ov=document.createElement('div');
+    ov.className='mu-page-load mu-nav-intro';
+    var box=document.createElement('div');
+    box.className='mu-page-load-box';
+    var im=document.createElement('img');
+    im.alt='';
+    im.setAttribute('data-mu-skip','1');
+    var txt=document.createElement('div');
+    txt.className='mu-page-load-txt';
+    box.appendChild(im);
+    box.appendChild(txt);
+    ov.appendChild(box);
+    document.documentElement.appendChild(ov);
+    var finished=false;
+    function showGif(name){
+      im.src=assetUrl(name);
+      var label=gifText(name);
+      txt.textContent=label;
+      txt.style.display=label?'':'none';
+    }
+    showGif(LOAD_GIF);
+    function finish(){
+      if(finished) return;
+      finished=true;
+      var elapsed=Math.max(0, Date.now()-start);
+      // 加载用时 >= 5s：完整播放一轮 loading-2.gif；否则总播放时长为加载总时长的 1/3
+      var playMs=elapsed>=5000 ? INTRO_FULL_MS : Math.max(120, elapsed/3);
+      showGif(INTRO_GIF);
+      setTimeout(function(){
+        ov.classList.add('out');
+        setTimeout(function(){ if(ov.parentNode) ov.parentNode.removeChild(ov); }, 200);
+      }, playMs);
+    }
+    if(document.readyState==='complete') finish();
+    else window.addEventListener('load', finish);
+    setTimeout(finish, 20000);
+  }
+  runIntro(readNavStart());
 
   window.MULoad={
     cover: cover,

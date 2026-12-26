@@ -69,6 +69,76 @@ def _asset_names():
     return out
 
 
+def _gif_cycle_ms(name, default_ms=2000):
+    """解析 GIF 每帧延迟，返回完整播放一轮的毫秒数（供加载完成后的 loading-2 动画计时）。"""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Assets", name)
+    try:
+        with open(p, "rb") as f:
+            d = f.read()
+    except OSError:
+        return default_ms
+    if d[:3] != b"GIF":
+        return default_ms
+    i = 13
+    flags = d[10] if len(d) > 10 else 0
+    if flags & 0x80:
+        i += 3 * (2 ** ((flags & 7) + 1))
+    delays = []
+    try:
+        while i < len(d):
+            b = d[i]
+            if b == 0x3B:
+                break
+            if b == 0x21:
+                label = d[i + 1]
+                i += 2
+                if label == 0xF9:
+                    sz = d[i]
+                    i += 1
+                    if sz >= 4:
+                        delays.append(d[i + 1] | (d[i + 2] << 8))
+                    i += sz
+                    if i < len(d) and d[i] == 0:
+                        i += 1
+                else:
+                    while i < len(d) and d[i] != 0:
+                        i += d[i] + 1
+                    i += 1
+            elif b == 0x2C:
+                i += 1
+                fl = d[i + 8] if i + 8 < len(d) else 0
+                i += 9
+                if fl & 0x80:
+                    i += 3 * (2 ** ((fl & 7) + 1))
+                i += 1
+                while i < len(d) and d[i] != 0:
+                    i += d[i] + 1
+                i += 1
+            else:
+                break
+    except (IndexError, ValueError):
+        pass
+    total = 0
+    for cs in delays:
+        # 帧延迟为 0/1 厘秒时浏览器按约 100ms 处理
+        total += 100 if cs <= 1 else max(cs * 10, 20)
+    return max(300, total) if total > 0 else default_ms
+
+
+def _loading_meta():
+    return {
+        "loading1": "loading-1.gif",
+        "loading2": "loading-2.gif",
+        "loading2_ms": _gif_cycle_ms("loading-2.gif", 2200),
+        "loading1_ms": _gif_cycle_ms("loading-1.gif", 2400),
+    }
+
+
+def loading_include(cfg):
+    """供各页面（含静态设置页）注入加载配置与脚本。"""
+    return render("includes/loading_ui.html", {"cfg": cfg or {}})
+
+
 _ASSET_DIRECTIVE = re.compile(r"\$\[assetsload\s+([^\s\]]+)\s+(left|right)\s*\]", re.I)
 _RAW_IMG = re.compile(r"<img\b[^>]*>", re.I)
 
