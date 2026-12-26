@@ -125,12 +125,29 @@ def _gif_cycle_ms(name, default_ms=2000):
     return max(300, total) if total > 0 else default_ms
 
 
+def _asset_version(name):
+    dirs = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "Assets"),
+            os.path.join(C.DATA, "Assets")]
+    for d in dirs:
+        try:
+            st = os.stat(os.path.join(d, name))
+            return str(int(st.st_mtime))
+        except OSError:
+            continue
+    return ""
+
+
 def _loading_meta():
+    urls = {}
+    for name in ("loading-1.gif", "loading-2.gif"):
+        v = _asset_version(name)
+        urls[name] = f"/Assets/{quote(name)}" + (f"?v={v}" if v else "")
     return {
         "loading1": "loading-1.gif",
         "loading2": "loading-2.gif",
         "loading2_ms": _gif_cycle_ms("loading-2.gif", 2200),
         "loading1_ms": _gif_cycle_ms("loading-1.gif", 2400),
+        "urls": urls,
     }
 
 

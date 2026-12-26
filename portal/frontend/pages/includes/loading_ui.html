@@ -1,4 +1,6 @@
 <script>window.MU_ASSETS=<%= json.dumps(_asset_names()) %>;</script>
 <script>window.MU_LOADING_TEXTS=<%= json.dumps((cfg.get('loading_texts') or {})) %>;</script>
 <script>window.MU_LOADING_META=<%= json.dumps(_loading_meta()) %>;</script>
+<link rel="preload" as="image" href="<%= (_loading_meta()['urls']['loading-1.gif']) %>">
+<link rel="preload" as="image" href="<%= (_loading_meta()['urls']['loading-2.gif']) %>">
 <script src="/frontend/assets/js/loading_js.js"></script>

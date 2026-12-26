@@ -605,10 +605,11 @@ class Handler(BaseHTTPRequestHandler):
         data = body.encode("utf-8")
         headers = dict(self._cors_headers() if self._api_path() else {})
         headers.update(extra or {})
+        cache_ctl = headers.pop("Cache-Control", "no-store")
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_ctl)
         if cookie:
             self.send_header("Set-Cookie", cookie)
         for k, v in headers.items():
@@ -624,10 +625,11 @@ class Handler(BaseHTTPRequestHandler):
     def _send_bytes(self, status, data: bytes, ctype: str, extra=None):
         headers = dict(self._cors_headers() if self._api_path() else {})
         headers.update(extra or {})
+        cache_ctl = headers.pop("Cache-Control", "no-store")
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_ctl)
         for k, v in headers.items():
             self.send_header(k, v)
         self._close_after()
@@ -1165,7 +1167,10 @@ class Handler(BaseHTTPRequestHandler):
             with open(fp, "rb") as f:
                 data = f.read()
             ctype = ASSET_MIME.get(os.path.splitext(fp)[1].lower(), "application/octet-stream")
-            return self._send_bytes(200, data, ctype)
+            # 带版本号的资源可长期强缓存；直接访问的文件缓存 1 小时
+            cached = "v" in parse_qs(parsed.query)
+            cc = "public, max-age=31536000, immutable" if cached else "public, max-age=3600"
+            return self._send_bytes(200, data, ctype, extra={"Cache-Control": cc})
 
         # 原生网盘 API
         if path == "/cloud-api/list":

@@ -17,7 +17,13 @@
   try{ TEXTS=window.MU_LOADING_TEXTS||{}; }catch(e){ TEXTS={}; }
   var META=window.MU_LOADING_META||{};
   var INTRO_FULL_MS=Number(META.loading2_ms)||2200;
-  function assetUrl(n){ return '/Assets/'+encodeURIComponent(n); }
+  var FILE_URLS=(META && META.urls) || {};
+  function assetUrl(n){
+    if(FILE_URLS[n]) return FILE_URLS[n];
+    return '/Assets/'+encodeURIComponent(n);
+  }
+  /* 提前把过渡动画加载进缓存，跳转时无需再等下载 */
+  try{ var _pre=new Image(); _pre.src=assetUrl(INTRO_GIF); }catch(e){}
   function gifText(n){ return TEXTS[n]||''; }
   function nextGifInfo(){
     return {name:LOAD_GIF, url:assetUrl(LOAD_GIF), text:gifText(LOAD_GIF)};
@@ -217,17 +223,28 @@
       txt.style.display=label?'':'none';
     }
     showGif(LOAD_GIF);
+    if(im.fetchPriority!==undefined){ try{ im.fetchPriority='high'; }catch(e){} }
     function finish(){
       if(finished) return;
       finished=true;
       var elapsed=Math.max(0, Date.now()-start);
       // 加载用时 >= 5s：完整播放一轮 loading-2.gif；否则总播放时长为加载总时长的 1/3
       var playMs=elapsed>=5000 ? INTRO_FULL_MS : Math.max(120, elapsed/3);
+      var started=false;
+      function startTimer(){
+        if(started) return;
+        started=true;
+        setTimeout(function(){
+          ov.classList.add('out');
+          setTimeout(function(){ if(ov.parentNode) ov.parentNode.removeChild(ov); }, 200);
+        }, playMs);
+      }
+      im.addEventListener('load', startTimer);
+      im.addEventListener('error', startTimer);
       showGif(INTRO_GIF);
-      setTimeout(function(){
-        ov.classList.add('out');
-        setTimeout(function(){ if(ov.parentNode) ov.parentNode.removeChild(ov); }, 200);
-      }, playMs);
+      if(im.complete && im.naturalWidth>0) startTimer();
+      // 图片迟迟未就绪也不让遮罩一直停留
+      setTimeout(startTimer, 4000);
     }
     if(document.readyState==='complete') finish();
     else window.addEventListener('load', finish);
