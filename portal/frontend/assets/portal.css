@@ -804,16 +804,17 @@ img.mu-img-loading{background-image:var(--mu-load-gif,none);background-position:
 .mu-page-load-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;max-width:84vw;text-align:center}
 .mu-page-load-box img{width:clamp(96px,15vw,200px);height:auto;max-width:70vw;max-height:40vh;object-fit:contain;border-radius:14px}
 .mu-page-load-txt{font-size:clamp(12px,1.4vw,15px);color:#e8edf2;letter-spacing:.06em;text-shadow:0 1px 6px rgba(0,0,0,.45)}
-/* 跳转过渡期间隐藏新页面内容，loading-2.gif 播放结束后再显示 */
-html.mu-nav-intro-hide body{visibility:hidden}
-.mu-page-load.mu-nav-intro{background:#08080c}
+/* 跳转过渡期间只隐藏新页面内容（保留页面背景图），loading-2.gif 播放结束后再显示 */
+html.mu-nav-intro-hide body > *{visibility:hidden}
+/* 过渡遮罩：不把背景改成纯黑，只在页面背景图上盖一层半透明遮罩 */
+.mu-page-load.mu-nav-intro{background:rgba(8,8,12,.42);-webkit-backdrop-filter:none;backdrop-filter:none}
 /* 加载完成后的 loading-2.gif：桌面端全屏铺满，手机端（窄屏/触屏）居中显示 */
-.mu-page-load.intro2{background:#08080c;padding:0}
+.mu-page-load.intro2{background:rgba(8,8,12,.42);padding:0}
 .mu-page-load.intro2 .mu-page-load-box{width:100vw;height:100vh;max-width:none;gap:0}
-.mu-page-load.intro2 .mu-page-load-box img{width:100vw;height:100vh;max-width:none;max-height:none;object-fit:contain;border-radius:0;background:#08080c;display:block}
+.mu-page-load.intro2 .mu-page-load-box img{width:100vw;height:100vh;max-width:none;max-height:none;object-fit:contain;border-radius:0;background:transparent;display:block}
 .mu-page-load.intro2 .mu-page-load-txt{display:none}
 @media(max-width:760px),(pointer:coarse){
-  .mu-page-load.intro2{background:rgba(8,8,12,.66);padding:24px;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .mu-page-load.intro2{padding:24px}
   .mu-page-load.intro2 .mu-page-load-box{width:auto;height:auto;max-width:84vw;gap:12px}
   .mu-page-load.intro2 .mu-page-load-box img{width:clamp(120px,42vw,220px);height:auto;max-width:70vw;max-height:40vh;object-fit:contain;border-radius:14px;background:none}
   .mu-page-load.intro2 .mu-page-load-txt{display:block}

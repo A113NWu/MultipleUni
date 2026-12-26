@@ -151,9 +151,9 @@ def _loading_meta():
     }
 
 
-def loading_include(cfg):
+def loading_include(cfg, user=None):
     """供各页面（含静态设置页）注入加载配置与脚本。"""
-    return render("includes/loading_ui.html", {"cfg": cfg or {}})
+    return render("includes/loading_ui.html", {"cfg": cfg or {}, "user": user})
 
 
 _ASSET_DIRECTIVE = re.compile(r"\$\[assetsload\s+([^\s\]]+)\s+(left|right)\s*\]", re.I)

@@ -167,12 +167,23 @@ def update(uid, **fields):
         for u in d["users"]:
             if u.get("id") == uid:
                 for k in ("username", "signature", "email", "phone", "avatar", "hobbies",
-                          "phone_verified", "email_verified", "location", "birthday", "banner"):
+                          "phone_verified", "email_verified", "location", "birthday",
+                          "banner", "loading_fx"):
                     if k in fields and fields[k] is not None:
                         u[k] = fields[k]
                 _save(d)
                 return dict(u)
     return None
+
+
+def loading_fx(uid):
+    """用户是否开启切换标签页时的加载过渡动画（默认开启）。"""
+    rec = get(uid) or {}
+    return bool(rec.get("loading_fx", True))
+
+
+def set_loading_fx(uid, enabled):
+    return _mutate(uid, lambda u: u.__setitem__("loading_fx", bool(enabled)))
 
 
 def _mutate(uid, fn):

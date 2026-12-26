@@ -134,11 +134,18 @@
     return document.querySelector('.m-wrap') || document.querySelector('.layout-shell');
   }
 
-  /* 页面跳转 / 提交时的整页模糊遮罩 + 居中加载动图（按屏幕大小自适应居中） */
+  function fxEnabled(){ return window.MU_LOADING_FX !== false; }
+  function isTabNavLink(a){
+    try{ return !!(a && a.closest && a.closest('.side-nav-links, .m-nav')); }catch(e){ return false; }
+  }
+
+  /* 页面跳转 / 提交时的整页模糊遮罩 + 居中加载动图（按屏幕大小自适应居中）
+   * fx=true 仅用于切换导航标签页，且用户开启了加载动画特效 */
   var pageRemove=null;
-  function coverPage(){
+  function coverPage(fx){
     if(pageRemove) return pageRemove;
-    try{ sessionStorage.setItem(NAV_KEY, String(Date.now())); }catch(e){}
+    var useFx=(fx===true);
+    try{ sessionStorage.setItem(NAV_KEY, JSON.stringify({t:Date.now(), fx:useFx})); }catch(e){}
     var info=nextGifInfo();
     var ov=document.createElement('div');
     ov.className='mu-page-load';
@@ -181,7 +188,7 @@
     var url;
     try{ url=new URL(a.href, location.href); }catch(_){ return; }
     if(url.origin!==location.origin) return;
-    coverPage();
+    coverPage(fxEnabled() && isTabNavLink(a));
   }, true);
 
   window.addEventListener('pageshow', function(){
@@ -195,10 +202,15 @@
   function readNavStart(){
     var raw=null;
     try{ raw=sessionStorage.getItem(NAV_KEY); if(raw) sessionStorage.removeItem(NAV_KEY); }catch(e){}
-    var t=parseInt(raw,10);
-    if(!t) return 0;
-    if(Date.now()-t>120000) return 0;
-    return t;
+    if(!raw) return 0;
+    var obj=null;
+    try{ obj=JSON.parse(raw); }catch(e){ obj={t:parseInt(raw,10), fx:false}; }
+    if(!obj || !obj.t) return 0;
+    if(Date.now()-obj.t>120000) return 0;
+    // 只有切换导航标签页且开启特效时才播放 loading-2 过渡，其他加载只显示 loading-1.gif
+    if(!obj.fx) return 0;
+    if(!fxEnabled()) return 0;
+    return obj.t;
   }
   function runIntro(start){
     if(!start) return;

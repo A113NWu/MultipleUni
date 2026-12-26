@@ -65,6 +65,7 @@ API_V1_ALIASES = {
     "/api/v1/settings/profile": "/api/settings/profile",
     "/api/v1/settings/password": "/api/settings/password",
     "/api/v1/settings/layout": "/api/settings/layout",
+    "/api/v1/settings/loading-fx": "/api/settings/loading-fx",
     "/api/v1/settings/groups": "/api/settings/groups",
     "/api/v1/settings/blocked": "/api/settings/blocked",
     "/api/v1/settings/avatar": "/api/settings/avatar",
@@ -1152,6 +1153,7 @@ class Handler(BaseHTTPRequestHandler):
                 "sms": {"enabled": bool((cfg.get("sms") or {}).get("enabled", True))},
                 "oauth": U.oauth_bindings(uid),
                 "lang": "en" if L.is_en() else "zh",
+                "loading_fx": bool(rec.get("loading_fx", True)),
                 "base_url": self._base_url(cfg),
             })
 
@@ -1606,7 +1608,7 @@ class Handler(BaseHTTPRequestHandler):
             if os.path.isfile(fp):
                 with open(fp, "r", encoding="utf-8") as f:
                     html = f.read()
-                inc = ui.loading_include(cfg)
+                inc = ui.loading_include(cfg, user)
                 if "<!--MU_LOADING-->" in html:
                     html = html.replace("<!--MU_LOADING-->", inc, 1)
                 else:
@@ -2310,6 +2312,17 @@ class Handler(BaseHTTPRequestHandler):
                 cfg["layout_defaults"] = layout
                 C.save_config(cfg)
             return self._json(200, {"ok": True, "layout": layout})
+
+        if path == "/settings/loading-fx":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            enabled = data.get("enabled", True)
+            if isinstance(enabled, str):
+                enabled = enabled.strip().lower() not in ("0", "false", "off", "no", "")
+            rec = U.set_loading_fx(user["id"], bool(enabled))
+            return self._json(200, {"ok": True,
+                                    "loading_fx": bool((rec or {}).get("loading_fx", True))})
 
         if path == "/settings/groups":
             if not user:

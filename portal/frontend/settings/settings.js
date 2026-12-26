@@ -387,11 +387,16 @@
 
   function themeHTML() {
     var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+    var fxOn = S.loading_fx !== false;
     return '<div class="card"><h3>界面主题</h3><p class="sub">选择你喜欢的明暗外观，只保存在当前浏览器。</p>' +
       '<div class="theme-choice">' +
       '<div class="theme-opt' + (cur === 'dark' ? ' on' : '') + '" data-theme-set="dark"><div class="preview dark-prev"></div>深色模式</div>' +
       '<div class="theme-opt' + (cur === 'light' ? ' on' : '') + '" data-theme-set="light"><div class="preview light-prev"></div>浅色模式</div>' +
-      '</div></div>';
+      '</div></div>' +
+      '<div class="card"><h3>加载动画</h3><p class="sub">切换页面时全屏播放 loading-2.gif 过渡动画；关闭后所有加载只显示 loading-1.gif。</p>' +
+      '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer">' +
+      '<input type="checkbox" id="loadingFxToggle" style="width:auto;accent-color:var(--teal)"' + (fxOn ? ' checked' : '') + '>' +
+      '<span>启用加载动画特效</span></label></div>';
   }
   function bindTheme() {
     document.querySelectorAll('[data-theme-set]').forEach(function (el) {
@@ -403,6 +408,20 @@
         toast('主题已切换', 'ok');
       };
     });
+    var fxEl = document.getElementById('loadingFxToggle');
+    if (fxEl) {
+      fxEl.onchange = function () {
+        var on = !!fxEl.checked;
+        postJSON('/api/settings/loading-fx', { enabled: on }).then(function (d) {
+          S.loading_fx = !!(d && d.loading_fx);
+          window.MU_LOADING_FX = S.loading_fx;
+          toast(S.loading_fx ? '加载动画特效已开启' : '已关闭加载动画特效，仅显示 loading-1.gif', 'ok');
+        }).catch(function (e) {
+          fxEl.checked = !on;
+          toast(e.message || '保存失败', 'err');
+        });
+      };
+    }
   }
 
   function languageHTML() {
