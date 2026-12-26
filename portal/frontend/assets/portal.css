@@ -40,6 +40,8 @@ a:hover{color:#c3caff}
 .spacer{flex:1}
 .layout-shell{display:flex;align-items:flex-start;justify-content:flex-start;gap:14px;max-width:none;margin:0;padding:0 16px 0 196px}
 .layout-shell > main{flex:1 1 auto;min-width:0;margin:0}
+.layout-shell > .home-rail{flex:0 0 340px;width:340px;min-width:0;padding:26px 0 60px;top:76px;max-height:calc(100vh - 96px)}
+@media(max-width:1180px){.layout-shell > .home-rail{display:none}}
 .side-nav{display:flex;flex-direction:column;gap:6px;flex:none;width:190px;position:fixed;left:0;top:56px;bottom:0;z-index:19;padding:16px 12px 20px;background:var(--bg-elev);border:0;border-right:1px solid var(--border);border-radius:0;box-shadow:none;overflow-y:auto;scrollbar-width:none}
 .side-nav::-webkit-scrollbar{display:none}
 .side-nav-links{display:flex;flex-direction:column;gap:3px}

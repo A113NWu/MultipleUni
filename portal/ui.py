@@ -301,7 +301,49 @@ def _brand_url(cfg, key):
     return "/brand/" + quote(name)
 
 
-def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = "") -> str:
+def _rail_data(user):
+    """右侧小组件数据：在线人数、话题热度、MC、通知、最火博客。"""
+    online = 1 if user else 0
+    try:
+        import sys as _sys
+        _main = _sys.modules.get("__main__")
+        if _main is not None and hasattr(_main, "_online_count"):
+            online = _main._online_count()
+        else:
+            import app as _app
+            online = _app._online_count()
+    except Exception:
+        pass
+    data = {"online": online, "topics": [], "server": {}, "notifications": [], "blog": None}
+    uid = (user or {}).get("id")
+    try:
+        import blog as B
+        import hobbies as H
+        import minecraft as MC
+        viewer = f"u{uid}" if uid is not None else None
+        blogs = B.list_posts(limit=200, viewer=viewer)
+        hot_blog = None
+        if blogs:
+            hot_blog = max(blogs, key=lambda p: int(p.get("views") or 0)
+                           + int(p.get("like_count") or 0) * 8
+                           + int(p.get("comment_count") or 0) * 5
+                           + int(p.get("favorite_count") or 0) * 6)
+            if L.is_en():
+                import content_en as CE
+                CE.localize_blog_cards([hot_blog])
+        data.update({
+            "topics": (H.learn().get("top") or [])[:5],
+            "server": MC.status(),
+            "notifications": NT.list_for(uid, 20) if uid is not None else [],
+            "blog": hot_blog,
+        })
+    except Exception:
+        pass
+    return data
+
+
+def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = "",
+           show_rail: bool = True) -> str:
     site = escape(cfg.get("site_title", "个人空间"))
     logo_url = _brand_url(cfg, "site_logo")
     bg_url = _brand_url(cfg, "site_background")
@@ -359,6 +401,13 @@ def layout(title: str, body: str, cfg: dict, user: dict = None, active: str = ""
     right += (
         render("layout_12.html", locals())
     )
+    # 右侧小组件：除首页（自带栏）与聊天室外，登录后其他页面统一显示
+    rail_html = ""
+    if show_rail and user and active not in ("home", "chat"):
+        try:
+            rail_html = home_rail(_rail_data(user), _lay.get("rail"))
+        except Exception:
+            rail_html = ""
     return render("layout.html", locals())
 
 
@@ -776,7 +825,7 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     body = render("admin_page_30.html", locals())
     if embed:
         return render("admin_embed.html", locals())
-    return layout("管理员", body, cfg, user, "")
+    return layout("管理员", body, cfg, user, "", show_rail=False)
 
 
 # ---------------- 社交动态 ----------------
