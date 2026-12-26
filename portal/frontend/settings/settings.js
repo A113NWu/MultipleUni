@@ -601,6 +601,16 @@
   }
 
   function load(keepPane) {
+    var mainEl = $('#setMain');
+    var unload = null;
+    if (window.MULoad && mainEl && window.MULoad.cover) {
+      if (!mainEl.offsetHeight) mainEl.style.minHeight = '240px';
+      unload = window.MULoad.cover(mainEl, { text: '正在加载设置…' });
+    }
+    function release() {
+      if (unload) { unload(); unload = null; }
+      if (mainEl) mainEl.style.minHeight = '';
+    }
     return fetch('/api/settings', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
       if (r.status === 401) { location.href = '/login?next=/settings'; throw new Error('登录已失效'); }
       if (!r.ok) throw new Error('加载失败');
@@ -615,8 +625,10 @@
       renderMenu();
       renderRail();
       showPane();
+      release();
     }).catch(function (e) {
       $('#setMain').innerHTML = '<div class="card"><h3>加载失败</h3><p class="sub">' + esc(e.message || '请刷新重试') + '</p></div>';
+      release();
     });
   }
 

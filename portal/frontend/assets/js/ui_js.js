@@ -75,7 +75,8 @@
       btn.dataset.label=btn.textContent;
       btn.textContent='处理中…';
       btn.disabled=true;
-      setTimeout(function(){ if(btn.isConnected){ btn.disabled=false; btn.textContent=btn.dataset.label||btn.textContent; } },10000);
+      if(window.MULoad && window.MULoad.cover){ btn._muUncover=window.MULoad.cover(btn,{small:true}); }
+      setTimeout(function(){ if(btn.isConnected){ btn.disabled=false; btn.textContent=btn.dataset.label||btn.textContent; if(btn._muUncover){ btn._muUncover(); btn._muUncover=null; } } },10000);
     }
   });
   function pageNotice(){

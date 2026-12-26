@@ -1,28 +1,2 @@
-<div class="mu-load" id="muLoad"><div class="mu-load-box"><div class="mu-load-imgs" id="muLoadImgs"></div><div class="mu-load-txt">加载中…</div></div></div>
 <script>window.MU_ASSETS=<%= json.dumps(_asset_names()) %>;</script>
-<script>
-(function(){
-  try{
-    var q=new URLSearchParams(location.search).get('client');
-    if(q && /^(android|windows|desktop)$/i.test(q)) document.cookie='mu_client='+q.toLowerCase()+'; path=/; max-age=31536000; SameSite=Lax';
-  }catch(e){}
-  var ov=document.getElementById('muLoad'), box=document.getElementById('muLoadImgs');
-  var assets=window.MU_ASSETS||[];
-  if(box && assets.length){ assets.slice(0,6).forEach(function(n){ var im=document.createElement('img'); im.src='/Assets/'+encodeURIComponent(n); im.alt=''; box.appendChild(im); }); }
-  function hide(){ if(ov) ov.classList.add('hide'); }
-  if(document.readyState==='complete') setTimeout(hide,220); else window.addEventListener('load', function(){ setTimeout(hide,220); });
-  document.addEventListener('click', function(e){
-    if(!ov) return;
-    var a=e.target && e.target.closest ? e.target.closest('a[href]') : null;
-    if(!a || a.target==='_blank' || a.hasAttribute('download')) return;
-    var href=a.getAttribute('href')||'';
-    if(!href || href.charAt(0)==='#' || href.indexOf('javascript:')===0 || href.indexOf('mailto:')===0 || a.dataset.noload!==undefined) return;
-    ov.classList.remove('hide');
-  }, true);
-  document.addEventListener('submit', function(e){
-    var f=e.target; if(!ov || !f || f.dataset.noload!==undefined) return;
-    ov.classList.remove('hide');
-  }, true);
-  window.addEventListener('pageshow', hide);
-})();
-</script>
+<script src="/frontend/assets/js/loading_js.js"></script>

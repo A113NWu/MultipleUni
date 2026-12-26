@@ -4,6 +4,8 @@ let lastId = 0;
 const currentName = ME.name, isAdmin = ME.is_admin;
 const $ = s => document.querySelector(s);
 const msgs = $('#msgs'), input = $('#input');
+let firstPoll = true;
+let firstCover = (window.MULoad && msgs) ? window.MULoad.cover(msgs, {text:'正在加载聊天记录…'}) : null;
 /* @ 提及：成员列表来自服务器，输入 @ 弹出候选 */
 const mentionPop = $('#mentionPop');
 let members = [{name:'Aize'}];
@@ -133,7 +135,10 @@ async function poll(){
     let gotAI = false;
     (data.messages||[]).forEach(m=>{ addMsg(m); if(m.id>lastId) lastId=m.id; if(m.role==='ai') gotAI=true; });
     if(gotAI && aiWaitFrom!==null){ $('#typing').classList.remove('on'); aiWaitFrom=null; }
-  } catch(e) {}
+  } catch(e) {
+  } finally {
+    if(firstPoll){ firstPoll=false; if(firstCover){ firstCover(); firstCover=null; } }
+  }
 }
 async function sendText(){
   const text = input.value.trim(); if(!text) return;

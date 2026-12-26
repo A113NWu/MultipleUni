@@ -4,6 +4,7 @@
 <title><%= (escape(title)) %> · <%= (site) %></title><link rel="stylesheet" href="/portal.css"><%= (fav_html) %>
 <script>(function(){try{var t=localStorage.getItem('mu_theme');if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
 <script>window.MU_LANG=<%= ('"en"' if L.is_en() else '"zh"') %>;</script>
+<% include "includes/loading_ui.html" %>
 </head><body<%= (body_attrs) %>>
 <div class="topbar">
   <button class="nav-toggle" type="button" id="navToggle" aria-label="<%= (L.tx("打开导航", "nav.main")) %>">☰</button>
@@ -22,5 +23,4 @@
 <script src="/frontend/assets/js/layout_js.js"></script>
 <% include "includes/ui_modals.html" %>
 <% include "includes/auth_modals.html" %>
-<% include "includes/loading_ui.html" %>
 </body></html>

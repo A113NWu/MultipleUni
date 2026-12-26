@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="<%= (escape(logo_url) if logo_url else '/app-icon.svg') %>">
 <link rel="stylesheet" href="/portal.css">
 <script>(function(){try{var t=localStorage.getItem('mu_theme');if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<% include "includes/loading_ui.html" %>
 </head><body class="<%= (body_cls) %>"<%= (body_style) %>>
 <div class="m-topbar"><a class="brand" href="/m"><span class="wordmark"><%= (site) %></span></a>
   <div class="spacer"></div>
