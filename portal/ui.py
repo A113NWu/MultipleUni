@@ -762,6 +762,10 @@ def admin_page(cfg: dict, user: dict, notice: str = "", error: str = "", tab: st
     brand_remove_logo = (render("admin_page_26.html", locals()) if logo_url else "")
     brand_remove_bg = (render("admin_page_27.html", locals()) if bg_url else "")
     brand_bg_style = (f' style="background-image:url(\'{escape(bg_url)}\')"' if bg_url else "")
+    loading_gifs = [n for n in _asset_names() if n.lower().endswith(".gif")]
+    loading_rows = "".join(render("admin_loading_row.html", locals()) for name in loading_gifs)
+    if not loading_rows:
+        loading_rows = render("admin_loading_empty.html", locals())
 
     is_edit = bool(edit_item.get("id"))
     kind_opts = "".join(

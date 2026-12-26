@@ -66,6 +66,16 @@
       </div>
       <p class="small muted" style="margin-top:14px">上传后立即全站生效；建议站标使用正方形图片，背景图使用横向高清图片。</p>
     </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>加载图标文字</h2>
+      <p class="small muted">为 /Assets 里的每个加载 gif 单独设置文字：加载时显示在加载图标下方（图片加载占位只显示图标，不显示文字）。</p>
+      <form method="post" action="/admin/loading-texts">
+        <input type="hidden" name="csrf" value="<%= (escape(cfg.get('_csrf',''))) %>">
+        <input type="hidden" name="tab" value="brand">
+        <div class="admin-list"><%= (loading_rows) %></div>
+        <div style="margin-top:14px"><button class="btn" type="submit">保存加载文字</button></div>
+      </form>
+    </div>
   </section>
 
   <section class="tabpane <%= ('on' if tab=='content' else '') %>" id="pane-content">

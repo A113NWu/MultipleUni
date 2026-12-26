@@ -10,11 +10,14 @@
   if(!preferred.length) preferred=assets.filter(function(n){ return /\.gif$/i.test(n); });
   if(!preferred.length) preferred=assets;
   var GIFS=preferred.length?preferred:['loading-1.gif'];
+  var TEXTS={};
+  try{ TEXTS=window.MU_LOADING_TEXTS||{}; }catch(e){ TEXTS={}; }
   var gifIdx=0;
-  function nextGif(){
+  function nextGifInfo(){
     var n=GIFS[gifIdx % GIFS.length]; gifIdx++;
-    return '/Assets/'+encodeURIComponent(n);
+    return {name:n, url:'/Assets/'+encodeURIComponent(n), text:TEXTS[n]||''};
   }
+  function nextGif(){ return nextGifInfo().url; }
 
   /* ---------- 图片加载占位：在图片自身位置显示加载动图 ---------- */
   function isSkipped(img){ return img.hasAttribute('data-mu-skip'); }
@@ -81,16 +84,18 @@
     el.classList.add('mu-load-host');
     var ov=document.createElement('div');
     ov.className='mu-local-load'+(opts.small?' sm':'')+(opts.xs?' xs':'');
+    var info=nextGifInfo();
     var im=document.createElement('img');
-    im.src=nextGif();
+    im.src=info.url;
     im.alt='';
     im.setAttribute('data-mu-skip','1');
     im.className='mu-local-load-gif';
     ov.appendChild(im);
-    if(opts.text){
+    var caption=info.text||opts.text||'';
+    if(caption && !opts.small && !opts.xs){
       var t=document.createElement('div');
       t.className='mu-local-load-txt';
-      t.textContent=opts.text;
+      t.textContent=caption;
       ov.appendChild(t);
     }
     el.appendChild(ov);

@@ -53,7 +53,7 @@ def _expired(rec, now=None):
 
 def _mark_user(rec):
     uid = rec.get("uid")
-    if not uid:
+    if uid is None or uid == "":
         return
     try:
         U.update(uid, phone=rec.get("phone", ""), phone_verified=True)

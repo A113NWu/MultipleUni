@@ -27,6 +27,7 @@ DEFAULTS = {
     "owner_name": "A113N",
     "site_logo": "",
     "site_background": "",
+    "loading_texts": {},
     "tagline": "去中心化联邦 · 独立网盘 · 独立聊天室",
     "admin_user": DEFAULT_ADMIN,
     "admin_pwhash": "",

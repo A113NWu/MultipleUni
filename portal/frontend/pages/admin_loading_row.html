@@ -1,0 +1,5 @@
+<div class="admin-row" style="flex-wrap:wrap;gap:10px;align-items:center">
+  <img src="/Assets/<%= quote(name) %>" alt="" style="width:64px;height:64px;object-fit:contain;border-radius:8px;background:var(--bg-input);border:1px solid var(--border)">
+  <div class="grow"><b><%= escape(name) %></b><div class="sub">加载时显示在图标下方</div></div>
+  <input name="text::<%= escape(name) %>" maxlength="80" value="<%= escape((cfg.get('loading_texts') or {}).get(name, '')) %>" placeholder="留空则不显示文字" style="width:230px">
+</div>

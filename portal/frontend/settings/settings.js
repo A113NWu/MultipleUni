@@ -55,6 +55,7 @@
     return [
       { title: '个人', items: [
         { id: 'profile', icon: '◉', label: '个人资料' },
+        { id: 'email', icon: '✉', label: '邮箱绑定' },
         { id: 'security', icon: '⛨', label: '安全与密码' },
         { id: 'sponsor', icon: '☕', label: '赞助与云盘' },
         { id: 'phone', icon: '✆', label: '手机号' },
@@ -80,7 +81,7 @@
     if (S.user.email) {
       html += '<div class="warn amber"><b>已绑定邮箱</b>' + esc(S.user.email) + '</div>';
     } else {
-      html += '<div class="warn amber"><b>尚未绑定邮箱</b>绑定邮箱后可接收互动通知邮件</div>';
+      html += '<div class="warn amber"><b>尚未绑定邮箱</b>绑定邮箱后可接收互动通知邮件，请在左侧「邮箱绑定」中设置</div>';
     }
     if (!S.user.banner_url) {
       html += '<div class="warn blue"><b>还没有个人横幅</b>点击「更换横幅」上传图片，将展示在个人主页顶部</div>';
@@ -195,6 +196,33 @@
       postJSON('/api/settings/profile', payload).then(function () {
         toast('资料已保存', 'ok'); return load();
       }).catch(function (e) { toast(e.message || '保存失败', 'err'); });
+    };
+  }
+
+  function emailHTML() {
+    var u = S.user;
+    var status = u.email
+      ? '<div class="kv"><span>当前邮箱</span><b>' + esc(u.email) + (u.email_verified ? ' · 已验证' : '') + '</b></div>'
+      : '<p class="sub">还没有绑定邮箱；绑定后可以接收互动通知邮件，也可以用于登录。</p>';
+    return '<div class="card"><h3>邮箱绑定</h3>' + status +
+      field('邮箱地址', '<input class="input" id="bindEmail" type="email" placeholder="you@example.com" value="' + esc(u.email || '') + '">') +
+      '<div class="save-row" style="justify-content:flex-start"><button type="button" class="btn" id="bindEmailSave">' + (u.email ? '更新邮箱' : '发送验证邮件') + '</button></div>' +
+      '<div id="bindEmailHint" class="sub"></div>' +
+      '<p class="sub" style="margin-top:10px">提交后会向该邮箱发送验证链接，点击邮件中的链接即可完成绑定或更换（24 小时内有效）。</p></div>';
+  }
+  function bindEmail() {
+    var btn = $('#bindEmailSave'); if (!btn) return;
+    btn.onclick = function () {
+      var email = ($('#bindEmail').value || '').trim();
+      if (!email) { toast('请填写邮箱地址', 'err'); return; }
+      btn.disabled = true;
+      postJSON('/api/settings/email', { email: email }).then(function (d) {
+        btn.disabled = false;
+        var hint = $('#bindEmailHint');
+        if (hint) hint.textContent = d.message || '';
+        toast(d.message || '验证邮件已发送', 'ok');
+        if (d.ok && !d.pending) { return load(); }
+      }).catch(function (e) { btn.disabled = false; toast(e.message || '操作失败', 'err'); });
     };
   }
 
@@ -484,6 +512,7 @@
 
   var PANES = {
     profile: { html: profileHTML, bind: bindProfile },
+    email: { html: emailHTML, bind: bindEmail },
     security: { html: securityHTML, bind: bindSecurity },
     sponsor: { html: sponsorHTML, bind: function () {} },
     phone: { html: phoneHTML, bind: bindPhone },
@@ -495,6 +524,11 @@
     blocked: { html: blockedHTML, bind: bindBlocked },
     groups: { html: groupsHTML, bind: bindGroups }
   };
+
+  try {
+    var qp = (new URLSearchParams(location.search).get('pane') || '').trim();
+    if (qp && PANES[qp]) current = qp;
+  } catch (e) {}
 
   function showPane() {
     var pane = PANES[current] || PANES.profile;

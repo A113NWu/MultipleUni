@@ -69,6 +69,7 @@ API_V1_ALIASES = {
     "/api/v1/settings/blocked": "/api/settings/blocked",
     "/api/v1/settings/avatar": "/api/settings/avatar",
     "/api/v1/settings/banner": "/api/settings/banner",
+    "/api/v1/settings/email": "/api/settings/email",
     "/api/v1/settings/tokens/create": "/api/settings/tokens/create",
     "/api/v1/settings/tokens/revoke": "/api/settings/tokens/revoke",
     "/api/v1/social/feed": "/social-api/feed",
@@ -1123,6 +1124,7 @@ class Handler(BaseHTTPRequestHandler):
                     "id": uid, "username": rec.get("username", ""),
                     "email": rec.get("email", ""), "phone": rec.get("phone", ""),
                     "phone_verified": bool(rec.get("phone_verified")),
+                    "email_verified": bool(rec.get("email_verified")),
                     "signature": rec.get("signature", ""), "hobbies": rec.get("hobbies", ""),
                     "location": rec.get("location", ""), "birthday": rec.get("birthday", ""),
                     "is_admin": bool(rec.get("is_admin")),
@@ -1570,6 +1572,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, ui.login_page(cfg, next_url=nxt))
         if path == "/logout":
             return self._redirect("/", cookie=f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+
+        if path == "/settings/email/verify":
+            token = parse_qs(parsed.query).get("token", [""])[0]
+            rec_bind = U.get_email_bind(token) if token else None
+            if not rec_bind or not U.get(rec_bind.get("uid")):
+                return self._send(400, ui.verify_result_page(
+                    False, "验证链接无效或已过期", next_url="/settings"))
+            U.update(rec_bind.get("uid"), email=rec_bind.get("email", ""),
+                     email_verified=True)
+            U.remove_email_bind(token)
+            return self._send(200, ui.verify_result_page(
+                True, "邮箱绑定成功，正在返回设置…", next_url="/settings?pane=email"))
 
         if path == "/settings":
             if not user:
@@ -2215,6 +2229,29 @@ class Handler(BaseHTTPRequestHandler):
             fname = unquote(self.headers.get("X-Filename", "banner.png"))
             name = U.save_banner(user["id"], raw, fname)
             return self._json(200, {"ok": True, "banner": name})
+
+        if path == "/settings/email":
+            if not user:
+                return self._json(401, {"error": "auth"})
+            data = _json_body(self)
+            email = str(data.get("email") or "").strip().lower()
+            if not U.valid_email(email):
+                return self._json(400, {"error": "请填写有效的邮箱地址"})
+            dup = U.exists(email=email)
+            if dup and email != str(user.get("email") or "").lower():
+                return self._json(400, {"error": "该邮箱已被其他账号使用"})
+            uid = user.get("id")
+            if not M.configured(cfg):
+                U.update(uid, email=email, email_verified=False)
+                return self._json(200, {"ok": True, "verified": False,
+                                        "message": "邮箱已保存（服务器未配置邮件服务，未发送验证邮件）"})
+            rec_bind = U.create_email_bind(uid, email)
+            link = f"{self._base_url(cfg)}/settings/email/verify?token={quote(rec_bind['token'])}"
+            sent = M.send_verification(cfg, email, link, user.get("username", ""))
+            if not sent:
+                return self._json(500, {"error": "验证邮件发送失败，请稍后重试或检查服务器 SMTP 配置"})
+            return self._json(200, {"ok": True, "pending": True,
+                                    "message": f"验证邮件已发送到 {email}，请点击邮件中的链接完成绑定（24 小时内有效）"})
 
         if path == "/settings/password":
             if not user:
@@ -2948,6 +2985,20 @@ class Handler(BaseHTTPRequestHandler):
                     if old:
                         C.delete_brand_image(old)
                 return self._redirect(f"/admin?tab=brand&ok={quote('已移除')}")
+
+            if path == "/admin/loading-texts":
+                texts = {}
+                prefix = "text::"
+                for k, v in form.items():
+                    if not k.startswith(prefix):
+                        continue
+                    name = k[len(prefix):]
+                    val = str(v or "").strip()[:80]
+                    if name and val:
+                        texts[name] = val
+                cfg["loading_texts"] = texts
+                C.save_config(cfg)
+                return self._redirect(f"/admin?tab=brand&ok={quote('加载文字已保存')}")
 
             if path == "/admin/translate-en":
                 started = _run_en_sync(force=form.get("force") == "1")

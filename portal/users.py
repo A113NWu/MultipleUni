@@ -13,6 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 USERS_PATH = os.path.join(DATA, "users.json")
 PENDING_PATH = os.path.join(DATA, "pending_users.json")
+EMAIL_BIND_PATH = os.path.join(DATA, "email_bind.json")
 AVATAR_DIR = os.path.join(DATA, "avatars")
 
 _lock = threading.Lock()
@@ -157,7 +158,7 @@ def update(uid, **fields):
         for u in d["users"]:
             if u.get("id") == uid:
                 for k in ("username", "signature", "email", "phone", "avatar", "hobbies",
-                          "phone_verified", "location", "birthday", "banner"):
+                          "phone_verified", "email_verified", "location", "birthday", "banner"):
                     if k in fields and fields[k] is not None:
                         u[k] = fields[k]
                 _save(d)
@@ -680,6 +681,79 @@ def approve_pending(token):
 
 def reject_pending(token):
     return _remove_pending(token)
+
+
+# ---------------- 已登录用户绑定 / 更换邮箱 ----------------
+
+def _load_email_bind():
+    os.makedirs(DATA, exist_ok=True)
+    if not os.path.exists(EMAIL_BIND_PATH):
+        return {"items": []}
+    try:
+        with open(EMAIL_BIND_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return {"items": []}
+    d.setdefault("items", [])
+    return d
+
+
+def _save_email_bind(d):
+    os.makedirs(DATA, exist_ok=True)
+    tmp = EMAIL_BIND_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, EMAIL_BIND_PATH)
+
+
+def _cleanup_email_bind(d):
+    now = int(time.time())
+    d["items"] = [p for p in d.get("items", []) if int(p.get("expires") or 0) > now]
+
+
+def create_email_bind(uid, email, ttl=86400):
+    """登记一条邮箱绑定请求，返回记录（含 token）。"""
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    rec = {
+        "token": token,
+        "uid": uid,
+        "email": (email or "").strip().lower(),
+        "created": now,
+        "expires": now + max(600, int(ttl or 86400)),
+    }
+    with _lock:
+        d = _load_email_bind()
+        _cleanup_email_bind(d)
+        # 同一用户只保留最新一条
+        d["items"] = [p for p in d["items"] if p.get("uid") != uid]
+        d["items"].append(rec)
+        _save_email_bind(d)
+    return dict(rec)
+
+
+def get_email_bind(token):
+    if not token:
+        return None
+    with _lock:
+        d = _load_email_bind()
+        _cleanup_email_bind(d)
+        _save_email_bind(d)
+    for p in d["items"]:
+        if p.get("token") == token:
+            return dict(p)
+    return None
+
+
+def remove_email_bind(token):
+    with _lock:
+        d = _load_email_bind()
+        before = len(d["items"])
+        d["items"] = [p for p in d["items"] if p.get("token") != token]
+        if len(d["items"]) != before:
+            _save_email_bind(d)
+            return True
+    return False
 
 
 # ---------------- 赞助与云盘配额 ----------------
