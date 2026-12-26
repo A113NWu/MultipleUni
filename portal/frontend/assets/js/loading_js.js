@@ -103,7 +103,17 @@
     };
   }
 
-  /* 点击站内链接时：在点击的位置叠加加载动图，而不是全屏遮罩 */
+  /* 主内容区域：侧栏点击跳转时把加载标叠加在这里 */
+  function mainTarget(){
+    var m=document.querySelector('main');
+    if(m){
+      var inner=m.querySelector('#setMain');
+      return inner || m;
+    }
+    return document.querySelector('.m-wrap') || document.querySelector('.layout-shell') || document.body;
+  }
+
+  /* 点击站内链接时：在要加载的地方叠加加载动图（侧栏链接统一显示在主页面内容区） */
   document.addEventListener('click', function(e){
     if(e.defaultPrevented || e.button!==0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var t=e.target;
@@ -115,8 +125,10 @@
     var url;
     try{ url=new URL(a.href, location.href); }catch(_){ return; }
     if(url.origin!==location.origin) return;
-    if(stillCovered(a)) return;
-    var rm=cover(a,{small:true});
+    var inSide=!!a.closest('.side-nav, .m-nav, .set-side, .rail');
+    var host=inSide ? mainTarget() : a;
+    if(!host || stillCovered(host)) return;
+    var rm=cover(host, inSide ? {} : {small:true});
     var timer=setTimeout(rm, 15000);
     window.addEventListener('pageshow', function once(){
       clearTimeout(timer); rm();
