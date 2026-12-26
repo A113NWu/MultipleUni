@@ -75,8 +75,10 @@
       btn.dataset.label=btn.textContent;
       btn.textContent='处理中…';
       btn.disabled=true;
-      if(window.MULoad && window.MULoad.cover){ btn._muUncover=window.MULoad.cover(btn,{small:true}); }
-      setTimeout(function(){ if(btn.isConnected){ btn.disabled=false; btn.textContent=btn.dataset.label||btn.textContent; if(btn._muUncover){ btn._muUncover(); btn._muUncover=null; } } },10000);
+      if(window.MULoad && window.MULoad.coverMain && !f.hasAttribute('data-ajax') && !f.hasAttribute('data-noload')){
+        f._muUncover=window.MULoad.coverMain();
+      }
+      setTimeout(function(){ if(btn.isConnected){ btn.disabled=false; btn.textContent=btn.dataset.label||btn.textContent; } if(f._muUncover){ f._muUncover(); f._muUncover=null; } },10000);
     }
   });
   function pageNotice(){

@@ -71,6 +71,7 @@
   }
 
   /* ---------- 局部叠加层（容器 / 链接 / 按钮） ---------- */
+  var activeCovers=[];
   function stillCovered(el){
     for(var i=0;i<el.children.length;i++){
       var c=el.children[i];
@@ -100,25 +101,63 @@
     }
     el.appendChild(ov);
     var removed=false;
-    return function remove(){
+    function remove(){
       if(removed) return;
       removed=true;
+      var i=activeCovers.indexOf(remove);
+      if(i>=0) activeCovers.splice(i,1);
       if(ov.parentNode) ov.parentNode.removeChild(ov);
       if(!stillCovered(el)) el.classList.remove('mu-load-host');
-    };
+    }
+    activeCovers.push(remove);
+    return remove;
   }
 
-  /* 主内容区域：侧栏点击跳转时把加载标叠加在这里 */
+  /* 主内容区域：设置页等局部加载用 */
   function mainTarget(){
     var m=document.querySelector('main');
     if(m){
       var inner=m.querySelector('#setMain');
       return inner || m;
     }
-    return document.querySelector('.m-wrap') || document.querySelector('.layout-shell') || document.body;
+    return document.querySelector('.m-wrap') || document.querySelector('.layout-shell');
   }
 
-  /* 点击站内链接时：在要加载的地方叠加加载动图（侧栏链接统一显示在主页面内容区） */
+  /* 页面跳转 / 提交时的整页模糊遮罩 + 居中加载动图（按屏幕大小自适应居中） */
+  var pageRemove=null;
+  function coverPage(){
+    if(pageRemove) return pageRemove;
+    var info=nextGifInfo();
+    var ov=document.createElement('div');
+    ov.className='mu-page-load';
+    var box=document.createElement('div');
+    box.className='mu-page-load-box';
+    var im=document.createElement('img');
+    im.src=info.url;
+    im.alt='';
+    im.setAttribute('data-mu-skip','1');
+    box.appendChild(im);
+    if(info.text){
+      var t=document.createElement('div');
+      t.className='mu-page-load-txt';
+      t.textContent=info.text;
+      box.appendChild(t);
+    }
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    var removed=false;
+    var timer=setTimeout(function(){ if(pageRemove) pageRemove(); }, 20000);
+    function remove(){
+      if(removed) return;
+      removed=true;
+      clearTimeout(timer);
+      if(ov.parentNode) ov.parentNode.removeChild(ov);
+      if(pageRemove===remove) pageRemove=null;
+    }
+    pageRemove=remove;
+    return remove;
+  }
+
   document.addEventListener('click', function(e){
     if(e.defaultPrevented || e.button!==0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var t=e.target;
@@ -130,19 +169,20 @@
     var url;
     try{ url=new URL(a.href, location.href); }catch(_){ return; }
     if(url.origin!==location.origin) return;
-    var inSide=!!a.closest('.side-nav, .m-nav, .set-side, .rail');
-    var host=inSide ? mainTarget() : a;
-    if(!host || stillCovered(host)) return;
-    var rm=cover(host, inSide ? {} : {small:true});
-    var timer=setTimeout(rm, 15000);
-    window.addEventListener('pageshow', function once(){
-      clearTimeout(timer); rm();
-      window.removeEventListener('pageshow', once);
-    });
+    coverPage();
   }, true);
+
+  window.addEventListener('pageshow', function(){
+    var list=activeCovers.slice();
+    for(var i=0;i<list.length;i++){ try{ list[i](); }catch(_){} }
+    if(pageRemove) pageRemove();
+  });
 
   window.MULoad={
     cover: cover,
+    coverMain: coverPage,
+    coverPage: coverPage,
+    mainTarget: mainTarget,
     gif: nextGif,
     mark: markImg,
     clear: clearImg

@@ -1,3 +1,3 @@
 <!doctype html><html lang="<%= ('en' if L.is_en() else 'zh-CN') %>"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title><%= (L.tx("登录", "login.title")) %> · <%= (escape(cfg.get('site_title',''))) %></title>
-<link rel="stylesheet" href="/portal.css"><%= (fav_html) %><script>window.MU_LANG=<%= ('"en"' if L.is_en() else '"zh"') %>;</script></head><body<%= (body_attrs) %>><%= (body) %><% include "includes/ui_modals.html" %></body></html>
+<link rel="stylesheet" href="/portal.css"><%= (fav_html) %><script>window.MU_LANG=<%= ('"en"' if L.is_en() else '"zh"') %>;</script><% include "includes/loading_ui.html" %></head><body<%= (body_attrs) %>><%= (body) %><% include "includes/ui_modals.html" %></body></html>

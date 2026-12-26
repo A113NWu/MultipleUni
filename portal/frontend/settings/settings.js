@@ -51,8 +51,7 @@
     ['notices', '通知'], ['blog', '当前最火博客']];
 
   function menuDefs() {
-    // 设置页只列设置相关的子页面（仅保留后端有对应接口的功能）
-    return [
+    var groups = [
       { title: '个人', items: [
         { id: 'profile', icon: '◉', label: '个人资料' },
         { id: 'email', icon: '✉', label: '邮箱绑定' },
@@ -74,6 +73,21 @@
         { id: 'groups', icon: '▤', label: '用户分组' }
       ]}
     ];
+    if (S && S.user && S.user.is_admin) {
+      groups.push({ title: '管理员设置', items: [
+        { href: '/admin?tab=modules', icon: '⚙', label: '功能与权限' },
+        { href: '/admin?tab=brand', icon: '◈', label: '品牌外观' },
+        { href: '/admin?tab=content', icon: '▤', label: '首页内容' },
+        { href: '/admin?tab=activities', icon: '✦', label: '活动管理' },
+        { href: '/admin?tab=social', icon: '◎', label: '动态与博客管理' },
+        { href: '/admin?tab=register', icon: '✉', label: '注册与邮件' },
+        { href: '/admin?tab=account', icon: '⛨', label: '管理员密码' },
+        { href: '/admin?tab=users', icon: '☺', label: '用户管理' },
+        { href: '/admin?tab=sponsor', icon: '☕', label: '赞助配置' },
+        { href: '/admin?tab=aize', icon: '⚡', label: 'Aize 设置' }
+      ]});
+    }
+    return groups;
   }
 
   function renderWarnings() {
