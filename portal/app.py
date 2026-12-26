@@ -2107,8 +2107,12 @@ class Handler(BaseHTTPRequestHandler):
                 sess = "admin"
             else:
                 rec = U.find(ident)
-                if rec and C.verify_password(pwd, rec.get("pwhash", "")):
-                    sess = f"u{rec['id']}"
+                if rec:
+                    # 管理员账号（id=0）的密码哈希保存在 portal.json 的 admin_pwhash
+                    use_admin_pw = rec.get("id") == 0 or (rec.get("is_admin") and not rec.get("pwhash"))
+                    pwhash = cfg.get("admin_pwhash", "") if use_admin_pw else rec.get("pwhash", "")
+                    if C.verify_password(pwd, pwhash):
+                        sess = "admin" if rec.get("id") == 0 else f"u{rec['id']}"
             if not sess:
                 if _wants_json(self):
                     return self._json(401, {"error": "账号或密码错误"})

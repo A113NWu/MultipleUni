@@ -913,13 +913,29 @@ def _social_feed_html(user, feed, cfg=None):
 
 def home_rail(data, layout=None) -> str:
     topics = data.get("topics") or []
-    top_score = max([float(t.get("score") or 0) for t in topics] or [0])
-    topic_html = ""
-    for topic in topics:
-        score = float(topic.get("score") or 0)
-        pct = max(5, round(score / top_score * 100)) if top_score else 5
-        topic_html += render("home_rail_1.html", locals())
-    if not topic_html:
+    if topics:
+        top_score = max([float(t.get("score") or 0) for t in topics] or [0]) or 1.0
+        chart_w, chart_h = 220.0, 112.0
+        pad_l, pad_r, pad_t, pad_b = 22.0, 22.0, 18.0, 26.0
+        n = len(topics)
+        coords = []
+        for i, topic in enumerate(topics):
+            score = float(topic.get("score") or 0)
+            cx = pad_l + (chart_w - pad_l - pad_r) * (i / (n - 1) if n > 1 else 0.5)
+            cy = pad_t + (chart_h - pad_t - pad_b) * (1 - score / top_score)
+            coords.append({"x": cx, "y": cy, "score": score,
+                           "label": str(topic.get("tag") or "")})
+        chart_line = " ".join(f"{c['x']:.1f},{c['y']:.1f}" for c in coords)
+        chart_base = chart_h - pad_b
+        chart_area = f"{pad_l:.1f},{chart_base:.1f} {chart_line} {chart_w - pad_r:.1f},{chart_base:.1f}"
+        chart_grid = "".join(
+            render("home_rail_grid.html", locals())
+            for gy in [pad_t + (chart_h - pad_t - pad_b) * g / 2 for g in range(3)])
+        chart_dots = "".join(render("home_rail_dot.html", locals()) for c in coords)
+        chart_vals = "".join(render("home_rail_val.html", locals()) for c in coords)
+        chart_labels = "".join(render("home_rail_label.html", locals()) for c in coords)
+        topic_html = render("home_rail_chart.html", locals())
+    else:
         topic_html = render("home_rail_2.html", locals())
 
     server = data.get("server") or {}

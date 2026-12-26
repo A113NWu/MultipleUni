@@ -1,0 +1,12 @@
+<svg class="rail-chart" viewBox="0 0 220 112" preserveAspectRatio="xMidYMid meet" role="img" aria-label="<%= (L.tx("主要话题热度", "home.hot_topics")) %>">
+      <defs><linearGradient id="railTopicFill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#3ec8b5" stop-opacity=".32"/>
+        <stop offset="100%" stop-color="#3ec8b5" stop-opacity="0"/>
+      </linearGradient></defs>
+      <%= (chart_grid) %>
+      <polygon class="tc-area" points="<%= (chart_area) %>" fill="url(#railTopicFill)"></polygon>
+      <polyline class="tc-line" points="<%= (chart_line) %>"></polyline>
+      <%= (chart_dots) %>
+      <%= (chart_vals) %>
+      <%= (chart_labels) %>
+    </svg>

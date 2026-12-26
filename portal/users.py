@@ -98,15 +98,24 @@ def find(identifier):
     ident = (identifier or "").strip().lower()
     if not ident:
         return None
+    ident_digits = re.sub(r"\D", "", ident)
     with _lock:
         d = _load()
     for u in d["users"]:
         if ident in (
             str(u.get("username", "")).lower(),
             str(u.get("email", "")).lower(),
-            str(u.get("phone", "")).lower(),
         ):
             return dict(u)
+        phone = str(u.get("phone", "")).lower()
+        if phone and ident == phone:
+            return dict(u)
+        if ident_digits and phone:
+            pdigits = re.sub(r"\D", "", phone)
+            if pdigits and (pdigits == ident_digits or
+                            (len(pdigits) >= 7 and len(ident_digits) >= 7
+                             and pdigits[-11:] == ident_digits[-11:])):
+                return dict(u)
     return None
 
 
